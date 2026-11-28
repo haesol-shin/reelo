@@ -5,18 +5,18 @@
 .choice-sheet .dialog__title {
   width: fit-content;
   max-width: calc(100% - var(--size-control) - var(--space-8));
-  margin-top: var(--space-4);
+  margin-top: var(--space-8);
   line-height: 26px;
 }
 
 .choice-sheet .dialog__description {
-  margin-top: var(--space-16);
+  margin-top: calc(var(--space-12) + var(--space-4) / 2);
   font-size: var(--font-size-small);
   line-height: 18px;
 }
 
 .choice-sheet .dialog__content {
-  margin-top: var(--space-16);
+  margin-top: calc(var(--space-16) + var(--space-4) / 2);
 }
 
 .choice-sheet .dialog__actions {
@@ -25,6 +25,8 @@
 
 .choice-row {
   position: relative;
+  padding-inline: var(--space-12);
+  border-radius: var(--radius-row);
 }
 
 .icon-button.choice-listen {
@@ -51,27 +53,30 @@
   width: 100%;
   min-width: 0;
   min-height: var(--size-control);
-  padding-inline: calc(var(--size-control) + var(--space-8)) var(--space-12);
-  border-radius: var(--radius-row);
+  padding-inline: calc(var(--size-control) - var(--space-4)) 0;
+  border-radius: inherit;
   color: var(--foreground);
   font-size: var(--font-size-small);
   text-align: start;
   cursor: pointer;
 }
 
-.choice-row:nth-child(odd) .choice-select {
+.choice-row:nth-child(odd) {
   background: var(--muted);
 }
 
-.choice-row .choice-select:hover {
+.choice-row:hover {
   background: var(--state-hover-white);
 }
 
-.choice-row .choice-select:active {
+.choice-row:has(.choice-select:active) {
   background: var(--state-pressed-white);
 }
 
-.choice-row .choice-select[aria-pressed='true'] {
+.choice-row:has(.choice-select[aria-pressed='true']) {
   background: var(--state-selected);
+}
+
+.choice-select[aria-pressed='true'] {
   font-weight: var(--font-weight-bold);
 }

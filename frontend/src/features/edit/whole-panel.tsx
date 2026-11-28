@@ -125,6 +125,7 @@ function ListenButton({ name, playing, disabled, slot, onClick }: {
   return (
     <IconButton
       className="whole-field__listen"
+      size="compact"
       label={t(playing ? 'audio.preview.stopNamed' : 'audio.preview.listenNamed', { name })}
       data-slot={slot}
       disabled={disabled}

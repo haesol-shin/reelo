@@ -1,5 +1,5 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { ChevronDown, Image, Music, Pencil, Trash2 } from 'lucide-react';
+import { ChevronDown, Music, Pencil, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/Button/Button';
 import { CloseButton } from '@/components/CloseButton/CloseButton';
@@ -130,9 +130,7 @@ function BackgroundPicker({
             className="edit-sheet-tile focus-ring"
             onClick={() => setChoice(item.value)}
           >
-            <span aria-hidden="true">
-              <Image size={24} />
-            </span>
+            <span aria-hidden="true" />
             {item.label}
           </button>
         ))}
@@ -505,7 +503,7 @@ export function ScenePanel({ edit }: { edit: EditValue }) {
           preview.stop();
           edit.setTab(value);
         }}
-        className="edit-scope-tabs"
+        className={cn('edit-scope-tabs', whole && 'edit-scope-tabs--whole')}
         heading={
           <h2 className="edit-scope-title" aria-label={title}>
             {title}

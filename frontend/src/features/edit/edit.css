@@ -1,3 +1,13 @@
+@media (min-width: 48rem) {
+  [data-slot='top-bar'] .edit-make-action {
+    margin-inline-end: var(--space-8);
+  }
+
+  [data-slot='top-bar']:has(.edit-make-action) [data-slot='video-title'] .label-box {
+    line-height: 1.2;
+  }
+}
+
 .edit-column-title {
   color: var(--text-muted);
   font-size: var(--font-size-small);

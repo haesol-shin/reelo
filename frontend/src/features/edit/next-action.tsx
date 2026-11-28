@@ -45,7 +45,7 @@ export function EditNextAction({ preparePercent = null }: { preparePercent?: num
       ) : null}
       <Button
         data-slot="next-action"
-        className="min-w-[calc(var(--space-48)*3)] shrink-0 px-4 whitespace-nowrap"
+        className="edit-make-action shrink-0 px-4 whitespace-nowrap"
         running={running}
         stopLabel={t('edit.next.stop')}
         onStop={edit.stopVideo}

@@ -1,7 +1,6 @@
 .whole-panel {
   display: grid;
   gap: var(--space-16);
-  padding: 0 var(--layout-gutter) var(--layout-gutter);
   container-type: inline-size;
 }
 
@@ -35,13 +34,12 @@
   background: var(--muted);
   color: var(--foreground);
   font-size: var(--font-size-small);
-  line-height: var(--line-height-small);
+  line-height: 1.2;
   text-align: start;
 }
 
 .whole-field--audio {
-  padding-inline: 0 var(--space-12);
-  gap: 0;
+  padding-inline: var(--space-16) calc(var(--space-12) + var(--space-4) / 2);
 }
 
 .whole-field.whole-field__trigger {
@@ -58,6 +56,10 @@
   padding-inline: var(--space-16);
   border-radius: inherit;
   text-align: start;
+}
+
+.whole-field--audio .whole-field__trigger {
+  padding-inline: 0;
 }
 
 .whole-field__trigger:not(:disabled) {
