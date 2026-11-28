@@ -1047,7 +1047,7 @@ function EditComposer({
         {...rest}
         face="chat"
         label={rest.label}
-        placeholder={t(number > 0 ? 'edit.composer.scenePlaceholder' : 'edit.composer.placeholder')}
+        placeholder={t('edit.composer.editPlaceholder')}
         sendLabel={rest.sendLabel}
         onCancel={edit.chatBusy ? edit.cancelChat : undefined}
         cancelActive={edit.chatBusy}

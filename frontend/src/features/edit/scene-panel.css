@@ -10,6 +10,7 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .edit-panel-host > .tabs,
@@ -70,6 +71,18 @@
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-body);
+}
+
+@container (max-width: 25rem) {
+  .edit-scope-title {
+    display: block;
+    line-height: var(--size-control);
+  }
+
+  .edit-scope-title small {
+    display: block;
+    margin-inline-end: calc(var(--space-48) * -4);
+  }
 }
 
 /* The scope toggle: two pills on one grey capsule. */

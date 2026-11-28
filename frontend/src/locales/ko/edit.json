@@ -58,6 +58,7 @@
   "chat.videoStopped": "영상 만들기를 멈췄어요.",
   "chat.you": "나",
   "composer.cancel": "요청 멈추기",
+  "composer.editPlaceholder": "무엇을 바꿀까요?",
   "composer.placeholder": "예: 말투를 반말로, BGM 덜 신나게",
   "composer.scenePlaceholder": "예: 더 짧게, 농담 빼기",
   "confirm.cancel": "취소",
