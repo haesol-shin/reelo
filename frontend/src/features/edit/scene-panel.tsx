@@ -81,12 +81,14 @@ function BackgroundPicker({
   onApply,
   container,
   trigger,
+  themeName,
 }: {
   current: string;
   items: readonly { value: string; label: string }[];
   onApply: (id: string) => void;
   container: HTMLElement | null;
   trigger: ReactElement;
+  themeName?: string;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
@@ -94,7 +96,7 @@ function BackgroundPicker({
   return (
     <Dialog
       title={t('edit.scene.background')}
-      description={t('edit.scene.backgroundHint')}
+      description={themeName === undefined ? t('edit.scene.backgroundHint') : t('edit.scene.backgroundThemeHint', { theme: themeName })}
       open={open}
       onOpenChange={(next) => {
         if (next) setChoice(current);
@@ -300,7 +302,7 @@ function LineEditor({
 }
 
 function SceneForm({ edit, scene, host }: { edit: EditValue; scene: Scene; host: HTMLElement | null }) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const [pickerOpen, setPickerOpen] = useState(false);
   const character = scene.visual?.characters[0];
   const background = scene.visual?.background_id ?? '';
@@ -383,6 +385,7 @@ function SceneForm({ edit, scene, host }: { edit: EditValue; scene: Scene; host:
           control={
             <>
               <BackgroundPicker
+                themeName={edit.styleOptions?.themeLabel?.[language]}
                 current={background}
                 items={backgroundItems}
                 container={host}

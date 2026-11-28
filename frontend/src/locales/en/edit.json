@@ -113,6 +113,7 @@
   "scene.background": "Background",
   "scene.backgroundGroup": "Background and sound",
   "scene.backgroundHint": "Your pick shows in the preview",
+  "scene.backgroundThemeHint": "Background of the 「{theme}」 theme · Your pick shows in the preview",
   "scene.busy": "Fixing",
   "scene.cancelLine": "Cancel line",
   "scene.characterGroup": "Character",

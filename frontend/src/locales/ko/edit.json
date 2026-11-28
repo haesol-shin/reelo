@@ -113,6 +113,7 @@
   "scene.background": "배경",
   "scene.backgroundGroup": "배경과 소리",
   "scene.backgroundHint": "고르면 미리보기에 보여요",
+  "scene.backgroundThemeHint": "테마 「{theme}」의 배경 · 고르면 미리보기에 보여요",
   "scene.busy": "고치는 중",
   "scene.cancelLine": "줄 취소",
   "scene.characterGroup": "캐릭터",
