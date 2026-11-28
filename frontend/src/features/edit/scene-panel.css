@@ -78,6 +78,7 @@
 .edit-scope-tabs .tab {
   border-radius: var(--radius-pill);
   padding-inline: var(--space-16);
+  font-weight: var(--font-weight-bold);
 }
 
 .edit-scope-tabs .tab[data-active] {
@@ -252,21 +253,36 @@
 .edit-panel-host .dialog-positioner--contained > .dialog {
   height: 100%;
   max-height: none;
-  padding: var(--layout-gutter);
-  border-radius: 0;
-  box-shadow: none;
+  padding: var(--space-24);
+  border-radius: var(--radius-surface) var(--radius-column) var(--radius-column) var(--radius-surface);
+  box-shadow: var(--shadow-slide);
 }
 
 .edit-sheet .dialog__scroll-frame {
+  position: static;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+.edit-sheet .dialog__title {
+  margin-top: var(--space-4);
+  line-height: var(--line-height-body);
+}
+
+.edit-sheet .dialog__description {
+  margin-top: var(--space-16);
+  font-size: var(--font-size-small);
+  line-height: 18px;
+}
+
+.edit-sheet .dialog__content {
+  margin-top: var(--space-16);
 }
 
 .edit-sheet-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-12);
-  margin-top: var(--space-16);
 }
 
 .edit-sheet-tile {
@@ -277,7 +293,7 @@
   border: 0;
   border-radius: var(--radius-content);
   background: transparent;
-  color: var(--foreground);
+  color: var(--sub);
   font: inherit;
   font-size: var(--font-size-small);
   text-align: start;
@@ -288,7 +304,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 7 / 5;
   border-radius: var(--radius-media);
   background: var(--muted);
   color: var(--sub);
@@ -300,6 +316,7 @@
 
 .edit-sheet-tile[aria-pressed='true'] {
   background: var(--state-selected);
+  color: var(--foreground);
   font-weight: var(--font-weight-bold);
 }
 
@@ -332,6 +349,6 @@
 
 .edit-sheet .close-button.close-button {
   position: absolute;
-  inset-block-start: var(--space-24);
+  inset-block-start: var(--font-size-title);
   inset-inline-end: var(--space-24);
 }

@@ -52,7 +52,7 @@
   min-width: 0;
   min-height: var(--size-control);
   padding-inline: calc(var(--size-control) + var(--space-8)) var(--space-12);
-  border-radius: calc(var(--size-control) / 2);
+  border-radius: var(--radius-row);
   color: var(--foreground);
   font-size: var(--font-size-small);
   text-align: start;

@@ -801,7 +801,9 @@ def post_caption_change(
             "ops": ops,
         },
     )
-    assert plan.status_code == 200, plan.text
+    # A direct change without render effects can fail validation on the first POST.
+    if plan.status_code != 200:
+        return plan
     body = plan.json()
     if body["status"] != "proposed":
         return plan
