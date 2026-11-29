@@ -113,7 +113,11 @@ cd core && poetry install && poetry run ruff check . && poetry run lint-imports 
 | [INTENT](docs/INTENT.md) | 목적, 사용자, 제약, 범위 밖 |
 | [SPEC](docs/SPEC.md) | 확정된 사용자 동작과 완료 기준 |
 | [CONTRACTS](docs/CONTRACTS.md) | 모듈 간 데이터·API·job·저장 계약 |
-| DESIGN.md | 시각 규칙과 token (디자인 작업에서 추가) |
+| [DESIGN](DESIGN.md) | 공통 시각 규칙과 문구 작성 원칙 |
+| [부품 명세](docs/components/) | 부품별 쓰임, 상태와 토큰 역할 |
+| [디자인 토큰](design/tokens/README.md) | 시각 값의 원본과 생성물 |
+| [디자인 결정 기록](design/decisions/log.md) | 채택한 화면·부품·문구 결정의 이력 |
+| [앱 문구](frontend/src/locales/) | 한국어·영어 화면 문자열의 원본 |
 | [decisions](docs/decisions/README.md) | 되돌리기 어려운 구조 결정 |
 | [GLOSSARY](docs/GLOSSARY.md) | 용어 |
 | CONTRIBUTING.md | 기여 절차와 커밋·PR 규칙 |
