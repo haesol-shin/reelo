@@ -252,8 +252,10 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
     expect(restored.build.final.state).toBe('fresh');
     expect(restored.build.final.artifact?.id).toBe(firstFinal);
 
-    // Keeping a proposed change closes the dialog and hands focus back to the save control.
-    const line = page.getByRole('region', { name: '장면 설정' }).getByRole('textbox', { name: '화면 글 1' });
+    // Refusing a proposed change closes the dialog and leaves the line editor as it was.
+    const form = page.getByRole('region', { name: '장면 설정' });
+    await form.getByRole('button', { name: '대사 1 수정' }).click();
+    const line = form.getByRole('textbox', { name: '화면 글 1' });
     await line.fill(REWRITTEN_LINE);
     const save = page.getByRole('button', { name: '줄 저장' });
     await save.focus();
@@ -263,7 +265,9 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
     await review.getByRole('button', { name: '취소' }).focus();
     await page.keyboard.press('Enter');
     await expect(review).toBeHidden();
-    await expect(save).toBeFocused();
+    // Refusing the change keeps the typed text in the open editor, ready to save again.
+    await expect(line).toHaveValue(REWRITTEN_LINE);
+    await expect(save).toBeEnabled();
   });
 
   await test.step('the next video starts from the same settings with nothing carried over', async () => {
