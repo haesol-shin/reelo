@@ -30,7 +30,7 @@ function recordDownloads(): string[] {
 }
 
 async function closeCard(): Promise<void> {
-  fireEvent.click(await screen.findByRole('button', { name: '결과 카드 닫기' }));
+  fireEvent.click(await screen.findByRole('button', { name: '닫고 편집으로' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 }
 
@@ -180,11 +180,11 @@ test('test_29_partial_mp4_does_not_open_the_result_until_the_same_job_finishes_a
   renderExport(partial, api);
 
   await screen.findByText('영상을 만드는 중이에요');
-  expect((screen.getByRole('button', { name: 'mp4 저장' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'mp4 내려받기' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('dialog')).toBeNull();
   finish(complete);
   const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
-  expect((within(card).getByRole('button', { name: '자막 저장' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((within(card).getByRole('button', { name: '자막 내려받기' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 test('test_27_a_failed_generate_names_the_step_and_retries_that_job', async () => {
@@ -194,7 +194,7 @@ test('test_27_a_failed_generate_names_the_step_and_retries_that_job', async () =
   renderExport(builtView(), stubApi({ jobs: async () => [failed] }), { onRetryGeneration: retry });
 
   expect(await screen.findByText('멈춘 부분: 장면 만들기')).toBeTruthy();
-  expect((screen.getByRole('button', { name: 'mp4 저장' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'mp4 내려받기' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '실패한 부분 다시 시도' }));
   expect(retry).toHaveBeenCalledWith(failed);
 });
@@ -218,7 +218,7 @@ test('test_10a_the_result_card_comes_back_for_a_new_video_only', async () => {
 
   renderExport(builtView(), stubApi());
   await waitFor(() =>
-    expect((screen.getByRole('button', { name: '자막 저장' }) as HTMLButtonElement).disabled).toBe(false),
+    expect((screen.getByRole('button', { name: '자막 내려받기' }) as HTMLButtonElement).disabled).toBe(false),
   );
   expect(screen.queryByRole('dialog')).toBeNull();
   cleanup();
@@ -240,7 +240,7 @@ test('test_10a_a_seen_result_card_opens_again_when_the_edit_step_asks_for_it', a
   openResultCard(seed.video.id);
   renderExport(builtView(), stubApi());
   const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
-  expect(within(card).getByRole('button', { name: 'mp4 저장' })).toBeTruthy();
+  expect(within(card).getByRole('button', { name: 'mp4 내려받기' })).toBeTruthy();
 });
 
 test('test_10a_the_result_card_has_the_x_and_the_bottom_row_and_nothing_else_to_close', async () => {
@@ -249,7 +249,7 @@ test('test_10a_the_result_card_has_the_x_and_the_bottom_row_and_nothing_else_to_
 
   const names = within(card).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent);
   expect(names).toEqual(
-    expect.arrayContaining(['결과 카드 닫기', '재생', '소리 끄기', '자막 저장', '사용량 보기', '편집으로', 'mp4 저장']),
+    expect.arrayContaining(['닫고 편집으로', '재생', '소리 끄기', '자막 내려받기', '사용량 보기', '편집으로', 'mp4 내려받기']),
   );
   for (const forbidden of ['닫기', '크게 보기', '이 영상으로 새 영상 만들기']) {
     expect(names).not.toContain(forbidden);
@@ -259,8 +259,8 @@ test('test_10a_the_result_card_has_the_x_and_the_bottom_row_and_nothing_else_to_
   const labels = Array.from(card.querySelectorAll('dt')).map((term) => term.textContent);
   expect(labels).toEqual(FACT_LABELS);
   const bottom = Array.from(card.querySelectorAll('.export-result__actions button')).map((button) => button.textContent);
-  expect(bottom).toEqual(['편집으로', 'mp4 저장']);
-  expect(card.querySelector('button.focus-ring--inset')?.getAttribute('aria-label')).toBe('결과 카드 닫기');
+  expect(bottom).toEqual(['편집으로', 'mp4 내려받기']);
+  expect(card.querySelector('button.focus-ring--inset')?.getAttribute('aria-label')).toBe('닫고 편집으로');
 });
 
 test('test_10a_a_video_that_fails_to_play_announces_the_reason_outside_the_picture', async () => {
@@ -291,7 +291,7 @@ test('test_10a_closing_the_card_with_the_x_lands_on_the_edit_step_not_the_export
   renderExport(builtView(), stubApi(), { onOpenEdit });
   const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
 
-  fireEvent.click(within(card).getByRole('button', { name: '결과 카드 닫기' }));
+  fireEvent.click(within(card).getByRole('button', { name: '닫고 편집으로' }));
 
   await waitFor(() => expect(onOpenEdit).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -303,8 +303,8 @@ test('test_13_the_save_buttons_download_the_mp4_and_the_caption_file', async () 
   renderExport(view, stubApi());
   await closeCard();
 
-  fireEvent.click(screen.getByRole('button', { name: 'mp4 저장' }));
-  fireEvent.click(screen.getByRole('button', { name: '자막 저장' }));
+  fireEvent.click(screen.getByRole('button', { name: 'mp4 내려받기' }));
+  fireEvent.click(screen.getByRole('button', { name: '자막 내려받기' }));
 
   expect(hrefs).toEqual([
     `/api/v1/videos/${view.video.id}/download/mp4`,
@@ -319,7 +319,7 @@ test('test_13_saving_the_mp4_says_where_the_file_went', async () => {
   renderExport(builtView(), stubApi());
   const card = await screen.findByRole('dialog');
 
-  fireEvent.click(within(card).getByRole('button', { name: 'mp4 저장' }));
+  fireEvent.click(within(card).getByRole('button', { name: 'mp4 내려받기' }));
 
   expect(await screen.findByText('mp4 파일을 저장했어요. 다운로드 폴더를 확인해 주세요.')).toBeTruthy();
 });
@@ -328,7 +328,7 @@ test('test_29_the_caption_button_is_named_for_the_file_use_and_srt_stays_out_of_
   renderExport(builtView(), stubApi());
   await closeCard();
 
-  expect(screen.getByRole('button', { name: '자막 저장' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '자막 내려받기' })).toBeTruthy();
   expect(document.body.textContent).not.toContain('SRT');
 });
 
@@ -338,13 +338,13 @@ test('test_29_the_caption_button_waits_until_the_caption_file_exists', async () 
   renderExport(view, stubApi());
   await closeCard();
 
-  expect((screen.getByRole('button', { name: '자막 저장' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: '자막 내려받기' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test('test_10a_the_top_bar_save_is_a_named_primary_button_that_dims_until_the_file_exists', async () => {
   renderExport(unbuiltView(), stubApi());
   await screen.findByText(REPORT.opening_promise);
-  const dimmed = screen.getByRole('button', { name: 'mp4 저장' }) as HTMLButtonElement;
+  const dimmed = screen.getByRole('button', { name: 'mp4 내려받기' }) as HTMLButtonElement;
   expect(dimmed.disabled).toBe(true);
   expect(dimmed.classList.contains('button--primary')).toBe(true);
   expect(dimmed.classList.contains('button--md')).toBe(true);
@@ -353,7 +353,7 @@ test('test_10a_the_top_bar_save_is_a_named_primary_button_that_dims_until_the_fi
 
   renderExport(builtView(), stubApi());
   await closeCard();
-  const ready = screen.getByRole('button', { name: 'mp4 저장' }) as HTMLButtonElement;
+  const ready = screen.getByRole('button', { name: 'mp4 내려받기' }) as HTMLButtonElement;
   expect(ready.disabled).toBe(false);
   expect(ready.getAttribute('data-slot')).toBe('next-action');
 });
@@ -417,7 +417,7 @@ test('test_13_saving_for_the_next_video_is_an_explicit_action_that_sends_only_th
   await closeCard();
   expect(api.savePreset).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole('button', { name: '다음 영상도 이 설정으로' }));
+  fireEvent.click(screen.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }));
 
   expect(await screen.findByText('다음 영상도 이 설정으로 시작해요.')).toBeTruthy();
   expect(api.savePreset).toHaveBeenCalledWith(view.video.project_id, {
@@ -431,10 +431,10 @@ test('test_13_a_failed_save_for_the_next_video_says_so_and_can_be_tried_again', 
   renderExport(builtView(), api);
   await closeCard();
 
-  fireEvent.click(screen.getByRole('button', { name: '다음 영상도 이 설정으로' }));
+  fireEvent.click(screen.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }));
 
   expect(await screen.findByText('저장하지 못했어요. 잠시 뒤에 다시 눌러 주세요.')).toBeTruthy();
-  expect((screen.getByRole('button', { name: '다음 영상도 이 설정으로' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 test('test_10a_the_result_scenes_use_the_edit_scene_card_number_and_the_blue_dot', async () => {

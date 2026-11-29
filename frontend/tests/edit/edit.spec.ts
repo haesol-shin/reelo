@@ -54,7 +54,7 @@ test('test_10a_the_edit_shell_shows_the_scenes_and_the_preview', async ({ page }
   await expect(page.locator('.video-preview')).toBeVisible();
   await expect(page.getByRole('heading', { name: '미리보기' })).toBeVisible();
   await expect(page.getByText('synthetic script')).toHaveCount(0);
-  await expect(page.locator('[data-slot="top-bar"]').getByText('mp4 저장')).toHaveCount(0);
+  await expect(page.locator('[data-slot="top-bar"]').getByText('mp4 내려받기')).toHaveCount(0);
 });
 
 for (const [width, height] of [[1280, 800], [1920, 1080]] as const) {
@@ -333,7 +333,7 @@ test('test_10a_script_confirmation_starts_at_scene_one_but_regular_navigation_re
   await expect(page.getByRole('heading', { name: '장면 2' })).toBeVisible();
 
   await openStage(page, '대본');
-  await script.getByRole('button', { name: '이대로 영상 만들기' }).click();
+  await script.getByRole('button', { name: '대본 확인하고 편집으로' }).click();
   // The script confirmation opens the scene check by itself; the scene behind it is the first one.
   const check = page.getByRole('dialog', { name: '장면 확인' });
   await expect(check).toBeVisible();
@@ -384,12 +384,12 @@ test('test_23_the_sfx_picker_uses_the_shared_scroll_pane_and_stops_at_two', asyn
   await expect(jump).toBeVisible();
   // The dialog opens at a 0.98 scale, so measure the layout size, not the animated box.
   expect(await jump.evaluate((node) => (node as HTMLElement).offsetWidth)).toBe(44);
-  await picker.getByRole('button', { name: '휙', exact: true }).click();
+  await picker.getByRole('button', { name: '휙 추가', exact: true }).click();
 
   await form.getByRole('button', { name: '효과음', exact: true }).click();
-  await page.getByRole('dialog', { name: '효과음 추가' }).getByRole('button', { name: '팝' }).click();
+  await page.getByRole('dialog', { name: '효과음 추가' }).getByRole('button', { name: '팝 추가' }).click();
   await form.getByRole('button', { name: '효과음', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '효과음 추가' }).getByRole('button', { name: '딩', exact: true })).toBeDisabled();
+  await expect(page.getByRole('dialog', { name: '효과음 추가' }).getByRole('button', { name: '딩 추가', exact: true })).toBeDisabled();
 });
 
 test('test_10a_a_closed_modal_returns_focus_to_its_trigger', async ({ page }) => {
@@ -404,11 +404,11 @@ test('test_10a_a_closed_modal_returns_focus_to_its_trigger', async ({ page }) =>
 
 test('test_23_the_sidebar_offers_a_plus_and_the_new_name', async ({ page }) => {
   await openEdit(page);
-  const button = page.getByRole('button', { name: '새로 만들기' });
+  const button = page.getByRole('button', { name: '새 영상 만들기' });
   await expect(button).toBeVisible();
   await expect(button.locator('svg')).toHaveCount(1);
   await button.hover();
-  await expect(page.getByRole('tooltip')).toContainText('새로 만들기');
+  await expect(page.getByRole('tooltip')).toContainText('새 영상 만들기');
 });
 
 test('test_23_the_edit_widths_match_the_approved_layout', async ({ page }, testInfo) => {
@@ -439,7 +439,7 @@ test('test_10a_a_cleared_target_stays_cleared_after_a_field_change', async ({ pa
   // The scene target chip sits above the input box, inside the conversation face.
   const composer = page.locator('[data-slot="conversation"]');
   await expect(composer.locator('[data-slot="composer-target"]')).toContainText('장면 1');
-  await composer.getByRole('button', { name: '대상 지우기' }).click();
+  await composer.getByRole('button', { name: '장면 1 빼기' }).click();
   await choosePosition(page, '오른쪽 위');
   await expect(composer.locator('[data-slot="composer-target"]')).toHaveCount(0);
 });
@@ -455,7 +455,7 @@ test('test_10a_the_scene_target_chip_can_be_cleared_and_sends', async ({ page })
   await expect(page.locator('[data-slot="edit-chat"]')).toContainText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」', {
     timeout: 5000,
   });
-  await composer.getByRole('button', { name: '대상 지우기' }).click();
+  await composer.getByRole('button', { name: '장면 1 빼기' }).click();
   await expect(composer.locator('[data-slot="composer-target"]')).toHaveCount(0);
 });
 

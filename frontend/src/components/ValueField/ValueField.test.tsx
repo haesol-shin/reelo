@@ -29,6 +29,15 @@ describe('ValueField', () => {
     );
   });
 
+  test('test_10a_value_field_menu_opens_below_unless_the_caller_asks_for_above', () => {
+    const { unmount } = render(<ValueField label="목소리" items={ITEMS} defaultOpen />);
+    expect(screen.getByRole('combobox', { name: '목소리' }).getAttribute('data-popup-side')).toBe('bottom');
+    unmount();
+
+    render(<ValueField label="목소리" items={ITEMS} side="top" defaultOpen />);
+    expect(screen.getByRole('combobox', { name: '목소리' }).getAttribute('data-popup-side')).toBe('top');
+  });
+
   test('test_10a_value_field_unavailable_option_is_described_by_the_note', () => {
     render(<ValueField label="목소리" items={ITEMS} note="Opens in a later step." defaultOpen />);
 

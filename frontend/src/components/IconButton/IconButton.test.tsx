@@ -60,4 +60,19 @@ describe('IconButton', () => {
     // The 44 hit area comes from the shared ring, which the compact size keeps.
     expect(compact.className).toContain('hit-area');
   });
+
+  test('test_fx12_icon_button_shows_its_name_as_a_tooltip_on_keyboard_focus', async () => {
+    render(
+      <IconButton label="대사 줄 추가">
+        <span aria-hidden="true">+</span>
+      </IconButton>,
+    );
+
+    const button = screen.getByRole('button', { name: '대사 줄 추가' });
+    button.focus();
+    const tooltip = await screen.findByRole('tooltip');
+
+    expect(tooltip.textContent).toBe('대사 줄 추가');
+    expect(button.getAttribute('aria-describedby')).toBe(tooltip.id);
+  });
 });

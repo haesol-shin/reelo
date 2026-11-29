@@ -119,7 +119,7 @@ test('test_14_an_uploaded_track_becomes_the_picked_track', async ({ page }) => {
   await openTab(page, '영상 전체');
   await page.locator('[data-slot="composer-plus"]').getByRole('button').click();
   const chooseFile = page.waitForEvent('filechooser');
-  await page.getByRole('menuitem', { name: 'BGM 올리기' }).click();
+  await page.getByRole('menuitem', { name: 'BGM 파일로 바꾸기' }).click();
   await (await chooseFile).setFiles({
     name: 'mine.wav',
     mimeType: 'audio/wav',

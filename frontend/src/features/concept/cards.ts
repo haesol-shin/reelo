@@ -1,16 +1,10 @@
 export const CARD_WIDTH = 216;
 export const CARD_GAP = 12;
-export const CARD_ROWS = 2;
 export const CARD_TITLE_LIMIT = 24;
 
 /** The cards a row can hold at this width. Each card keeps its 216px width. */
 export function cardColumns(width: number): number {
   return Math.max(1, Math.floor((width + CARD_GAP) / (CARD_WIDTH + CARD_GAP)));
-}
-
-/** Two rows stay visible; the rest open from 「더 보기」. */
-export function visibleCardCount(total: number, columns: number): number {
-  return Math.min(total, Math.max(1, columns) * CARD_ROWS);
 }
 
 /** The data side gives every card text that fits its two reserved lines. */

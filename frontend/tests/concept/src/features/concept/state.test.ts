@@ -8,7 +8,7 @@ import {
   attachConceptExtras,
   applyConceptPlan,
   beginConcept,
-  chooseCardTune,
+  chooseCard,
   chooseConcept,
   confirmConcept,
   configureConceptApi,
@@ -21,6 +21,7 @@ import {
   resetConcept,
   resetConceptSessions,
   sendConcept,
+  setConceptTarget,
   setConceptDraft,
   setConceptDraftQueued,
   toggleConceptLock,
@@ -293,12 +294,11 @@ test('test_direct_and_chat_edits_share_one_state_and_block_invalid_combinations'
   await sendConcept('반말로 바꿔');
   expect(current().document.settings.format.register).toBe('casual');
   expect(current().document.settings.origins['/format/register']).toBe('user');
-  chooseCardTune('its_like');
-  expect(current().document.settings.format.register).toBe('friendly');
+  chooseCard('its_like');
+  expect(current().document.settings.format.register).toBe('casual');
   expect(current().document.settings.format.story_structure).toBe('single_analogy');
   expect(current().document.settings.format.layout.id).toBe('full_stage');
-  expect(current().cardTunes.just_three.register).toBe('casual');
-  chooseCardTune('just_three');
+  chooseCard('just_three');
   expect(current().document.settings.format.register).toBe('casual');
 
   await beginConcept({ topic: '막힌 대화' });
@@ -309,26 +309,41 @@ test('test_direct_and_chat_edits_share_one_state_and_block_invalid_combinations'
   expect(current().unsupported.length).toBeGreaterThan(0);
 });
 
-test('test_4_card_tunes_keep_each_card_values_and_replace_the_visible_ones', async () => {
+test('test_4_value_rows_belong_to_the_whole_video_not_to_the_card', async () => {
   await beginConcept({ topic: '카드 값' });
   await reloadConceptCatalog();
 
-  chooseConcept('/format/register', 'neutral');
-  chooseCardTune('its_like');
+  // A value the card filled follows the card.
+  chooseCard('its_like');
   expect(current().document.settings.format.register).toBe('friendly');
   expect(current().document.settings.format.humor).toBe('light');
-  expect(current().cardTunes.just_three.register).toBe('neutral');
+  expect(current().document.settings.format.story_structure).toBe('single_analogy');
 
+  // A value the user chose stays when the card changes, and so does what the card did not own.
+  chooseConcept('/format/register', 'neutral');
   chooseConcept('/format/humor', 'none');
   expect(current().document.settings.origins['/format/humor']).toBe('user');
-  chooseCardTune('what_if');
-  expect(current().document.settings.format.humor).toBe('light');
-  expect(current().document.settings.format.character_role).toBe('subject');
-  expect(current().cardTunes.its_like.humor).toBe('none');
-
-  chooseCardTune('its_like');
+  chooseCard('what_if');
+  expect(current().document.settings.format.story_structure).toBe('hypothetical');
+  expect(current().document.settings.format.register).toBe('neutral');
   expect(current().document.settings.format.humor).toBe('none');
-  expect(current().document.settings.format.layout.id).toBe('full_stage');
+  expect(current().document.settings.format.card_id).toBe('what_if');
+});
+
+test('test_4_a_group_target_rides_the_conversation_until_a_message_is_sent', async () => {
+  await beginConcept({ topic: '직접 쓰기' });
+  expect(current().target).toBeNull();
+
+  setConceptTarget('style');
+  expect(current().target).toBe('style');
+  setConceptTarget('character');
+  expect(current().target).toBe('character');
+  setConceptTarget(null);
+  expect(current().target).toBeNull();
+
+  setConceptTarget('story');
+  await sendConcept('말투를 반말로 바꿔 줘');
+  expect(current().target).toBeNull();
 });
 
 test('test_a_late_chat_result_does_not_replace_a_concurrent_direct_edit', async () => {
@@ -465,7 +480,7 @@ test('test_confirmation_locks_concept_fields_and_saves_full_selections', async (
   chooseConcept('/format/story_structure', 'hypothetical');
   expect(current().error).toBe('concept.error.conceptLocked');
   expect(current().document.settings.format.story_structure).toBe('single_analogy');
-  chooseCardTune('what_if');
+  chooseCard('what_if');
   expect(current().error).toBe('concept.error.conceptLocked');
   resetConcept('/visual/art_style');
   expect(current().error).toBe('concept.error.conceptLocked');

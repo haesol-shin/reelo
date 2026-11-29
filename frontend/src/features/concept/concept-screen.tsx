@@ -1,26 +1,28 @@
-import { Children, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronRight, Image, Video, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { Check, ChevronLeft, ChevronRight, Image, Plus, Video, X } from 'lucide-react';
 
 import { Button } from '@/components/Button/Button';
 import { Chip } from '@/components/Chip/Chip';
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
+import { Skeleton } from '@/components/Skeleton/Skeleton';
 import { ValueField } from '@/components/ValueField/ValueField';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { cn } from '@/shared/lib/utils';
 
-import { clampCardText, cardColumns, STORY_CARD_ORDER, visibleCardCount } from './cards';
+import { CARD_GAP, CARD_WIDTH, clampCardText, cardColumns, STORY_CARD_ORDER } from './cards';
 import { catalogStyleName, valueLabel } from './labels';
-import { cardIdForSettings, originOf, SHORT_OPTIONS } from './model';
+import { cardIdForSettings, SHORT_OPTIONS } from './model';
+import { storyPicture, storyPictureSrcSet, stylePicture, stylePictureSrcSet } from './pictures';
 import {
-  acknowledgeConceptChanged, analyzeConceptReference, applyConceptPlan, chooseCardTune, chooseConcept,
-  conceptPathTouches, confirmConcept, conceptApiIsMock, consumeConceptChanged, createConceptStyle, ensureConcept,
-  rejectConceptPlan, reloadConcept, reloadConceptCatalog, undoConcept, useConcept, useConceptStyleEntry,
+  acknowledgeConceptChanged, analyzeConceptReference, applyConceptPlan, chooseCard, chooseConcept,
+  conceptPathTouches, confirmConcept, conceptApiIsMock, createConceptStyle, ensureConcept,
+  rejectConceptPlan, reloadConcept, reloadConceptCatalog, setConceptTarget, undoConcept, useConcept, useConceptStyleEntry,
 } from './store';
-import type { Attachment, ConceptCatalog, ConceptChange, Plan, Settings, Slot } from './types';
+import type { Attachment, ConceptCatalog, ConceptChange, ConceptGroup, Plan, Settings, Slot } from './types';
 import './concept.css';
 
 const STORIES = STORY_CARD_ORDER;
-// A character card is its body; the other parts live in that card's fine-tune board.
+// A character card is its body; the other parts are the 「캐릭터 꾸미기」 value row.
 const PARTS: Slot[] = ['face', 'hair', 'hat', 'outfit', 'prop'];
 /** One animation of the canon's one-time changed mark. */
 const CHANGED_HIGHLIGHT_MS = 700;
@@ -79,46 +81,101 @@ function Modal({ title, children, actions, onClose }: {
   );
 }
 
-function CardGrid({ children }: { children: ReactNode }) {
-  const { t } = useLocale();
-  const grid = useRef<HTMLDivElement>(null);
-  const [columns, setColumns] = useState(3);
-  const [expanded, setExpanded] = useState(false);
+/** The value menu's own geometry: the gap between rows, its padding on both sides and its offset from the field. */
+const MENU_ROW_GAP = 8;
+const MENU_PADDING = 16;
+const MENU_OFFSET = 4;
+
+type RailScroll = 'none' | 'start' | 'mid' | 'end';
+
+/** The cut edge fades over this width on the side that has more cards. */
+const RAIL_FADE = 64;
+
+/**
+ * One card group is one row that scrolls sideways. The edge with more cards is
+ * cut and faded, and an arrow button on that side moves a whole page of cards.
+ */
+function CardRail({ children }: { children: ReactNode }) {
+  const rail = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState<RailScroll>('none');
   useLayoutEffect(() => {
-    const node = grid.current;
+    const node = rail.current;
     if (node === null) return undefined;
-    const update = () => setColumns(cardColumns(node.clientWidth));
-    update();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(update);
+    const measure = () => {
+      const max = node.scrollWidth - node.clientWidth;
+      const left = node.scrollLeft;
+      setScroll(max <= 1 ? 'none' : left <= 1 ? 'start' : left >= max - 1 ? 'end' : 'mid');
+    };
+    measure();
+    node.addEventListener('scroll', measure, { passive: true });
+    if (typeof ResizeObserver === 'undefined') return () => node.removeEventListener('scroll', measure);
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  const items = Children.toArray(children);
-  const shown = expanded ? items : items.slice(0, visibleCardCount(items.length, columns));
+    for (const child of Array.from(node.children)) observer.observe(child);
+    return () => {
+      node.removeEventListener('scroll', measure);
+      observer.disconnect();
+    };
+  }, [children]);
+  const move = (direction: 1 | -1) => {
+    const node = rail.current;
+    if (node === null) return;
+    const page = cardColumns(node.clientWidth) * (CARD_WIDTH + CARD_GAP);
+    node.scrollBy?.({ left: direction * page, behavior: 'smooth' });
+  };
+  const more = (side: 'back' | 'next') => scroll === 'mid' || scroll === (side === 'back' ? 'end' : 'start');
   return (
-    <>
-      <div ref={grid} className="concept-card-grid">{shown}</div>
-      {expanded || items.length <= shown.length ? null : (
-        <Button variant="ghost" className="concept-more" onClick={() => setExpanded(true)}>{t('concept.more')}</Button>
-      )}
-    </>
+    <div className="concept-rail" data-scroll={scroll}>
+      <div ref={rail} className="concept-rail__cards" style={{
+        '--rail-fade-start': more('back') ? `${RAIL_FADE}px` : '0px',
+        '--rail-fade-end': more('next') ? `${RAIL_FADE}px` : '0px',
+      } as CSSProperties}>{children}</div>
+      {(['back', 'next'] as const).map((side) => (
+        <button key={side} type="button" className="concept-rail__arrow" data-direction={side} tabIndex={-1}
+          aria-hidden="true" onClick={() => move(side === 'next' ? 1 : -1)}>
+          {side === 'next' ? <ChevronRight aria-hidden size={20} /> : <ChevronLeft aria-hidden size={20} />}
+        </button>
+      ))}
+    </div>
   );
 }
 
+/** A group's title; while its 「직접 쓰기」 card is pressed the title says where the chat input goes. */
+function GroupTitle({ id, name, targeted }: { id: string; name: string; targeted: boolean }) {
+  const { t } = useLocale();
+  return (
+    <h2 className="concept-group__title">
+      {/* The group is named by its own title, not by the hint that follows it. */}
+      <span id={id}>{name}</span>
+      {targeted ? <>
+        <span className="concept-group__target">{t('concept.free.target')}</span>
+        <span className="concept-group__direction">{t('concept.free.direction')}</span>
+      </> : null}
+    </h2>
+  );
+}
+
+type CardPicture = { src: string | null; srcSet: string | null };
+
 /**
- * A picture card. A story card's body sits bare inside its slot, which carries
- * the face; a tile (art style) is its own 216 face.
+ * One 216 x 222 card: a 200 x 150 picture, the name and up to two lines of text.
+ * A picture that does not exist yet shows the quiet image mark; the 「직접 쓰기」
+ * card shows a plus. While the first draft is written the picture is a skeleton.
  */
-function PictureCard({ title, description, selected, disabled, onClick, changed, tile = false }: {
-  title: string; description?: string; selected: boolean; disabled: boolean; onClick: () => void;
-  changed?: number; tile?: boolean;
+function PictureCard({ id, title, description, selected, disabled, onClick, changed, picture = null, free = false, waiting = false }: {
+  id?: string; title: string; description?: string; selected: boolean; disabled: boolean; onClick: () => void;
+  changed?: number; picture?: CardPicture | null; free?: boolean; waiting?: boolean;
 }) {
   return (
-    <button type="button" className={cn('concept-card', tile && 'concept-card--tile', tile && (description ?? '').trim() !== '' && 'concept-card--described')} aria-label={title} title={title}
-      aria-pressed={selected} data-changed={changed === undefined ? undefined : String(changed % 2)}
+    <button type="button" className={cn('concept-card', free && 'concept-card--free')} aria-label={title} title={title}
+      data-card={id} aria-pressed={selected} data-changed={changed === undefined ? undefined : String(changed % 2)}
       disabled={disabled} onClick={onClick}>
-      <span className="concept-card__picture"><Image aria-hidden size={32} /></span>
+      <span className="concept-card__picture">
+        {waiting ? <Skeleton shape="media" width={200} height={150} />
+          : free ? <Plus aria-hidden size={32} strokeWidth={1.75} />
+            : picture?.src ? <img alt="" src={picture.src} srcSet={picture.srcSet ?? undefined} draggable={false} />
+              : <Image aria-hidden size={32} />}
+      </span>
       <span className="concept-card__title">{clampCardText(title)}</span>
       <span className="concept-card__description">{(description ?? '').trim()}</span>
     </button>
@@ -133,72 +190,44 @@ function styleDescription(id: string, builtin: boolean, t: (key: string) => stri
 }
 
 /**
- * A detail panel consumes only the mark versions it actually showed, once it
- * leaves the screen. The microtask lets StrictMode's test unmount cancel it.
+ * Whether a field's menu, opened below, would reach the next group's title.
+ * The menu height is the rows, the 8 px between them and the menu's own padding.
  */
-function TunePanel({ videoId, entries, children }: {
-  videoId: string; entries: ConceptChange[]; children: ReactNode;
-}) {
-  const latest = useRef(entries);
-  latest.current = entries;
-  const pending = useRef<number | null>(null);
-  useEffect(() => {
-    if (pending.current !== null) {
-      window.clearTimeout(pending.current);
-      pending.current = null;
-    }
-    return () => {
-      const shown = latest.current;
-      if (shown.length === 0) return;
-      pending.current = window.setTimeout(() => {
-        pending.current = null;
-        consumeConceptChanged(videoId, shown);
-      }, 0);
-    };
-  }, [videoId]);
-  return <>{children}</>;
+function menuCoversNextTitle(slot: HTMLElement | null, rows: number): boolean {
+  const next = slot?.closest('.concept-group')?.nextElementSibling?.querySelector('.concept-group__title');
+  if (slot === null || next === null || next === undefined) return false;
+  const row = parseFloat(getComputedStyle(slot).getPropertyValue('--part-menu-row')) || 44;
+  const menu = rows * row + Math.max(0, rows - 1) * MENU_ROW_GAP + MENU_PADDING + MENU_OFFSET;
+  return slot.getBoundingClientRect().bottom + menu > next.getBoundingClientRect().top;
 }
 
-/** A card with a fine-tune toggle under it; the board opens below the card row. */
-function TunedCard({ id, title, description, selected, disabled, open, onPick, onToggle, panel, changed, tile = false }: {
-  id: string; title: string; description: string; selected: boolean; disabled: boolean;
-  open: boolean; onPick: () => void; onToggle: () => void; panel: ReactNode;
-  changed?: number; tile?: boolean;
-}) {
-  const { t } = useLocale();
-  // An opened board comes into view with its values, so the card's own scroll area never cuts it off.
-  const board = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (open) board.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [open]);
+/** A value row under a card group: a title and cells on the card column grid. */
+function ValueRow({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className={tile ? 'concept-card-slot concept-card-slot--tile' : 'concept-card-slot'}
-      data-card={id} data-selected={!tile && selected ? '' : undefined}
-      data-changed={changed === undefined ? undefined : String(changed % 2)}>
-      <PictureCard title={title} description={description} selected={selected} disabled={disabled} onClick={onPick} tile={tile} />
-      <button type="button" className="concept-tune-toggle" aria-expanded={open}
-        aria-label={`${title} ${t('concept.tune')}`} aria-controls={`concept-tune-${id}`}
-        disabled={disabled && !selected} onClick={onToggle}>
-        <span>{t('concept.tune')}</span><ChevronDown aria-hidden size={20} />
-      </button>
-      {open ? <section ref={board} id={`concept-tune-${id}`} data-slot="concept-detail" className="concept-tune-panel" aria-label={`${title} ${t('concept.tune')}`}>
-        {panel}
-      </section> : null}
+    <div role="group" aria-label={title} className="concept-values">
+      <p className="concept-values__title">{title}</p>
+      <div className="concept-values__grid">{children}</div>
     </div>
   );
 }
 
-/** A value pick in the value field the canon draws: name, bold value and chevron, its menu below. */
-function TuneField({ name, label, path, options, value, disabled, changed, className }: {
+/** A value pick in the value field the canon draws: name, bold value and chevron, its menu below or above. */
+function TuneField({ name, label, path, options, value, disabled, changed, className, cell = false }: {
   name: string; label?: string; path: string; options: { value: unknown; label: string }[]; value: unknown;
-  disabled: boolean; changed?: number; className?: string;
+  disabled: boolean; changed?: number; className?: string; cell?: boolean;
 }) {
   const { t } = useLocale();
+  const slot = useRef<HTMLSpanElement>(null);
+  const [side, setSide] = useState<'top' | 'bottom'>('bottom');
   const index = options.findIndex((option) => JSON.stringify(option.value) === JSON.stringify(value));
   return (
-    <span className="concept-tune-slot" data-changed={changed === undefined ? undefined : String(changed % 2)}>
+    <span ref={slot} className={cn('concept-tune-slot', cell && 'concept-tune-slot--cell')}
+      data-changed={changed === undefined ? undefined : String(changed % 2)}>
       <ValueField<number> className={className} label={name} name={label ?? name}
-        placeholder={valueLabel(value, t)} disabled={disabled}
+        placeholder={valueLabel(value, t)} disabled={disabled} side={side}
+        onOpenChange={(open) => {
+          if (open) setSide(cell && menuCoversNextTitle(slot.current, options.length) ? 'top' : 'bottom');
+        }}
         items={options.map((option, i) => ({ value: i, label: option.label }))}
         value={index} onValueChange={(i) => {
           const option = options[i];
@@ -286,7 +315,7 @@ function Entry({ mode, onClose, ComposerComponent }: {
       <p>{t('concept.entry.help')}</p>
       {error === null ? null : <p role="alert">{t(error)}</p>}
       <ComposerComponent label={title} placeholder={t(mode === 'reference' ? 'concept.entry.placeholderReference' : 'concept.entry.placeholder')}
-        sendLabel={t('concept.entry.start')} value={prompt} onChange={setPrompt}
+        sendLabel={t(mode === 'reference' ? 'concept.entry.startReference' : 'concept.entry.startStyle')} value={prompt} onChange={setPrompt}
         onSubmit={submit} disabled={submitting} />
     </Modal>
   );
@@ -305,20 +334,6 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
   const snapshot = useConcept();
   const [entry, setEntry] = useState<'reference' | 'style' | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [openTune, setOpenTune] = useState<string | null>(null);
-  // A fine-tune board closes when a press lands outside its own card; a menu its fields opened is part of it.
-  useEffect(() => {
-    if (openTune === null) return undefined;
-    const close = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest('[role="listbox"], [role="menu"], [data-radix-popper-content-wrapper]') !== null) return;
-      if (target.closest('[data-card]')?.getAttribute('data-card') === openTune) return;
-      setOpenTune(null);
-    };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [openTune]);
   const styleEntry = useConceptStyleEntry();
   // A stale count from an earlier visit must not open the window; only a new ask does.
   const seenStyleEntry = useRef(styleEntry);
@@ -356,16 +371,9 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
     if (forgotten === null) return;
     setChanged((previous) => {
       const next = new Map(previous);
-      if (forgotten.changes !== undefined) {
-        for (const change of forgotten.changes) {
-          const shown = next.get(change.path);
-          if (shown !== undefined && shown <= change.version) next.delete(change.path);
-        }
-      } else {
-        for (const mark of previous.keys()) {
-          if (forgotten.paths.some((path) => conceptPathTouches(mark, path))) {
-            next.delete(mark);
-          }
+      for (const mark of previous.keys()) {
+        if (forgotten.paths.some((path) => conceptPathTouches(mark, path))) {
+          next.delete(mark);
         }
       }
       return next.size === previous.size ? previous : next;
@@ -377,6 +385,9 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
   const style = catalog?.styles.find((item) => item.ref.id === settings.visual.art_style.id)?.manifest;
   const frozen = doc.confirmed || snapshot.busy || catalog === null;
   const readingDraft = snapshot.readState === 'queued' || snapshot.readState === 'waiting';
+  // The cards wait with the draft: their pictures are skeletons. A pick made meanwhile still counts.
+  const cardsWaiting = readingDraft;
+  const target = snapshot.target;
   const choices = (values: readonly unknown[]) => values.map((value) => ({ value, label: valueLabel(value, t) }));
   const activeCardId = cardIdForSettings(settings) ?? '';
   const character = settings.visual.character;
@@ -390,100 +401,29 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
     },
     undefined,
   );
-  const tunePanelEntries = ['/format/layout', '/format/register', '/format/humor'].flatMap((path) => {
-    const version = changed.get(path);
-    return version === undefined ? [] : [{ path, version }];
-  });
-  const characterPanelEntries = PARTS.flatMap((slot) => {
-    const path = `/visual/character/slots/${slot}`;
-    const version = changed.get(path);
-    return version === undefined ? [] : [{ path, version }];
-  });
   const pickCard = (id: string) => {
-    if (frozen || id === activeCardId) return;
-    chooseCardTune(id);
+    if (frozen) return;
+    if (target === 'story') setConceptTarget(null);
+    if (id !== activeCardId) chooseCard(id);
+  };
+  const pickStyle = (ref: unknown, id: string) => {
+    if (frozen) return;
+    if (target === 'style') setConceptTarget(null);
+    if (id !== settings.visual.art_style.id) chooseConcept('/visual/art_style', ref);
   };
   const pickCharacter = (body: string) => {
-    if (characterFrozen || `character-${body}` === activeCharacterId) return;
-    chooseConcept('/visual/character/slots/body', body);
+    if (characterFrozen) return;
+    if (target === 'character') setConceptTarget(null);
+    if (`character-${body}` !== activeCharacterId) chooseConcept('/visual/character/slots/body', body);
   };
-  // Picking another card closes the open board.
-  const onCard = (id: string) => {
-    pickCard(id);
-    if (openTune !== id) setOpenTune(null);
-  };
-  const onCharacter = (body: string) => {
-    pickCharacter(body);
-    if (openTune !== `character-${body}`) setOpenTune(null);
-  };
-  const toggleTune = (id: string) => {
-    if (openTune === id) {
-      setOpenTune(null);
-      return;
-    }
-    if (id !== activeCardId) {
-      if (frozen) return;
-      pickCard(id);
-    }
-    setOpenTune(id);
-  };
-  const toggleCharacter = (body: string) => {
-    const id = `character-${body}`;
-    if (openTune === id) {
-      setOpenTune(null);
-      return;
-    }
-    if (id !== activeCharacterId) {
-      if (characterFrozen) return;
-      pickCharacter(body);
-    }
-    setOpenTune(id);
-  };
-  const openCardId = openTune !== null && (openTune === activeCardId || openTune === activeCharacterId) ? openTune : null;
-  const tuneOrigins = ['/format/layout', '/format/register', '/format/humor']
-    .map((path) => originOf(settings, path));
-  const tuneSummary = tuneOrigins.includes('user')
-    ? 'concept.tune.userValues'
-    : tuneOrigins.includes('reference') ? 'concept.tune.referenceValues' : 'concept.tune.cardValues';
   const layoutOptions = (catalog?.layouts ?? []).map((item) => ({ value: item.ref, label: valueLabel(item.ref, t) }));
   const registerOptions = choices(SHORT_OPTIONS.register);
   const humorOptions = choices(SHORT_OPTIONS.humor);
-  const panelHead = (name: string, summary: string) => (
-    <div className="concept-tune-panel__head">
-      <span className="concept-tune-panel__mark"><Image aria-hidden size={20} /></span>
-      <div className="concept-tune-panel__names">
-        <strong>{name}</strong><span>{summary}</span>
-      </div>
-    </div>
-  );
-  const tunePanel = (id: string) => (
-    <>
-      {panelHead(t(`concept.card.${id}`), t(tuneSummary))}
-      <div className="concept-tune-panel__grid">
-        <TuneField className="concept-tune-field" name={t('concept.field.format.layout')} path="/format/layout"
-          options={layoutOptions} value={settings.format.layout} disabled={frozen}
-          changed={changed.get('/format/layout')} />
-        <TuneField className="concept-tune-field" name={t('concept.field.format.register')} path="/format/register"
-          options={registerOptions} value={settings.format.register} disabled={frozen}
-          changed={changed.get('/format/register')} />
-        <TuneField className="concept-tune-field" name={t('concept.field.format.humor')} path="/format/humor"
-          options={humorOptions} value={settings.format.humor} disabled={frozen}
-          changed={changed.get('/format/humor')} />
-      </div>
-    </>
-  );
-  const characterPanel = (body: string) => (
-    <>
-      {panelHead(valueLabel(body, t), t('concept.character.parts'))}
-      <div className="concept-tune-panel__grid">
-        {PARTS.map((slot) => (
-          <TuneField key={slot} className="concept-tune-field" name={t(`concept.slot.${slot}`)}
-            path={`/visual/character/slots/${slot}`} value={character?.slots[slot] ?? null} disabled={characterFrozen}
-            changed={changed.get(`/visual/character/slots/${slot}`)}
-            options={choices([...(slot === 'face' ? [] : [null]), ...(style?.rig.slots[slot] ?? [])])} />
-        ))}
-      </div>
-    </>
+  const artStyleId = settings.visual.art_style.id;
+  // The target group's 「직접 쓰기」 card reads as the chosen one while its chip is attached.
+  const freeCard = (group: ConceptGroup, disabled: boolean) => (
+    <PictureCard free title={t('concept.free.title')} description={t(`concept.free.description.${group}`)}
+      selected={target === group} disabled={disabled} onClick={() => setConceptTarget(group)} />
   );
   const confirmBlocked = snapshot.pending !== null
     ? 'concept.confirmBlocked.pending'
@@ -516,9 +456,11 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
         {snapshot.readNotice === null ? null : <p role="status">{t(snapshot.readNotice)}</p>}
         {snapshot.error === null ? null : <div role="alert" className="concept-review">
           <p>{snapshot.error.startsWith('concept.') ? t(snapshot.error) : snapshot.error}</p>
-          <Button variant="ghost" disabled={snapshot.loading} onClick={() => void reloadConceptCatalog()}>
-            {t('concept.retryCatalog')}
-          </Button>
+          {snapshot.error === 'concept.error.catalog' ? (
+            <Button variant="ghost" disabled={snapshot.loading} onClick={() => void reloadConceptCatalog()}>
+              {t('concept.retryCatalog')}
+            </Button>
+          ) : null}
         </div>}
         {snapshot.loading ? <p role="status">{t('concept.loading')}</p> : null}
         <button type="button" className="concept-reference-band" aria-label={t('concept.reference')}
@@ -529,61 +471,80 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
           </span>
           <ChevronRight aria-hidden size={20} className="concept-reference-band__icon" />
         </button>
-        <section aria-labelledby="concept-story-title" className="concept-group">
-          <h2 id="concept-story-title" className="concept-group__title">
-            <span>{t('concept.story')}</span>
-          </h2>
-          <CardGrid>
+        {cardsWaiting ? (
+          <p role="status" className="concept-wait">
+            <span className="spinner shrink-0" aria-hidden="true" />
+            <span>{t('shell.conversation.conceptWaiting')}</span>
+          </p>
+        ) : null}
+        <section aria-labelledby="concept-story-title" className="concept-group" data-group="story">
+          <GroupTitle id="concept-story-title" name={t('concept.story')} targeted={target === 'story'} />
+          <CardRail>
             {STORIES.map((id) => (
-              <TunedCard key={id} id={id} title={t(`concept.card.${id}`)}
+              <PictureCard key={id} id={id} title={t(`concept.card.${id}`)}
                 description={id === 'just_three'
                   ? t('shell.first.cardExample', { topic: t('shell.cardTopic.just_three') })
                   : t(`concept.example.${id}`)}
-                selected={activeCardId === id} disabled={frozen}
+                picture={{ src: storyPicture(id, artStyleId), srcSet: storyPictureSrcSet(id, artStyleId) }}
+                selected={target !== 'story' && activeCardId === id} disabled={frozen} waiting={cardsWaiting}
                 changed={activeCardId === id
                   ? versionOf('/format/story_structure', '/format/card_id')
                   : undefined}
-                open={openCardId === id} onPick={() => onCard(id)} onToggle={() => toggleTune(id)}
-                panel={openCardId === id ? <TunePanel videoId={doc.id} entries={tunePanelEntries}>{tunePanel(id)}</TunePanel> : null} />
+                onClick={() => pickCard(id)} />
             ))}
-          </CardGrid>
+            {freeCard('story', frozen)}
+          </CardRail>
+          <ValueRow title={t('concept.values.story')}>
+            <TuneField cell className="concept-tune-field" name={t('concept.field.format.layout')} path="/format/layout"
+              options={layoutOptions} value={settings.format.layout} disabled={frozen}
+              changed={changed.get('/format/layout')} />
+            <TuneField cell className="concept-tune-field" name={t('concept.field.format.register')} path="/format/register"
+              options={registerOptions} value={settings.format.register} disabled={frozen}
+              changed={changed.get('/format/register')} />
+            <TuneField cell className="concept-tune-field" name={t('concept.field.format.humor')} path="/format/humor"
+              options={humorOptions} value={settings.format.humor} disabled={frozen}
+              changed={changed.get('/format/humor')} />
+          </ValueRow>
         </section>
-        <section aria-labelledby="concept-style-title" className="concept-group">
-          {/* The canon row is the title and the cards only; a style made from words
-              opens from the conversation box's `+` menu. */}
-          <h2 id="concept-style-title" className="concept-group__title">
-            <span>{t('concept.style')}</span>
-          </h2>
-          <CardGrid>
+        <section aria-labelledby="concept-style-title" className="concept-group" data-group="style">
+          {/* A style made from words opens from the conversation box's `+` menu; a new
+              saved style sits before the 「직접 쓰기」 card. */}
+          <GroupTitle id="concept-style-title" name={t('concept.style')} targeted={target === 'style'} />
+          <CardRail>
             {(catalog?.styles ?? []).map((item) => (
-              <PictureCard key={item.ref.id} tile title={item.manifest.label[language]}
+              <PictureCard key={item.ref.id} title={item.manifest.label[language]}
                 description={styleDescription(item.ref.id, item.manifest.origin === 'builtin', t)}
-                selected={settings.visual.art_style.id === item.ref.id} disabled={frozen}
-                changed={settings.visual.art_style.id === item.ref.id
-                  ? changed.get('/visual/art_style')
-                  : undefined}
-                onClick={() => {
-                  chooseConcept('/visual/art_style', item.ref);
-                }} />
+                picture={{ src: stylePicture(item.ref.id), srcSet: stylePictureSrcSet(item.ref.id) }}
+                selected={target !== 'style' && artStyleId === item.ref.id} disabled={frozen} waiting={cardsWaiting}
+                changed={artStyleId === item.ref.id ? changed.get('/visual/art_style') : undefined}
+                onClick={() => pickStyle(item.ref, item.ref.id)} />
             ))}
-          </CardGrid>
+            {freeCard('style', frozen)}
+          </CardRail>
         </section>
-        <section aria-labelledby="concept-character-title" className="concept-group">
-          <h2 id="concept-character-title" className="concept-group__title">
-            <span>{t('concept.character')}</span>
-          </h2>
-          <CardGrid>
+        <section aria-labelledby="concept-character-title" className="concept-group" data-group="character">
+          <GroupTitle id="concept-character-title" name={t('concept.character')} targeted={target === 'character'} />
+          <CardRail>
             {(style?.rig.slots.body ?? []).map((body) => {
               const id = `character-${body}`;
               return (
-                <TunedCard key={id} id={id} title={valueLabel(body, t)} description=""
-                  selected={activeCharacterId === id} disabled={characterFrozen} tile
+                <PictureCard key={id} id={id} title={valueLabel(body, t)}
+                  selected={target !== 'character' && activeCharacterId === id} disabled={characterFrozen}
+                  waiting={cardsWaiting}
                   changed={activeCharacterId === id ? changed.get('/visual/character/slots/body') : undefined}
-                  open={openCardId === id} onPick={() => onCharacter(body)} onToggle={() => toggleCharacter(body)}
-                  panel={openCardId === id ? <TunePanel videoId={doc.id} entries={characterPanelEntries}>{characterPanel(body)}</TunePanel> : null} />
+                  onClick={() => pickCharacter(body)} />
               );
             })}
-          </CardGrid>
+            {freeCard('character', frozen)}
+          </CardRail>
+          <ValueRow title={t('concept.values.character')}>
+            {PARTS.map((slot) => (
+              <TuneField key={slot} cell className="concept-tune-field" name={t(`concept.slot.${slot}`)}
+                path={`/visual/character/slots/${slot}`} value={character?.slots[slot] ?? null} disabled={characterFrozen}
+                changed={changed.get(`/visual/character/slots/${slot}`)}
+                options={choices([...(slot === 'face' ? [] : [null]), ...(style?.rig.slots[slot] ?? [])])} />
+            ))}
+          </ValueRow>
         </section>
         {/* The mock notice stays readable at the end of the document, below the picks. */}
         {conceptApiIsMock() ? <p className="text-[15px]">{t('concept.mockNotice')}</p> : null}

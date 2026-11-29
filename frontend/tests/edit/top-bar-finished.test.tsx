@@ -51,14 +51,14 @@ test('a finished video keeps the save actions in the top bar until something cha
 
   const make = await screen.findByRole('button', { name: '영상 만들기' });
   await waitFor(() => expect((make as HTMLButtonElement).disabled).toBe(false));
-  expect(screen.queryByRole('button', { name: 'mp4 저장' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'mp4 내려받기' })).toBeNull();
   fireEvent.click(make);
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '영상 만들기' }));
   fireEvent.click(await screen.findByRole('button', { name: 'start' }));
 
-  const save = await screen.findByRole('button', { name: 'mp4 저장' }, { timeout: 10_000 });
+  const save = await screen.findByRole('button', { name: 'mp4 내려받기' }, { timeout: 10_000 });
   expect((save as HTMLButtonElement).disabled).toBe(false);
-  expect((screen.getByRole('button', { name: '자막 저장' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button', { name: '자막 내려받기' }) as HTMLButtonElement).disabled).toBe(false);
   expect(screen.queryByRole('button', { name: '영상 만들기' })).toBeNull();
 
   // The window says the video is done, not that it is being made, and every scene of this first run was made.
@@ -71,14 +71,14 @@ test('a finished video keeps the save actions in the top bar until something cha
 
   fireEvent.click(screen.getByRole('button', { name: 'edit line' }));
   const again = await screen.findByRole('button', { name: '영상 만들기' });
-  expect(screen.queryByRole('button', { name: 'mp4 저장' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'mp4 내려받기' })).toBeNull();
 
   // A run after one scene changed makes that scene and says the others were kept.
   await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(again);
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '영상 만들기' }));
   fireEvent.click(await screen.findByRole('button', { name: 'start' }));
-  await screen.findByRole('button', { name: 'mp4 저장' }, { timeout: 10_000 });
+  await screen.findByRole('button', { name: 'mp4 내려받기' }, { timeout: 10_000 });
   const second = await screen.findByRole('dialog', { name: '영상을 다 만들었어요', hidden: true });
   expect(within(second).getAllByText('그대로 두었어요')).toHaveLength(2);
   expect(within(second).getAllByText('완료')).toHaveLength(1);

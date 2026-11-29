@@ -81,7 +81,7 @@ describe('script screen', () => {
     const cards = document.querySelectorAll('[data-slot="script-scene"]');
     expect(cards).toHaveLength(5);
     const first = cards[0] as HTMLElement;
-    expect(within(first).getByRole('button', { name: '장면 1 순서 바꾸기' })).toBeTruthy();
+    expect(within(first).getByRole('button', { name: '끌어서 장면 1 순서 바꾸기' })).toBeTruthy();
     expect(
       (within(first).getByRole('button', { name: '위로 옮기기' }) as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -90,17 +90,17 @@ describe('script screen', () => {
     ).toBe(false);
     expect(within(first).getByRole('button', { name: '장면 1 메뉴' })).toBeTruthy();
     expect(
-      (within(first).getByRole('button', { name: 'AI로 다시 쓰기' }) as HTMLButtonElement).disabled,
+      (within(first).getByRole('button', { name: 'AI에게 고칠 점 말하기' }) as HTMLButtonElement).disabled,
     ).toBe(false);
     expect(first.querySelector('[data-slot="script-scene-seconds"]')?.textContent).toMatch(/^약 \d+초$/u);
     expect(first.querySelector('[data-slot="script-line-seconds"]')?.textContent).toMatch(/^약 \d+초$/u);
 
-    const next = screen.getByRole('button', { name: '이대로 영상 만들기' });
+    const next = screen.getByRole('button', { name: '대본 확인하고 편집으로' });
     expect((next as HTMLButtonElement).disabled).toBe(false);
     expect(document.querySelectorAll('[data-slot="script-next"]')).toHaveLength(1);
 
     const card = first.querySelector('.script-card');
-    const rewrite = within(first).getByRole('button', { name: 'AI로 다시 쓰기' });
+    const rewrite = within(first).getByRole('button', { name: 'AI에게 고칠 점 말하기' });
     expect(card?.contains(rewrite)).toBe(true);
     expect(first.contains(rewrite)).toBe(true);
     expect(
@@ -174,7 +174,7 @@ describe('script screen', () => {
       setDragImage: vi.fn(),
     };
 
-    fireEvent.dragStart(within(first).getByRole('button', { name: '장면 1 대사 1 순서 바꾸기' }), { dataTransfer });
+    fireEvent.dragStart(within(first).getByRole('button', { name: '끌어서 장면 1 대사 1 순서 바꾸기' }), { dataTransfer });
     const rows = first.querySelectorAll('[data-slot="script-line"]');
     fireEvent.drop(rows[1]!, { dataTransfer });
 
@@ -188,7 +188,7 @@ describe('script screen', () => {
     const first = document.querySelector('[data-slot="script-scene"]') as HTMLElement;
     const dataTransfer = { effectAllowed: '', setData: vi.fn(), setDragImage: vi.fn() };
 
-    fireEvent.dragStart(within(first).getByRole('button', { name: '장면 1 순서 바꾸기' }), { dataTransfer });
+    fireEvent.dragStart(within(first).getByRole('button', { name: '끌어서 장면 1 순서 바꾸기' }), { dataTransfer });
 
     expect(dataTransfer.setDragImage).toHaveBeenCalledWith(
       first.querySelector('.script-card'),
@@ -212,7 +212,7 @@ describe('script screen', () => {
     expect(snapshot().document.register).toBe('friendly');
     expect(snapshot().tone?.to).toBe('casual');
     expect(
-      (screen.getByRole('button', { name: '이대로 영상 만들기' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: '대본 확인하고 편집으로' }) as HTMLButtonElement).disabled,
     ).toBe(true);
 
     act(() => applyTone());
@@ -281,9 +281,9 @@ describe('script screen', () => {
     expect(second).toBeDefined();
     const scene2 = document.querySelectorAll<HTMLElement>('[data-slot="script-scene"]')[1];
     expect(scene2).toBeDefined();
-    const rewrite = within(scene2).getByRole('button', { name: 'AI로 다시 쓰기' });
+    expect(within(scene2).getByRole('button', { name: 'AI에게 고칠 점 말하기' })).toBeTruthy();
     act(() => {
-      fireEvent.click(rewrite);
+      void rewriteScene(second!);
     });
 
     const box = screen.getByRole('textbox', { name: '장면 1 대사 1' });
@@ -340,7 +340,7 @@ describe('script screen', () => {
     expect(empty?.value).toBe('');
     expect(empty?.placeholder).toBe('대사를 적어 주세요');
     expect(
-      (screen.getByRole('button', { name: '이대로 영상 만들기' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: '대본 확인하고 편집으로' }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.getByRole('status').textContent).toContain('빈 대사가 있어요');
   });
@@ -356,7 +356,7 @@ describe('script screen', () => {
     );
     expect(screen.getByText('대사는 300자까지 쓸 수 있어요.')).toBeTruthy();
     expect(
-      (screen.getByRole('button', { name: '이대로 영상 만들기' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: '대본 확인하고 편집으로' }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
 
@@ -381,7 +381,7 @@ describe('script screen', () => {
     const onNext = vi.fn();
     await open({ onNext });
 
-    fireEvent.click(screen.getByRole('button', { name: '이대로 영상 만들기' }));
+    fireEvent.click(screen.getByRole('button', { name: '대본 확인하고 편집으로' }));
 
     await waitFor(() =>
       expect(screen.getByText('대본을 확인했어요.')).toBeTruthy(),
@@ -398,12 +398,12 @@ describe('script screen', () => {
   test('test_2_without_a_step_change_the_confirmed_screen_points_at_no_menu', async () => {
     await open();
 
-    fireEvent.click(screen.getByRole('button', { name: '이대로 영상 만들기' }));
+    fireEvent.click(screen.getByRole('button', { name: '대본 확인하고 편집으로' }));
 
     await waitFor(() => expect(snapshot().confirmed).toBe(true));
     await waitFor(() => expect(screen.getByText('대본을 확인했어요.')).toBeTruthy());
     expect(
-      (screen.getByRole('button', { name: '이대로 영상 만들기' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: '대본 확인하고 편집으로' }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(
       (screen.getByRole('textbox', { name: '장면 1 대사 1' }) as HTMLTextAreaElement).disabled,
@@ -472,7 +472,7 @@ describe('script screen', () => {
     expect(screen.getByRole('combobox', { name: '장면 수' }).textContent).toContain('11');
     expect(snapshot().document.scenes[firstSceneId()]?.lines[0]?.display_text).toBeDefined();
     expect(
-      (screen.getByRole('button', { name: '이대로 영상 만들기' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: '대본 확인하고 편집으로' }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
 
@@ -503,7 +503,7 @@ describe('script screen', () => {
       expect(document.querySelectorAll('[data-slot="script-line-error"]')).toHaveLength(0),
     );
     expect(
-      (screen.getByRole('button', { name: '이대로 영상 만들기' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: '대본 확인하고 편집으로' }) as HTMLButtonElement).disabled,
     ).toBe(false);
   });
 

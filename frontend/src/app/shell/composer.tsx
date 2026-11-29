@@ -20,6 +20,7 @@ import {
   requestConceptStyleEntry,
   sendConcept,
   setConceptDraft,
+  setConceptTarget,
   useConcept,
 } from '@/features/concept/store';
 import { useEditOptional } from '@/features/edit/edit-context';
@@ -36,7 +37,7 @@ import {
   type Deployment,
 } from '@/features/concept/attachments';
 import type { Attachment, ConceptSnapshot } from '@/features/concept/types';
-import { requestedRegister, sceneNumber as scriptSceneNumber } from '@/features/script/model';
+import { requestedRegister, sceneNumber as scriptSceneNumber, sceneObjectParticle } from '@/features/script/model';
 import {
   clearTarget as clearScriptTarget,
   getScriptSnapshot,
@@ -190,7 +191,7 @@ function AttachmentChip({
           retry={(
             <IconButton
               size="compact"
-              label={t('concept.composer.attachmentRetry', { name: attachment.name })}
+              label={t('concept.composer.attachmentRetry')}
               disabled={disabled}
               onClick={onRetry}
             >
@@ -370,6 +371,8 @@ function ComposerBox({
   const [consent, setConsent] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const tabbedLast = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const referenceInput = useRef<HTMLInputElement>(null);
@@ -415,6 +418,23 @@ function ComposerBox({
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [measureText]);
+
+  // The focus ring on the box shows only when the last key before focus was Tab: a click or a
+  // hand-off from a button keeps the plain border.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      tabbedLast.current = event.key === 'Tab';
+    };
+    const onPointer = () => {
+      tabbedLast.current = false;
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen && !linkOpen) {
@@ -649,14 +669,16 @@ function ComposerBox({
       data-slot="composer-input"
       onChange={(event) => onChange?.(event.target.value)}
       onKeyDown={onKeyDown}
+      onBlur={() => setKeyboardFocus(false)}
       onFocus={(event) => {
+        setKeyboardFocus(tabbedLast.current);
         // A browser that only shrinks the visual viewport still scrolls the
         // focused input into sight; the dock handles the rest of the inset.
         event.currentTarget.scrollIntoView?.({ block: 'nearest' });
       }}
       style={maskStyle}
       className={cn(
-        'block max-h-[260px] resize-none overflow-y-auto bg-transparent text-[17px] leading-6 text-[var(--text-strong)] outline-none placeholder:text-[var(--text-disabled)] disabled:cursor-not-allowed',
+        'block max-h-[260px] resize-none overflow-y-auto bg-transparent text-[17px] leading-6 text-[var(--text-strong)] outline-none placeholder:text-[var(--sub)] disabled:cursor-not-allowed',
         face === 'first' ? 'px-0 pt-1.5 pb-3.5' : inline ? 'px-1 py-2.5' : 'px-0 py-2.5',
         inline ? 'min-w-0 flex-1' : 'w-full',
       )}
@@ -688,6 +710,8 @@ function ComposerBox({
       data-slot="composer"
       data-state={onSubmit === undefined ? 'placeholder' : 'active'}
       data-dragging={dragging ? 'true' : undefined}
+      data-target={targetChip === null ? undefined : 'scene'}
+      data-keyboard-focus={keyboardFocus ? 'true' : undefined}
       onDragOver={(event) => {
         event.preventDefault();
         if (!textOnly) setDragging(true);
@@ -860,7 +884,7 @@ function ComposerBox({
                 }}
               />
               <MenuItem
-                label={t('concept.composer.addBgm')}
+                label={t(onEditBgm === undefined ? 'concept.composer.addBgm' : 'concept.composer.replaceBgm')}
                 disabled={editBgmBusy}
                 onSelect={() => openPicker(bgmInput.current)}
               />
@@ -1094,8 +1118,8 @@ function EditComposer({
         <div className="flex flex-col gap-2">
           <p>{t('edit.tone.preview')}</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" iconStart={<X aria-hidden size={16} />} onClick={() => void decideTone(false)}>{t('edit.tone.keepAll')}</Button>
-            <Button iconStart={<Check aria-hidden size={16} />} onClick={() => void decideTone(true)}>{t('edit.tone.applyAll')}</Button>
+            <Button variant="ghost" iconStart={<X aria-hidden size={16} />} onClick={() => void decideTone(false)}>{t('edit.tone.skip')}</Button>
+            <Button iconStart={<Check aria-hidden size={16} />} onClick={() => void decideTone(true)}>{t('edit.tone.change')}</Button>
           </div>
         </div>
       )}
@@ -1141,7 +1165,7 @@ function EditComposer({
           number > 0
             ? {
                 label: t('edit.chat.target', { number }),
-                removeLabel: t('edit.chat.targetRemove'),
+                removeLabel: t('edit.chat.targetRemove', { number }),
                 onRemove: edit.clearTarget,
               }
             : null
@@ -1229,10 +1253,10 @@ function ScriptComposer({ rest }: {
           setValue('');
           send(text);
         }}
-        placeholder={t(number === null ? 'script.composer.placeholder' : 'edit.composer.scenePlaceholder')}
+        placeholder={number === null ? t('script.composer.placeholder') : t('script.composer.scenePlaceholder', { number, particle: sceneObjectParticle(number) })}
         targetChip={number === null ? null : {
           label: t('edit.chat.target', { number }),
-          removeLabel: t('edit.chat.targetRemove'),
+          removeLabel: t('edit.chat.targetRemove', { number }),
           onRemove: clearScriptTarget,
         }}
       />
@@ -1254,6 +1278,13 @@ export function PlaceholderComposer({
   const view = useShellView();
   const snapshot = useConcept();
   const deployment = useDeployment();
+  const conceptBox = useRef<HTMLDivElement>(null);
+  const conceptTarget = snapshot?.target ?? null;
+  // Pressing a group's 「직접 쓰기」 card puts the caret in the input; no window opens.
+  useEffect(() => {
+    if (conceptTarget === null) return;
+    conceptBox.current?.querySelector<HTMLTextAreaElement>('[data-slot="composer-input"]')?.focus({ preventScroll: true });
+  }, [conceptTarget]);
 
   if (view === 'edit' || view === 'export') {
     return <EditComposer reason={reason} rest={rest} />;
@@ -1272,11 +1303,18 @@ export function PlaceholderComposer({
     );
   }
 
+  const groupName = conceptTarget === null ? '' : t(`concept.${conceptTarget}`);
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div ref={conceptBox} className="flex w-full flex-col gap-2">
       <ValueChatResult snapshot={snapshot} />
       <Composer
         {...rest}
+        placeholder={conceptTarget === null ? rest.placeholder : t(`concept.free.description.${conceptTarget}`)}
+        targetChip={conceptTarget === null ? null : {
+          label: t('concept.free.chip', { group: groupName }),
+          removeLabel: t('concept.free.remove', { group: groupName }),
+          onRemove: () => setConceptTarget(null),
+        }}
         face="chat"
         value={snapshot.draft}
         onChange={setConceptDraft}

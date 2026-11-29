@@ -129,13 +129,16 @@ export function FirstScreen({
             {inCardOrder(cards.data ?? []).map((item) => {
               const topicKey = `shell.cardTopic.${item.id}`;
               const topic = t(topicKey);
+              // The card keeps the name the concept screen shows; a card the locale does not name keeps the catalog label.
+              const nameKey = `concept.card.${item.id}`;
+              const name = t(nameKey) === nameKey ? item.label[language] : t(nameKey);
               const selected = card?.id === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => onPickCard({ id: item.id, label: item.label[language] })}
+                  onClick={() => onPickCard({ id: item.id, label: name })}
                   className={cn(
                     'focus-ring box-border flex h-[266px] w-[216px] flex-col justify-center rounded-[var(--radius-content)] p-2 text-left transition-colors duration-[var(--motion-short)]',
                     selected
@@ -155,7 +158,7 @@ export function FirstScreen({
                       selected && 'font-bold text-[var(--text-strong)]',
                     )}
                   >
-                    {item.label[language]}
+                    {name}
                   </span>
                   {topic === topicKey ? null : (
                     <span className="mt-1 line-clamp-2 h-9 w-[200px] shrink-0 text-[15px] leading-[18px] text-[var(--text-muted)]">

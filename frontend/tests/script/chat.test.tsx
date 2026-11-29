@@ -48,9 +48,41 @@ afterEach(cleanup);
 describe('script chat focus and proposals', () => {
   test('aiming a scene from its menu moves the cursor into the conversation box', async () => {
     fireEvent.click(screen.getByRole('button', { name: '장면 2 메뉴' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '이 장면을 대화로 고치기' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'AI에게 고칠 점 말하기' }));
 
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '요청' })));
+  });
+
+  test('the card button aims the scene at the chat box without rewriting', async () => {
+    const card = document.querySelectorAll<HTMLElement>('[data-slot="script-scene"]')[1]!;
+    const before = card.querySelector<HTMLTextAreaElement>('[data-slot="script-line-input"]')!.value;
+    expect(card.querySelector('[data-slot="script-aimed-label"]')).toBeNull();
+    expect(card.querySelector('[data-slot="script-aimed-direction"]')).toBeNull();
+
+    fireEvent.click(within(card).getByRole('button', { name: 'AI에게 고칠 점 말하기' }));
+
+    const input = screen.getByRole('textbox', { name: '요청' }) as HTMLTextAreaElement;
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(input.placeholder).toBe('장면 2를 어떻게 바꿀까요?');
+    expect(card.getAttribute('data-aimed')).toBe('true');
+    expect(within(card).getByText('대화 대상')).toBeTruthy();
+    expect(within(card).getByText('왼쪽 대화창에 입력')).toBeTruthy();
+    expect(getScriptSnapshot()?.targetSceneId).toBe(card.dataset.sceneId);
+    expect(getScriptSnapshot()?.workingSceneId).toBeNull();
+    expect(card.querySelector<HTMLTextAreaElement>('[data-slot="script-line-input"]')!.value).toBe(before);
+
+    fireEvent.click(screen.getByRole('button', { name: /^장면 \d+ 빼기$/ }));
+    await waitFor(() => expect(card.getAttribute('data-aimed')).toBeNull());
+    expect(card.querySelector('[data-slot="script-aimed-label"]')).toBeNull();
+    expect(card.querySelector('[data-slot="script-aimed-direction"]')).toBeNull();
+    expect((screen.getByRole('textbox', { name: '요청' }) as HTMLTextAreaElement).placeholder).not.toContain('어떻게 바꿀까요');
+  });
+
+  test('the scene menu keeps one row for the chat and the card button uses the same name', () => {
+    fireEvent.click(screen.getByRole('button', { name: '장면 1 메뉴' }));
+    const rows = screen.getAllByRole('menuitem').map((row) => row.textContent);
+    expect(rows.filter((text) => text === 'AI에게 고칠 점 말하기')).toHaveLength(1);
+    expect(rows).not.toContain('AI로 다시 쓰기');
   });
 
   test('a proposal comes into view with its cancel and apply buttons', async () => {

@@ -16,6 +16,7 @@ import {
   POSITION_CHOICES,
   type PlacementAnchor,
   removeScene,
+  totalEstimatedSeconds,
   type ArtifactStatus,
   type Scene,
   type SceneFieldPatch,
@@ -675,7 +676,7 @@ function jobFor(
     attempt: 1,
     max_attempts: 3,
     created_at: MOCK_TIME,
-    started_at: state === 'queued' ? null : MOCK_TIME,
+    started_at: state === 'queued' ? null : new Date().toISOString(),
     ended_at: null,
     deadline_at: null,
     progress: { stage: null, done: 0, total: 0, waiting_on: null },
@@ -803,6 +804,10 @@ class MockEditApi implements EditApi {
   }
 
   private fillBuild(view: VideoView): void {
+    // The recorded build has no estimate; the mock reads the spoken text at the scene chip's pace.
+    if (view.build.estimated_ms === 0) {
+      view.build.estimated_ms = totalEstimatedSeconds(view.video.scene_order.map((id) => view.video.scenes[id]!)) * 1000;
+    }
     for (const sceneId of view.video.scene_order) {
       const existing = view.build.scenes[sceneId];
       if (existing === undefined) {

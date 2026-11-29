@@ -11,14 +11,14 @@ afterEach(() => {
 
 test('test_10a_sidebar_names_an_icon_on_hover', async () => {
   await renderApp();
-  const icon = screen.getByRole('button', { name: '새로 만들기' });
+  const icon = screen.getByRole('button', { name: '새 영상 만들기' });
 
   expect(screen.queryByRole('tooltip')).toBeNull();
 
   fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
   fireEvent.mouseEnter(icon);
   fireEvent.mouseMove(icon);
-  expect((await screen.findByRole('tooltip')).textContent).toContain('새로 만들기');
+  expect((await screen.findByRole('tooltip')).textContent).toContain('새 영상 만들기');
 
   fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
   fireEvent.mouseLeave(icon);
@@ -27,11 +27,11 @@ test('test_10a_sidebar_names_an_icon_on_hover', async () => {
 
 test('test_10a_sidebar_names_an_icon_on_keyboard_focus', async () => {
   await renderApp();
-  const icon = screen.getByRole('button', { name: '새로 만들기' });
+  const icon = screen.getByRole('button', { name: '새 영상 만들기' });
 
   icon.focus();
 
-  expect((await screen.findByRole('tooltip')).textContent).toContain('새로 만들기');
+  expect((await screen.findByRole('tooltip')).textContent).toContain('새 영상 만들기');
 });
 
 test('test_10a_first_screen_shows_no_step_indicator', async () => {
@@ -59,15 +59,31 @@ test('test_10a_step_tabs_show_three_steps_and_export_keeps_edit_current', async 
   expect(current()).toBe('편집');
 });
 
-test('test_10a_the_next_action_keeps_its_seat_on_stage_screens', async () => {
+test('test_10a_the_concept_bar_draws_no_second_button_under_the_footer_action_name', async () => {
   await renderApp();
   expect(document.querySelector('[data-slot="next-action"]')).toBeNull();
 
   sendSentence('커피를 고르는 세 가지 기준');
   await screen.findByRole('heading', { name: '컨셉' });
 
-  const action = document.querySelector<HTMLButtonElement>('[data-slot="next-action"]');
-  expect(action?.disabled).toBe(true);
+  expect(document.querySelector('[data-slot="top-bar"] [data-slot="next-action"]')).toBeNull();
+  expect(screen.queryByRole('button', { name: '정하고 대본 만들기', hidden: false })?.closest('[data-slot="top-bar"]') ?? null).toBeNull();
+});
+
+test('test_10a_top_bar_keeps_undo_only_and_names_the_menu_and_the_screen_language_on_hover', async () => {
+  await renderApp();
+  sendSentence('커피를 고르는 세 가지 기준');
+  await screen.findByRole('heading', { name: '컨셉' });
+
+  expect(screen.queryByRole('button', { name: '다시 하기' })).toBeNull();
+  const title = document.querySelector<HTMLButtonElement>('[data-slot="video-title"]')!;
+  title.focus();
+  expect((await screen.findByRole('tooltip')).textContent).toBe('영상 메뉴 열기');
+  title.blur();
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+
+  screen.getByRole('button', { name: '한국어' }).focus();
+  expect((await screen.findByRole('tooltip')).textContent).toBe('화면 언어 한국어');
 });
 
 test('test_10a_top_bar_names_the_video_and_its_menu_starts_a_new_one', async () => {
@@ -81,7 +97,7 @@ test('test_10a_top_bar_names_the_video_and_its_menu_starts_a_new_one', async () 
   const menu = await screen.findByRole('menu', { name: '영상 메뉴' });
   expect(menu.textContent).toContain('커피를 고르는 세 가지 기준');
 
-  fireEvent.click(within(menu).getByRole('menuitem', { name: '새로 만들기' }));
+  fireEvent.click(within(menu).getByRole('menuitem', { name: '새 영상 만들기' }));
   await screen.findByRole('heading', { name: '한 문장으로 영상을 만들어요' });
   expect(document.querySelector('[data-slot="top-bar"]')).toBeNull();
 });

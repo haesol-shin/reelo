@@ -4,18 +4,13 @@ import {
   CARD_TITLE_LIMIT,
   cardColumns,
   clampCardText,
-  visibleCardCount,
 } from '@/features/concept/cards';
 
-test('test_4_card_rows_follow_the_card_width_and_stop_after_two_rows', () => {
+test('test_4_card_columns_follow_the_card_width', () => {
   expect(cardColumns(904)).toBe(4);
   expect(cardColumns(704)).toBe(3);
   expect(cardColumns(444)).toBe(2);
   expect(cardColumns(200)).toBe(1);
-  expect(visibleCardCount(3, 3)).toBe(3);
-  expect(visibleCardCount(6, 3)).toBe(6);
-  expect(visibleCardCount(7, 3)).toBe(6);
-  expect(visibleCardCount(5, 2)).toBe(4);
 });
 
 test('test_4_card_title_fits_its_reserved_lines', () => {

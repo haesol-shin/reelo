@@ -238,6 +238,7 @@
     "scripts/compare_prompt_style.py",
     "scripts/export_openapi.py",
     "scripts/export_schemas.py",
+    "scripts/render_story_pictures.py",
     "scripts/select_tests.py",
     "scripts/test_selection.json",
     "scripts/tests/"

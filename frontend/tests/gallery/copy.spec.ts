@@ -92,7 +92,7 @@ test('test_10a_copy_linked_case_and_menu_render_catalog_copy', async ({ page }) 
   );
 
   for (const [key, saved] of [
-    ['composer.addLink', '영상 링크 붙여넣기'],
+    ['composer.addLink', '링크 주소 입력'],
     ['composer.addBgm', 'BGM 올리기'],
   ] as const) {
     await page.goto(`${GALLERY}?tab=copy`, { waitUntil: 'domcontentloaded' });

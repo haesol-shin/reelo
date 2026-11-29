@@ -93,7 +93,7 @@ async function openScrollPane(page: Page): Promise<ScrollPaneCases> {
   const longCase = page.locator(`[data-case="${labelOf('scroll-pane', 'long')}"]`);
   return {
     viewport: longCase.locator('.scroll-pane__viewport'),
-    jump: longCase.getByRole('button', { name: '아래로 넘기기' }),
+    jump: longCase.getByRole('button', { name: '맨 아래로 가기' }),
     body: longCase.locator('.demo-scroll-pane__line').first(),
   };
 }
@@ -1306,7 +1306,7 @@ test('test_10a_result_card_follows_the_decided_layout', async ({ page }) => {
   await expect(heading).toBeVisible();
   await expect(dialog).toHaveAccessibleName(title);
 
-  await expect(frame.getByRole('button', { name: '자막 저장' })).toBeVisible();
+  await expect(frame.getByRole('button', { name: '자막 내려받기' })).toBeVisible();
   await expect(frame.getByRole('button', { name: '사용량 보기' })).toBeVisible();
   await expect(frame.getByRole('button', { name: '크게 보기' })).toHaveCount(0);
   await expect(frame.getByRole('button', { name: 'SRT 저장' })).toHaveCount(0);
@@ -1316,7 +1316,7 @@ test('test_10a_result_card_follows_the_decided_layout', async ({ page }) => {
   const actions = frame.locator('.demo-result__actions button');
   await expect(actions).toHaveCount(2);
   await expect(actions.nth(0)).toHaveText('편집으로');
-  await expect(actions.nth(1)).toHaveText('mp4 저장');
+  await expect(actions.nth(1)).toHaveText('mp4 내려받기');
 
   const layout = await frame.evaluate(() => {
     const dialog = document.querySelector('[role=dialog]') as HTMLElement;
@@ -1348,7 +1348,7 @@ test('test_10a_result_card_follows_the_decided_layout', async ({ page }) => {
     Math.abs(layout.playerTop - layout.cardTop - (layout.cardBottom - layout.playerBottom)),
   ).toBeLessThan(1.5);
 
-  const close = frame.getByRole('button', { name: '결과 카드 닫기' });
+  const close = frame.getByRole('button', { name: '닫고 편집으로' });
   await close.focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
@@ -1385,7 +1385,10 @@ test('test_10a_result_card_follows_the_decided_layout', async ({ page }) => {
 
   await galleryReady(page, 'result-card', 3);
   const reopened = await frameOf(page, selector);
-  await reopened.getByRole('button', { name: '결과 카드 닫기' }).press('Escape');
+  const reopenedClose = reopened.getByRole('button', { name: '닫고 편집으로' });
+  await reopenedClose.hover();
+  await expect(reopened.getByRole('tooltip', { name: '닫고 편집으로' })).toBeVisible();
+  await reopenedClose.press('Escape');
   await expect(reopened.locator('[role=dialog]')).toHaveCount(0);
 });
 
@@ -1438,7 +1441,7 @@ test('test_10a_scroll_pane_hides_its_scrollbar_and_jumps_to_the_end', async ({ p
   expect(before.overflowY).toBe('auto');
   expect(before.scrollHeight).toBeGreaterThan(before.clientHeight);
 
-  const jump = longCase.getByRole('button', { name: '아래로 넘기기' });
+  const jump = longCase.getByRole('button', { name: '맨 아래로 가기' });
   await expect(jump).toBeVisible();
   const jumpBox = await jump.boundingBox();
   expect(jumpBox?.width).toBe(44);
@@ -1457,9 +1460,9 @@ test('test_10a_scroll_pane_hides_its_scrollbar_and_jumps_to_the_end', async ({ p
   expect(await viewport.evaluate((element) => element.scrollTop)).toBeLessThan(endPosition);
 
   const endCase = frame.locator(`[data-case="${labelOf('scroll-pane', 'end')}"]`);
-  await expect(endCase.getByRole('button', { name: '아래로 넘기기' })).toHaveCount(0);
+  await expect(endCase.getByRole('button', { name: '맨 아래로 가기' })).toHaveCount(0);
   const shortCase = frame.locator(`[data-case="${labelOf('scroll-pane', 'short')}"]`);
-  await expect(shortCase.getByRole('button', { name: '아래로 넘기기' })).toHaveCount(0);
+  await expect(shortCase.getByRole('button', { name: '맨 아래로 가기' })).toHaveCount(0);
 });
 
 test('test_10a_scroll_pane_keyboard_scrolls_while_the_jump_is_focused', async ({ page }) => {

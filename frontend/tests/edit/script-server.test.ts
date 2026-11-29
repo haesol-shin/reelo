@@ -94,7 +94,7 @@ test('real Script waits for draft, saves edits, and enters Edit only after serve
   } }));
   fireEvent.change(await screen.findByDisplayValue(original), { target: { value: edited } });
   fireEvent.click(screen.getAllByRole('button', { name: '아래로 옮기기' })[0]);
-  const next = screen.getByRole('button', { name: '이대로 영상 만들기' });
+  const next = screen.getByRole('button', { name: '대본 확인하고 편집으로' });
   fireEvent.click(next);
 
   const failure = '대본을 확인하지 못했어요. 다시 눌러 주세요.';
@@ -193,7 +193,7 @@ test('test_8a_scene_message_uses_the_saved_draft_but_keeps_the_rewrite_proposed'
   if (otherInput === null) throw new Error('The other scene is missing');
   fireEvent.change(otherInput, { target: { value: otherLine } });
   fireEvent.click(screen.getByRole('button', { name: '장면 1 메뉴' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: '이 장면을 대화로 고치기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'AI에게 고칠 점 말하기' }));
   const composer = screen.getAllByRole('textbox', { name: '고칠 점을 적어 주세요' })[0];
   fireEvent.change(composer, { target: { value: '더 짧게' } });
   fireEvent.keyDown(composer, { key: 'Enter' });

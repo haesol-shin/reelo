@@ -1,3 +1,4 @@
+import { Tooltip } from '@/components/Tooltip/Tooltip';
 import { cn } from '@/shared/lib/utils';
 import { LANGUAGES } from '@/shared/lib/i18n/catalog';
 import { useLocale } from '@/shared/lib/i18n/locale';
@@ -15,22 +16,24 @@ export function LanguageSwitch() {
       className="mt-auto flex flex-col items-center gap-1"
     >
       {LANGUAGES.map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={option === language}
-          aria-label={t(`shell.language.${option}`)}
-          onClick={() => setLanguage(option)}
-          className={cn(
-            'flex items-center justify-center rounded-[var(--radius-capsule)] text-[13px] whitespace-nowrap transition-colors duration-[var(--motion-short)]',
-            option === language
-              ? 'bg-[var(--surface-muted)] font-bold text-[var(--text-strong)]'
-              : 'text-[var(--text-muted)] hover:bg-[var(--surface-muted)]',
-          )}
-          style={{ width: 'var(--touch-target)', height: 'var(--touch-target)' }}
-        >
-          {t(`shell.language.short.${option}`)}
-        </button>
+        // The tooltip names the group with the language, because KO and EN alone do not say which language changes.
+        <Tooltip key={option} content={`${t('shell.language.label')} ${t(`shell.language.${option}`)}`} side="right">
+          <button
+            type="button"
+            aria-pressed={option === language}
+            aria-label={t(`shell.language.${option}`)}
+            onClick={() => setLanguage(option)}
+            className={cn(
+              'flex items-center justify-center rounded-[var(--radius-capsule)] text-[13px] whitespace-nowrap transition-colors duration-[var(--motion-short)]',
+              option === language
+                ? 'bg-[var(--surface-muted)] font-bold text-[var(--text-strong)]'
+                : 'text-[var(--text-muted)] hover:bg-[var(--surface-muted)]',
+            )}
+            style={{ width: 'var(--touch-target)', height: 'var(--touch-target)' }}
+          >
+            {t(`shell.language.short.${option}`)}
+          </button>
+        </Tooltip>
       ))}
     </div>
   );

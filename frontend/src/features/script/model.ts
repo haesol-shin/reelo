@@ -76,6 +76,11 @@ export function sceneNumber(document: ScriptDocument, sceneId: string): number |
   return index < 0 ? null : index + 1;
 }
 
+/** The 을 or 를 that follows 「장면 N」 when N is read aloud: 일, 삼, 육, 칠, 팔, 십 end in a consonant. */
+export function sceneObjectParticle(number: number): '을' | '를' {
+  return [0, 1, 3, 6, 7, 8].includes(number % 10) ? '을' : '를';
+}
+
 export function isConfirmed(document: Pick<ScriptDocument, 'stage'>): boolean {
   return document.stage === 'script_confirmed' || document.stage === 'scenes_confirmed';
 }

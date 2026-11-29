@@ -60,7 +60,9 @@ export function Tooltip({ content, children, side = 'top', forceOpen, className,
   return (
     <TooltipPrimitive.Root
       open={shown}
-      onOpenChange={(next) => {
+      onOpenChange={(next, details) => {
+        // A tooltip inside a window must not intercept that window's Escape.
+        if (container !== null && details.reason === 'escape-key') details.allowPropagation();
         if (forceOpen === undefined) setOpen(next);
       }}
     >

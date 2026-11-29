@@ -9,7 +9,20 @@ import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { TopBarStatus } from '@/components/TopBarStatus/TopBarStatus';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
+import { buildEta, buildEtaText } from './build-eta';
 import { useEdit } from './edit-context';
+
+/** The clock the time left counts down on; it ticks only while `active`. */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return undefined;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return now;
+}
 
 /**
  * The 480 progress window is non-modal: its scrim starts under the top bar, so
@@ -20,6 +33,8 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
   const edit = useEdit();
   const [open, setOpen] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
+  const clock = edit.buildClock;
+  const now = useNow(clock !== null);
 
   const phase = edit.phase;
   const previous = useRef(phase);
@@ -36,6 +51,9 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
     edit.phase === 'done'
       ? t('edit.status.done')
       : t('edit.status.making', { done, total: edit.progress.total });
+  const etaText = clock === null
+    ? null
+    : buildEtaText(buildEta({ ...clock, elapsedMs: Number.isNaN(clock.startedAtMs) ? null : now - clock.startedAtMs }));
   const close = () => {
     setOpen(false);
     window.requestAnimationFrame(() => {
@@ -111,6 +129,14 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
                 label={edit.phase === 'done' ? t('edit.status.progressDone') : t('edit.status.progressTitle')}
                 valueText={`${done} / ${edit.progress.total}`}
               />
+              {etaText === null ? null : (
+                <p
+                  data-slot="progress-eta"
+                  className="mt-3 text-[length:var(--font-size-body)] leading-[var(--line-height-body)] text-[var(--text-muted)]"
+                >
+                  {t(etaText.key, etaText.values)}
+                </p>
+              )}
               <ScrollPane label={t('edit.status.progressLabel')} jumpLabel={t('shell.scroll.jump')} className="mt-4 max-h-80">
                 <ul className="flex flex-col gap-3">
                 {edit.progress.scenes.map((scene, index) => (

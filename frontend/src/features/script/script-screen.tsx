@@ -10,9 +10,9 @@ import {
   ChevronDown,
   ChevronUp,
   GripVertical,
+  MessageCircle,
   MoreHorizontal,
   Plus,
-  RefreshCw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -42,7 +42,6 @@ import {
   moveScene,
   moveSceneTo,
   proposeScriptSettings,
-  rewriteScene,
   setRegister,
   stopRewrite,
   targetScene,
@@ -365,6 +364,7 @@ export function ScriptScreen({
               }
               const number = index + 1;
               const working = snapshot.workingSceneId === sceneId;
+              const aimed = snapshot.targetSceneId === sceneId;
               const review = snapshot.rewrites.find((entry) => entry.sceneId === sceneId) ?? null;
               const toneReview = toneByScene.get(sceneId) ?? null;
               return (
@@ -381,6 +381,7 @@ export function ScriptScreen({
                   data-scene-id={sceneId}
                   data-changed={snapshot.changedSceneIds.includes(sceneId) ? 'true' : undefined}
                   data-highlighted={highlighted === sceneId ? 'true' : undefined}
+                  data-aimed={aimed ? 'true' : undefined}
                   className="script-scene"
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={(event) => {
@@ -416,6 +417,11 @@ export function ScriptScreen({
                       <span className="script-card-number">
                         {t('script.scene.label', { number })}
                       </span>
+                      {aimed ? (
+                        <span data-slot="script-aimed-label" className="script-aimed-label">
+                          {t('script.scene.chatLabel')}
+                        </span>
+                      ) : null}
                       <span className="script-card-seconds" data-slot="script-scene-seconds">
                         {t('script.line.seconds', { seconds: sceneSeconds(script, sceneId) })}
                       </span>
@@ -463,11 +469,6 @@ export function ScriptScreen({
                           items={[
                             { value: 'target', label: t('script.scene.chat') },
                             {
-                              value: 'rewrite',
-                              label: t('script.rewrite'),
-                              disabled: structureLocked,
-                            },
-                            {
                               value: 'up',
                               label: t('script.scene.moveUp'),
                               disabled: structureLocked || index === 0,
@@ -479,9 +480,7 @@ export function ScriptScreen({
                             },
                           ]}
                           onSelect={(value) => {
-                            if (value === 'rewrite') {
-                              void rewriteScene(sceneId);
-                            } else if (value === 'target') {
+                            if (value === 'target') {
                               targetScene(sceneId);
                             } else {
                               moveScene(sceneId, value === 'up' ? -1 : 1);
@@ -649,32 +648,38 @@ export function ScriptScreen({
 
                     {review === null && toneReview === null ? (
                       <div className="script-card-actions">
-                        <Button
-                          data-slot="script-rewrite"
-                          size="36"
-                          variant="secondary"
-                          iconStart={<RefreshCw aria-hidden size={16} />}
-                          running={working}
-                          stopLabel={t('script.stop')}
-                          onStop={stopRewrite}
-                          disabled={!working && structureLocked}
-                          onClick={() => void rewriteScene(sceneId)}
-                        >
-                          {t('script.rewrite')}
-                        </Button>
-                        <Button
+                        <div className="script-card-actions-main">
+                          <Button
+                            data-slot="script-rewrite"
+                            size="36"
+                            variant="secondary"
+                            iconStart={<MessageCircle aria-hidden size={16} />}
+                            running={working}
+                            stopLabel={t('script.stop')}
+                            onStop={stopRewrite}
+                            disabled={!working && structureLocked}
+                            onClick={() => targetScene(sceneId)}
+                          >
+                            {t('script.scene.chat')}
+                          </Button>
+                          {aimed && !working ? (
+                            <span data-slot="script-aimed-direction" className="script-aimed-direction">
+                              {t('script.scene.chatDirection')}
+                            </span>
+                          ) : null}
+                        </div>
+                        <IconButton
                           data-slot="script-add-line"
                           size="36"
-                          variant="ghost"
-                          iconStart={<Plus aria-hidden size={16} />}
+                          label={t('script.addLine')}
                           disabled={
                             structureLocked ||
                             scene.lines.length >= MAX_SCENE_LINES
                           }
                           onClick={() => addLine(sceneId)}
                         >
-                          {t('script.addLine')}
-                        </Button>
+                          <Plus aria-hidden size={20} />
+                        </IconButton>
                       </div>
                     ) : null}
                   </div>

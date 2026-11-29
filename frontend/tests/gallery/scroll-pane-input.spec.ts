@@ -35,7 +35,7 @@ test('test_10a_scroll_pane_moves_with_a_plain_wheel', async ({ page, browserName
     const viewport = longCase.locator('.scroll-pane__viewport');
     const target =
       targetName === 'jump'
-        ? longCase.getByRole('button', { name: '아래로 넘기기' })
+        ? longCase.getByRole('button', { name: '맨 아래로 가기' })
         : longCase.locator('.demo-scroll-pane__line').first();
     const box = await target.boundingBox();
     if (box === null) throw new Error(`missing wheel target: ${targetName}`);
