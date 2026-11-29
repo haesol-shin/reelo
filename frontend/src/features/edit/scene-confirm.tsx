@@ -27,7 +27,7 @@ export function SceneConfirm({
   onStart: () => void;
 }) {
   const { t } = useLocale();
-  const missing = edit.scenes.filter((scene) => !stillIsReady(edit.build, scene.id)).length;
+  const missing = edit.scenes.flatMap((scene, index) => (stillIsReady(edit.build, scene.id) ? [] : [index + 1]));
   const voiceNotice = useContext(SceneConfirmNoticeContext);
 
   return (
@@ -52,8 +52,8 @@ export function SceneConfirm({
         render={<CloseButton label={t('edit.preview.close')} className="absolute -top-3 -right-3" />}
       />
       <div data-slot="scene-confirm" className="flex flex-col gap-3">
-        {missing === 0 ? null : (
-          <Notice>{t('edit.confirm.missing', { count: missing })}</Notice>
+        {missing.length === 0 ? null : (
+          <Notice>{t('edit.confirm.missing', { count: missing.length, numbers: missing.join(', ') })}</Notice>
         )}
         {voiceNotice}
         {edit.canStartVideo ? null : <Notice>{t('edit.error.notConfirmed')}</Notice>}

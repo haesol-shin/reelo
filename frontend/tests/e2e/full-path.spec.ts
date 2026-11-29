@@ -81,6 +81,16 @@ async function openStage(page: Page, stage: string): Promise<void> {
   const flow = page.getByRole('navigation', { name: '단계' });
   if (await flow.isVisible()) {
     if (stage === '내보내기') {
+      // A finished video keeps the save pair in the top bar, so the result opens from the finished chip.
+      if ((await page.locator('.top-bar-status__trigger').count()) > 0) {
+        await page.locator('.top-bar-status__trigger').click();
+        await page.getByRole('button', { name: '영상을 보고 저장하기' }).click();
+        // The usage view closes the card and keeps the result panel in place.
+        const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
+        await card.getByRole('button', { name: '사용량 보기' }).click();
+        await expect(card).toBeHidden();
+        return;
+      }
       await page.locator('[data-slot="top-bar"] [data-slot="next-action"]').click();
       await page.getByRole('dialog', { name: '장면 확인' }).getByRole('button', { name: '영상 만들기' }).click();
       return;
@@ -271,10 +281,7 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
   });
 
   await test.step('the next video starts from the same settings with nothing carried over', async () => {
-    await openStage(page, '내보내기');
-    await page.getByRole('button', { name: '결과 카드 닫기' }).click();
-    // Closing the card lands on the edit step, so the export panel is opened again for the save control.
-    await expect(page.locator('[data-slot="stage-panel"][data-stage="edit"]')).toBeVisible();
+    // A finished video opens the result panel through the usage view, with the card already closed.
     await openStage(page, '내보내기');
     await page.getByRole('button', { name: '다음 영상도 이 설정으로' }).click();
     await expect(page.getByText('다음 영상도 이 설정으로 시작해요.')).toBeVisible();

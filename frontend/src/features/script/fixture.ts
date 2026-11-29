@@ -1,5 +1,5 @@
 import type { Language } from '@/shared/api/client';
-import { MOCK_STORY_LINES } from '@/shared/api/mock/story';
+import { mockBeat, MOCK_STORY_LINES } from '@/shared/api/mock/story';
 
 import { estimateLineSeconds, MAX_SCENE_LINES } from './model';
 import type { ScriptDocument, ScriptScene, ScriptTarget, TargetDuration } from './types';
@@ -90,15 +90,15 @@ function seedTexts(
   });
 }
 
-const BEATS = ['훅', '첫 번째', '두 번째', '세 번째', '마무리'] as const;
-
 function seedScenes(topic: string, script: string | null, settings: MockScriptSettings | null): ScriptScene[] {
   let lineNumber = 0;
-  return seedTexts(topic, script, settings).map((texts, index) => {
+  const seeded = seedTexts(topic, script, settings);
+  return seeded.map((texts, index) => {
+    const beat = mockBeat(index, seeded.length);
     const scene: ScriptScene = {
       id: sceneEntityId(index + 1),
-      beat_id: `beat_${index + 1}`,
-      beat_label: BEATS[index] ?? `장면 ${index + 1}`,
+      beat_id: beat.id,
+      beat_label: beat.label,
       lines: texts.map((text) => {
         lineNumber += 1;
         return line(lineNumber, text);

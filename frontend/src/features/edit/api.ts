@@ -456,11 +456,15 @@ function carryBuild(before: VideoView, next: Video): VideoBuild {
   const { audio: nextAudio, ...nextSettings } = next.settings;
   void beforeAudio;
   void nextAudio;
-  if (JSON.stringify(beforeSettings) !== JSON.stringify(nextSettings)) return fresh;
+  const settingsKept = JSON.stringify(beforeSettings) === JSON.stringify(nextSettings);
   for (const id of next.scene_order) {
     const kept = before.build.scenes[id];
-    if (kept !== undefined && JSON.stringify(before.video.scenes[id]) === JSON.stringify(next.scenes[id])) {
+    if (kept === undefined) continue;
+    if (settingsKept && JSON.stringify(before.video.scenes[id]) === JSON.stringify(next.scenes[id])) {
       fresh.scenes[id] = clone(kept);
+    } else if (kept.still.artifact !== null) {
+      // As the server does, a picture that no longer matches stays as the stale one until the new still exists.
+      fresh.scenes[id]!.still = { state: 'stale', cache_key: null, artifact: clone(kept.still.artifact), error_code: null };
     }
   }
   return fresh;
@@ -534,9 +538,40 @@ function namedIn(text: string, ids: readonly string[], key: (id: string) => stri
   return found === null ? null : found.id;
 }
 
+/** A request about the wording of a line: it goes to the scene rewrite and is shown before it applies. */
+const WORDING_REQUEST = /짧|줄여|줄이|간단|축약|다듬|쉽게|부드럽|친근/u;
+
+/** A shorter line: the first half of its words, or the first part of a single long word run. */
+function shortened(text: string): string {
+  const trimmed = text.trim();
+  const words = trimmed.split(/\s+/u);
+  if (words.length >= 3) return words.slice(0, Math.ceil(words.length / 2)).join(' ');
+  const characters = Array.from(trimmed);
+  return characters.length >= 6 ? characters.slice(0, Math.ceil(characters.length * 0.6)).join('').trim() : trimmed;
+}
+
+function rewriteOps(scene: Scene): ChangeOp[] {
+  const lines = scene.lines.map((line) => {
+    const display = shortened(line.display_text);
+    const length = Array.from(display).length;
+    return {
+      ...line,
+      display_text: display,
+      speech_text: shortened(line.speech_text),
+      highlight: line.highlight
+        .map((span) => ({ start: Math.min(span.start, length), end: Math.min(span.end, length) }))
+        .filter((span) => span.start < span.end),
+    };
+  });
+  const changed = lines.some((line, index) => line.display_text !== scene.lines[index]?.display_text);
+  return changed ? [{ op: 'set', path: `/scenes/${scene.id}/lines`, value: lines, origin: 'user' }] : [];
+}
+
 /** Reads a chat sentence the way the server's chat route does for the values the scene form lists. */
-function interpretChat(scene: Scene | undefined, text: string): ChangeOp[] {
-  if (scene?.visual === undefined || scene.visual === null) return [];
+function interpretChat(scene: Scene | undefined, text: string): { ops: ChangeOp[]; rewrite: boolean } {
+  if (scene === undefined) return { ops: [], rewrite: false };
+  if (WORDING_REQUEST.test(text)) return { ops: rewriteOps(scene), rewrite: true };
+  if (scene.visual === undefined || scene.visual === null) return { ops: [], rewrite: false };
   const hasCharacter = scene.visual.characters.length > 0;
   const expressionId = hasCharacter ? namedIn(text, MOCK_EXPRESSIONS, (id) => `edit.expression.${id}`) : null;
   const anchor = hasCharacter
@@ -556,7 +591,7 @@ function interpretChat(scene: Scene | undefined, text: string): ChangeOp[] {
     }));
   }
   if (background !== null) ops.push(...sceneFieldOps(scene, { kind: 'background', value: background }));
-  return ops;
+  return { ops, rewrite: false };
 }
 
 function planFor(
@@ -681,7 +716,9 @@ class MockEditApi implements EditApi {
   private views = new Map<string, VideoView>();
   private plans = new Map<string, ChangePlan>();
   private jobs = new Map<string, Job>();
-  private chatChanges = new Map<string, { ops: ChangeOp[]; target: ChangeTarget }>();
+  private chatChanges = new Map<string, { ops: ChangeOp[]; target: ChangeTarget; rewrite: boolean }>();
+  /** The scenes a generate job makes anew, fixed when it starts; the others keep their made pieces. */
+  private generated = new Map<string, string[]>();
   private polls = new Map<string, number>();
   private history = new Map<string, Video[]>();
   private uploadedBgm: BgmChoice[] = [];
@@ -797,12 +834,23 @@ class MockEditApi implements EditApi {
   async change(
     videoId: string,
     body: { base_revision: number; source: 'direct' | 'card'; target: ChangeTarget; ops: ChangeOp[] },
+    options: { rewrite?: boolean } = {},
   ): Promise<ChangePlan> {
     const view = this.seed(videoId);
     if (body.base_revision !== view.video.revision) {
       throw new EditApiError('revision_conflict', 409, 'revision_conflict');
     }
     const plan = planFor(view.video, body.ops, body.source, body.target);
+    if (options.rewrite === true) {
+      // A rewrite waits for the user, as the server's scene rewrite does.
+      Object.assign(plan, {
+        source: 'scene_rewrite',
+        requires_confirmation: true,
+        confirmation_reasons: ['script_rewrite'],
+        status: 'proposed',
+        applied_revision: null,
+      });
+    }
     this.plans.set(plan.id, plan);
     if (plan.requires_confirmation) return clone(plan);
     const previous = clone(view.video);
@@ -889,8 +937,10 @@ class MockEditApi implements EditApi {
     if (body.base_revision !== view.video.revision) throw new EditApiError('revision_conflict', 409, 'revision_conflict');
     const job = jobFor('chat', view.video, 'running');
     const sceneId = body.target.scene_id;
-    const ops = sceneId === null ? [] : interpretChat(view.video.scenes[sceneId], body.text);
-    if (ops.length > 0) this.chatChanges.set(job.id, { ops, target: body.target });
+    const { ops, rewrite } = sceneId === null
+      ? { ops: [], rewrite: false }
+      : interpretChat(view.video.scenes[sceneId], body.text);
+    if (ops.length > 0) this.chatChanges.set(job.id, { ops, target: body.target, rewrite });
     this.jobs.set(job.id, job);
     return clone(job);
   }
@@ -899,6 +949,10 @@ class MockEditApi implements EditApi {
     const view = this.seed(videoId);
     if (baseRevision !== view.video.revision) throw new EditApiError('revision_conflict', 409, 'revision_conflict');
     const job = jobFor('generate', view.video, 'running');
+    this.generated.set(
+      job.id,
+      view.video.scene_order.filter((id) => view.build.scenes[id]?.clip.state !== 'fresh'),
+    );
     this.jobs.set(job.id, job);
     return clone(job);
   }
@@ -944,26 +998,36 @@ class MockEditApi implements EditApi {
     if (job.kind === 'generate') {
       const view = this.seed(job.video_id ?? '');
       const ids = view.video.scene_order;
+      // Only the scenes that changed are made again; the others keep their pieces, as in a real run.
+      const changed = this.generated.get(jobId) ?? ids;
+      const madeBy = (done: number) => ids.slice(0, done).filter((id) => changed.includes(id));
       const next = clone(job);
       if (count <= 3) {
         next.stages = [stageRecord('tts', 'running')];
       } else if (count === 4) {
-        next.stages = [stageRecord('tts', 'done'), stageRecord('clip', 'running')];
+        next.stages = [stageRecord('tts', 'done', changed), stageRecord('clip', 'running')];
       } else if (count <= 9) {
         const done = Math.min(count - 4, ids.length);
-        next.stages = [stageRecord('tts', 'done'), stageRecord('clip', 'running', ids.slice(0, done))];
+        next.stages = [stageRecord('tts', 'done', changed), stageRecord('clip', 'running', madeBy(done))];
         setProgress(next, 'clip', done, ids.length);
       } else if (count <= 10) {
-        next.stages = [stageRecord('tts', 'done'), stageRecord('still', 'done', ids), stageRecord('clip', 'done', ids), stageRecord('assemble', 'running')];
+        next.stages = [stageRecord('tts', 'done', changed), stageRecord('still', 'done', changed), stageRecord('clip', 'done', changed), stageRecord('assemble', 'running')];
         setProgress(next, 'clip', ids.length, ids.length);
       } else {
         next.state = 'succeeded';
         next.ended_at = MOCK_TIME;
-        next.stages = [stageRecord('tts', 'done'), stageRecord('still', 'done', ids), stageRecord('clip', 'done', ids), stageRecord('assemble', 'done'), stageRecord('srt', 'done')];
+        next.stages = [stageRecord('tts', 'done', changed), stageRecord('still', 'done', changed), stageRecord('clip', 'done', changed), stageRecord('assemble', 'done'), stageRecord('srt', 'done')];
         setProgress(next, 'clip', ids.length, ids.length);
         const finalArtifact = nextId('a');
-        next.result = { video_id: view.video.id, revision: view.video.revision, artifact_ids: [], artifacts: { final: finalArtifact }, rebuilt_scene_ids: ids };
+        next.result = { video_id: view.video.id, revision: view.video.revision, artifact_ids: [], artifacts: { final: finalArtifact }, rebuilt_scene_ids: changed };
+        for (const id of ids) {
+          const made = view.build.scenes[id];
+          if (made === undefined) continue;
+          made.still = mockArtifact(MOCK_STILL);
+          if (changed.includes(id)) made.clip = mockArtifact(nextId('a'));
+        }
         view.build.final = mockArtifact(finalArtifact);
+        view.build.srt = mockArtifact(nextId('a'));
       }
       this.jobs.set(jobId, next);
       return clone(next);
@@ -982,7 +1046,7 @@ class MockEditApi implements EditApi {
             source: 'direct',
             target: wanted.target,
             ops: wanted.ops,
-          });
+          }, { rewrite: wanted.rewrite });
         next.result = plan === null
           ? { change_id: null, notes: ['합성 대화 결과'], unsupported: [], status: null, applied_revision: null }
           : { change_id: plan.id, notes: [], unsupported: [], status: plan.status, applied_revision: plan.applied_revision };

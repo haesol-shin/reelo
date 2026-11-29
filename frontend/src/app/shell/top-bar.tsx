@@ -4,7 +4,8 @@ import { useConcept } from '@/features/concept/store';
 import { useEditOptional } from '@/features/edit/edit-context';
 import { EditNextAction } from '@/features/edit/next-action';
 import { EditTopBarStatus } from '@/features/edit/top-bar-status';
-import { ExportNextAction } from '@/features/export/next-action';
+import { ExportNextAction, SaveActions } from '@/features/export/next-action';
+import { finalArtifactId, srtReady } from '@/features/export/model';
 import { openResultCard } from '@/features/export/store';
 import { waitingPercent } from '@/features/runtime/prepare';
 import { useScript } from '@/features/script/store';
@@ -32,6 +33,20 @@ function EditAction() {
   const rewriting = script?.document.id.split('#')[0] === edit?.video?.id &&
     (script?.busy || (script?.rewrites.length ?? 0) > 0 || script?.settings != null || script?.tone != null);
   const held = edit?.phase !== 'video' && (edit?.chatBusy || edit?.pending != null || rewriting);
+  // A finished video nothing has changed since keeps the result card's save actions in the bar;
+  // the make button comes back with the first change.
+  const finished = edit !== null && edit !== undefined && edit.video !== null && !edit.busy &&
+    edit.phase !== 'video' && edit.phase !== 'stills' && edit.pending === null &&
+    finalArtifactId(edit.view) !== null;
+  if (finished) {
+    return (
+      <SaveActions
+        videoId={edit.video?.id ?? null}
+        mp4Ready
+        captionReady={srtReady(edit.view)}
+      />
+    );
+  }
   return (
     <fieldset disabled={held} className="contents">
       <EditNextAction preparePercent={waitingPercent(prepare.view)} />

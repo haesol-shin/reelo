@@ -1,3 +1,6 @@
+import { conceptSettings } from '@/shared/api/mock/video-settings';
+import type { Preset } from '@/shared/api/client';
+
 import {
   MAX_TEXT_ATTACHMENTS,
   linkPolicy,
@@ -154,6 +157,8 @@ export interface ConceptStartInput {
   language?: 'ko' | 'en';
   duration?: number;
   attachments?: Attachment[];
+  /** The saved settings the video starts from. A server applies them when it creates the video; the mock reads them here. */
+  saved?: Preset['settings'];
 }
 
 export interface ConceptApplyResult {
@@ -310,6 +315,23 @@ function initialSettings(
   return settings;
 }
 
+/** The values a saved preset carries, as a new video starts with them; length and language stay the video's own. */
+function withSavedSettings(settings: Settings, saved: Preset['settings'], duration: number): Settings {
+  const next = cloneSettings(settings);
+  next.format = { ...next.format, ...structuredClone(saved.format), scene_count: recommendedSceneCount(duration) };
+  next.visual = structuredClone(saved.visual) as Settings['visual'];
+  next.caption = { ...next.caption, ...structuredClone(saved.caption) };
+  next.motion = structuredClone(saved.motion);
+  next.extra_instructions = [...saved.extra_instructions];
+  next.origins = { ...next.origins };
+  for (const path of ORIGIN_PATHS) {
+    if (/^\/(format|visual|caption)\//u.test(path)) {
+      (next.origins as Record<string, string>)[path] = 'preset';
+    }
+  }
+  return next;
+}
+
 function effectiveOps(settings: Settings, ops: readonly SetOp[]): SetOp[] {
   return ops.filter(
     (op) =>
@@ -420,6 +442,7 @@ export class MockConceptApi implements ConceptApi {
     const language = input.language ?? 'ko';
     const duration = normalizeDuration(input.duration);
     let settings = initialSettings(language, duration, this.catalogValue());
+    if (input.saved !== undefined) settings = withSavedSettings(settings, input.saved, duration);
     if (input.cardId !== undefined && input.cardId !== null) {
       const applied = changeCard(settings, input.cardId, duration, this.catalogValue());
       if (applied.kind === 'invalid') {
@@ -503,6 +526,7 @@ export class MockConceptApi implements ConceptApi {
     }
     document.confirmed = true;
     document.revision += 1;
+    conceptSettings.set(videoId, cloneSettings(document.settings));
     return Promise.resolve(cloneDocument(document));
   }
 

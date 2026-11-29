@@ -187,6 +187,8 @@
   "value.phrase": "Phrase",
   "value.typewriter": "Typewriter",
   "value.pixel": "Pixel",
+  "value.flat": "Flat",
+  "value.cutout": "Cutout",
   "value.day": "Day",
   "value.night": "Night",
   "value.paper": "Paper",

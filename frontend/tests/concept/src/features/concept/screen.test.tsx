@@ -479,3 +479,58 @@ test('test_9_a_blocked_confirm_button_says_why_beside_it', async () => {
   expect(screen.getByRole('button', { name: '적용' })).toBeTruthy();
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 });
+
+test('test_9_the_confirm_window_names_the_style_the_way_its_card_does', async () => {
+  const flat = api.catalogValue().styles.find((item) => item.ref.id === 'flat')?.ref;
+  if (flat === undefined) throw new Error('The mock catalog has no flat style');
+  chooseConcept('/visual/art_style', flat);
+
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  fireEvent.click(screen.getByRole('button', { name: '정하고 대본 만들기' }));
+
+  // The window is a native dialog that jsdom never opens, so it is read from the document.
+  const dialog = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('dialog.concept-dialog');
+    if (found === null) throw new Error('The confirm window is not there');
+    return found;
+  });
+  expect(within(dialog).getByText('그림체').nextElementSibling?.textContent).toBe('플랫');
+});
+
+test('test_9_opening_a_tune_board_brings_its_values_into_view', async () => {
+  const scrolled = vi.fn();
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    configurable: true,
+    value(this: Element) {
+      scrolled(this.getAttribute('data-slot'));
+    },
+  });
+  try {
+    renderConcept();
+    await screen.findByRole('heading', { name: '컨셉' });
+
+    fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
+
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith('concept-detail'));
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  }
+});
+
+test('test_11_the_card_list_leaves_a_request_result_to_the_conversation', async () => {
+  await sendConcept('말투를 반말로 바꿔 줘', []);
+  const withResults = renderConcept();
+  await waitFor(() => expect(snapshot().job).not.toBeNull());
+  expect(screen.getByText(/완료/u, { selector: '[role="status"]' })).toBeTruthy();
+  withResults.unmount();
+
+  render(
+    <LocaleProvider language="ko" setLanguage={() => undefined}>
+      <ConceptScreen ComposerComponent={Composer} resultsInConversation />
+    </LocaleProvider>,
+  );
+  await screen.findByRole('heading', { name: '컨셉' });
+  expect(screen.queryByText(/완료/u, { selector: '[role="status"]' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '바뀌는 값과 영향' })).toBeNull();
+});

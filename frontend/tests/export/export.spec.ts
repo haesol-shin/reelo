@@ -10,6 +10,14 @@ async function openStage(page: Page, label: string): Promise<void> {
   if (await menu.isVisible()) {
     await menu.click();
     await page.getByRole('menuitem', { name: label, exact: true }).click();
+  } else if (label === '내보내기' && (await page.locator('.top-bar-status__trigger').count()) > 0) {
+    // A finished video keeps the save pair in the top bar, so the result opens from the finished chip.
+    await page.locator('.top-bar-status__trigger').click();
+    await page.getByRole('button', { name: '영상을 보고 저장하기' }).click();
+    // The usage view closes the card and keeps the result panel in place.
+    const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
+    await card.getByRole('button', { name: '사용량 보기' }).click();
+    await expect(card).toBeHidden();
   } else if (label === '내보내기') {
     await page.locator(TOP_SAVE).click();
     await page.getByRole('dialog', { name: '장면 확인' }).getByRole('button', { name: '영상 만들기' }).click();

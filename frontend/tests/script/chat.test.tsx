@@ -45,6 +45,32 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
+describe('script chat focus and proposals', () => {
+  test('aiming a scene from its menu moves the cursor into the conversation box', async () => {
+    fireEvent.click(screen.getByRole('button', { name: '장면 2 메뉴' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '이 장면을 대화로 고치기' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '요청' })));
+  });
+
+  test('a proposal comes into view with its cancel and apply buttons', async () => {
+    const reached: Array<string | null> = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element) {
+        reached.push(this.className);
+      },
+    });
+    try {
+      await send('더 짧게 해 줘');
+      await waitFor(() => expect(getScriptSnapshot()?.rewrites.length).toBeGreaterThan(1), { timeout: 3000 });
+      await waitFor(() => expect(reached).toContain('script-review-actions'));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+});
+
 describe('script chat without a scene', () => {
   test('a tone request keeps the sentence and offers the tone preview', async () => {
     await send('말투를 반말로 바꿔 줘');

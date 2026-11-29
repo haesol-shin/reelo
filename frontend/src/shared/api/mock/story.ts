@@ -26,6 +26,26 @@ const MOCK_STORY: readonly MockStoryScene[] = [
   { lines: ['하루가 지나면', '다시 연결돼요'], art: '#C8E0E3', anchor: 'middle_center', highlight: '연결' },
 ];
 
+/**
+ * The beats the real story structure lists, in order. A script of any length
+ * opens on the hook, closes on the recap and spreads the rest over the three
+ * points in between, the way the server's split keeps the structure order.
+ */
+const MOCK_BEATS = [
+  { id: 'hook', label: '훅' },
+  { id: 'first', label: '첫 번째' },
+  { id: 'second', label: '두 번째' },
+  { id: 'third', label: '세 번째' },
+  { id: 'recap', label: '한 줄 요약' },
+] as const;
+
+export function mockBeat(index: number, count: number): { id: string; label: string } {
+  if (index <= 0) return MOCK_BEATS[0];
+  if (index >= count - 1) return MOCK_BEATS[4];
+  const middle = Math.max(1, count - 2);
+  return MOCK_BEATS[1 + Math.min(2, Math.floor(((index - 1) * 3) / middle))];
+}
+
 export const MOCK_STORY_LINES: readonly (readonly string[])[] = MOCK_STORY.map((scene) => scene.lines);
 
 /** A flat 9:16 picture in the scene's colour; the app shows `data:image/` artifact ids as they are. */
@@ -117,9 +137,12 @@ export function withMockScript(
     const id = storyId ?? `s_0script${place}`.padEnd(28, '0');
     const lineId = (lineIndex: number) => (storyId === undefined ? undefined : source.lines[lineIndex]?.id)
       ?? `l_0script${place}x${lineIndex}`.padEnd(28, '0');
+    const beat = mockBeat(place, script.length);
     scenes[id] = {
       ...source,
       id,
+      beat_id: beat.id,
+      beat_label: beat.label,
       lines: storyLines(entry.lines, MOCK_STORY[storyIndex]?.highlight ?? '', source.lines[0]?.speaker ?? 'narrator', lineId),
     };
     const sourceBuild = build.scenes[sourceId];

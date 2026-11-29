@@ -74,6 +74,16 @@ export function stillIsReady(build: VideoBuild | null, sceneId: string): boolean
   return still?.state === 'fresh' && still.artifact !== null;
 }
 
+/**
+ * The last picture a scene had. A picture that no longer matches the scene
+ * stays on screen as the stale one until the new still exists, so a scene that
+ * had a picture is never drawn empty.
+ */
+export function stillPicture(build: VideoBuild | null, sceneId: string): { id: string } | null {
+  const still = build?.scenes[sceneId]?.still;
+  return still !== undefined && (still.state === 'fresh' || still.state === 'stale') ? still.artifact : null;
+}
+
 export function stillState(
   build: VideoBuild | null,
   sceneId: string,

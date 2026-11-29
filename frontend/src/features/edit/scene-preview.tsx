@@ -10,7 +10,7 @@ import { useLocale } from '@/shared/lib/i18n/locale';
 
 import { artifactUrl } from './api';
 import type { EditValue } from './edit-context';
-import { estimatedSeconds, sceneNumber, stillIsReady, stillState, type Line, type Span } from './model';
+import { estimatedSeconds, sceneNumber, stillPicture, stillState, type Line, type Span } from './model';
 
 function formatClock(seconds: number): string {
   return `0:${String(seconds).padStart(2, '0')}`;
@@ -58,8 +58,11 @@ function StillFrame({
   const { t } = useLocale();
   const scene = edit.selectedScene;
   const state = scene === null ? 'missing' : stillState(edit.build, scene.id);
-  const ready = scene !== null && stillIsReady(edit.build, scene.id);
-  const building = state === 'building' || (edit.entryPreview && (state === 'missing' || state === 'stale'));
+  const picture = scene === null ? null : stillPicture(edit.build, scene.id);
+  const ready = picture !== null;
+  // The last picture stays while the new one is made; only a scene with no picture at all shows the empty state.
+  const stale = ready && state !== 'fresh';
+  const building = state === 'building' || ((edit.entryPreview || edit.redrawing) && (state === 'missing' || state === 'stale'));
   const number = sceneNumber(edit.video, edit.selectedId);
 
   return (
@@ -74,20 +77,27 @@ function StillFrame({
         </div>
       ) : ready ? (
         <div
-          data-state="fresh"
+          data-state={stale ? 'stale' : 'fresh'}
           role="img"
           aria-label={t('edit.preview.still', { number, label: scene.beat_label })}
           className="relative h-full w-full bg-[var(--surface-sunken)]"
         >
-          {edit.build?.scenes[scene.id]?.still.artifact === null ||
-          edit.build?.scenes[scene.id]?.still.artifact === undefined ? null : (
-            <img
-              data-slot="preview-still"
-              src={artifactUrl(edit.build.scenes[scene.id]!.still.artifact!.id)}
-              alt=""
-              className="h-full w-full object-cover"
-            />
-          )}
+          <img
+            data-slot="preview-still"
+            src={artifactUrl(picture.id)}
+            alt=""
+            className="h-full w-full object-cover"
+          />
+          {stale ? (
+            <p
+              data-slot="preview-stale"
+              role="status"
+              className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 rounded-[var(--radius-media)] bg-[var(--overlay-caption)] px-[10px] py-1 text-[13px] leading-[18px] text-[var(--text-strong)]"
+            >
+              {building ? <span className="spinner" aria-hidden="true" /> : null}
+              {building ? t('edit.preview.redrawing') : t('edit.preview.changed')}
+            </p>
+          ) : null}
         </div>
       ) : building ? (
         <div

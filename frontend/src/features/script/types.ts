@@ -120,6 +120,8 @@ export interface ScriptSnapshot {
   highlightedSceneId: string | null;
   /** Bumped on every jump request so the same scene scrolls again. */
   focusToken: number;
+  /** Bumped when a scene is aimed at from its menu, so the conversation box takes the cursor. */
+  targetToken: number;
   totalSeconds: number;
   canUndo: boolean;
   confirmed: boolean;

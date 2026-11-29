@@ -177,6 +177,21 @@ test('generation time and distinct rebuilt scenes use job evidence, not unrelate
     .toEqual({ durationMs: 12_000, rebuiltCount: 2, tokens: null });
 });
 
+test('rebuilt scenes count what the latest run made, not what earlier runs made', () => {
+  const videoId = 'v_test_latest_run';
+  const run = (id: string, createdAt: string, ids: string[]) => ({
+    ...job('generate', 'succeeded', { rebuilt_scene_ids: ids }),
+    id,
+    video_id: videoId,
+    created_at: createdAt,
+  });
+  const earlier = run('j_test_first_run', '2026-11-20T00:00:00Z', ['scene-one', 'scene-two', 'scene-three']);
+  const later = run('j_test_second_run', '2026-11-20T00:10:00Z', ['scene-two']);
+  // Newest first, as a run that is not in the job list yet is put in front; oldest first, as the list comes.
+  expect(jobUsageMetrics(videoId, [later, earlier]).rebuiltCount).toBe(1);
+  expect(jobUsageMetrics(videoId, [earlier, later]).rebuiltCount).toBe(1);
+});
+
 test('checkpoints do not prove regeneration, but an explicitly empty result proves zero', () => {
   const videoId = 'v_test_unknown_metrics';
   const cached = { ...job('generate', 'succeeded'), video_id: videoId };

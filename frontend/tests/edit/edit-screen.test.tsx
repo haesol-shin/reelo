@@ -93,6 +93,15 @@ async function startVideo() {
   );
 }
 
+test('test_10a_the_scene_check_names_the_scenes_that_have_no_picture', async () => {
+  wrap(<EditActions />);
+  const action = await screen.findByRole('button', { name: '영상 만들기' });
+  await waitFor(() => expect((action as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(action);
+  const dialog = screen.getByRole('dialog', { name: '장면 확인' });
+  expect(within(dialog).getByText('그림이 없는 장면 2개(장면 2, 3)는 만드는 동안 그려요.')).toBeTruthy();
+});
+
 test('test_10a_the_edit_screen_lists_the_scene_cards', async () => {
   const column = await renderScreen();
   expect(column.querySelectorAll('[data-slot="scene-card"]')).toHaveLength(3);
@@ -184,16 +193,39 @@ test('test_23_a_current_scene_change_does_not_leave_an_unseen_dot', async () => 
   await waitFor(() => expect(column.querySelectorAll('[data-slot="scene-unseen"]')).toHaveLength(0));
 });
 
-test('test_23_the_position_change_invalidates_the_still', async () => {
+test('test_23_the_position_change_keeps_the_last_picture_until_the_new_one_exists', async () => {
   await renderScreen();
-  const picture = screen.getByRole('img', { name: '장면 1 정지 그림, 훅' });
   const caption = document.querySelector('[data-slot="preview-caption"]');
   expect(caption?.textContent).toBe('첫 줄');
-  expect(picture.contains(caption)).toBe(false);
+  expect(screen.getByRole('img', { name: '장면 1 정지 그림, 훅' }).contains(caption)).toBe(false);
   await choosePosition('왼쪽 위');
-  await waitFor(() => expect(screen.queryByRole('img', { name: '장면 1 정지 그림, 훅' })).toBeNull());
-  const note = await screen.findByText('장면 그림이 아직 없어요.', { selector: '[role="status"]' });
-  expect(note.closest('[role="img"]')).toBeNull();
+  await waitFor(() => expect(screen.getByRole('img', { name: '장면 1 정지 그림, 훅' }).getAttribute('data-state')).toBe('stale'));
+  const picture = screen.getByRole('img', { name: '장면 1 정지 그림, 훅' });
+  expect(picture.querySelector('[data-slot="preview-still"]')).not.toBeNull();
+  expect(within(picture).getByText('바뀐 점이 있어요.', { selector: '[role="status"]' })).toBeTruthy();
+  expect(screen.queryByText('장면 그림이 아직 없어요.')).toBeNull();
+  expect(document.querySelector('[data-slot="scene-column"] [data-slot="scene-still"][data-state="stale"]')).not.toBeNull();
+});
+
+test('test_23_a_changed_scene_draws_its_picture_again_without_locking_the_edit', async () => {
+  // The edit step opens with previews on entry; the same call draws a changed scene again.
+  render(
+    <LocaleProvider language="ko" setLanguage={() => undefined}>
+      <EditProvider active previewOnEntry videoId="v_test" api={createMockEditApi(view)}>
+        <HistoryButtons view="edit" />
+        <EditScreen />
+      </EditProvider>
+    </LocaleProvider>,
+  );
+  await screen.findByRole('heading', { name: '장면 1' });
+  await choosePosition('왼쪽 위');
+  const picture = () => screen.getByRole('img', { name: '장면 1 정지 그림, 훅' });
+  await waitFor(() => expect(picture().getAttribute('data-state')).toBe('stale'));
+  await waitFor(() => expect(within(picture()).getByText('바뀐 그림을 그리는 중이에요.')).toBeTruthy());
+  // A second change while the picture is drawn is taken, not dropped.
+  await choosePosition('오른쪽 위');
+  await waitFor(() => expect(picture().getAttribute('data-state')).toBe('fresh'), { timeout: 8000 });
+  expect(screen.queryByText('장면 그림이 아직 없어요.')).toBeNull();
 });
 
 test('test_10a_the_english_edit_screen_names_its_jump_control_in_english', async () => {
@@ -459,10 +491,10 @@ test('test_10a_the_edit_composer_targets_a_scene_and_sends', async () => {
   const input = screen.getByRole('textbox', { name: '편집 요청' }) as HTMLTextAreaElement;
   expect(input.disabled).toBe(false);
   expect(input.placeholder).toMatch(/무엇을 바꿀까요/u);
-  fireEvent.change(input, { target: { value: '이 장면을 더 짧게' } });
+  fireEvent.change(input, { target: { value: '신나는 BGM 만들어 줘' } });
   fireEvent.click(screen.getByRole('button', { name: '보내기' }));
-  expect(await screen.findByText('바꿀 값이 없어요.', {}, { timeout: 3000 })).toBeTruthy();
-  expect(screen.getByText('이 장면을 더 짧게')).toBeTruthy();
+  expect(await screen.findByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」', {}, { timeout: 3000 })).toBeTruthy();
+  expect(screen.getByText('신나는 BGM 만들어 줘')).toBeTruthy();
 });
 
 test.each([
@@ -496,7 +528,7 @@ test('test_10a_a_message_sent_while_chat_waits_runs_after_it', async () => {
   fireEvent.change(input, { target: { value: '둘째 요청' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(await screen.findByText('둘째 요청')).toBeTruthy();
-  await waitFor(() => expect(screen.getAllByText('바꿀 값이 없어요.').length).toBeGreaterThanOrEqual(2), { timeout: 5000 });
+  await waitFor(() => expect(screen.getAllByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」').length).toBeGreaterThanOrEqual(2), { timeout: 5000 });
   expect((screen.getByRole('textbox', { name: '편집 요청' }) as HTMLTextAreaElement).disabled).toBe(false);
 });
 
@@ -545,7 +577,7 @@ test('test_10a_stopping_a_later_post_cancels_that_job_and_discards_only_the_wait
   expect(screen.queryByRole('button', { name: '요청 멈추기' })).toBeNull();
   expect(cancelled).toEqual([secondJob!.id]);
   send('멈춘 뒤 새 요청');
-  await waitFor(() => expect(screen.getAllByText('바꿀 값이 없어요.')).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」')).toHaveLength(2));
   expect(sent).toEqual(['첫 요청', '둘째 요청', '멈춘 뒤 새 요청']);
 });
 
@@ -610,7 +642,7 @@ test.each(['적용', '취소'])('test_10a_queued_chat_waits_for_the_first_propos
   const dialog = await screen.findByRole('dialog', { name: '장면을 삭제할까요?' }, { timeout: 5000 });
   expect(sentRevisions).toEqual([view.video.revision]);
   fireEvent.click(within(dialog).getByRole('button', { name: decision }));
-  await screen.findByText('바꿀 값이 없어요.', {}, { timeout: 5000 });
+  await screen.findByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」', {}, { timeout: 5000 });
   expect(sentRevisions).toEqual([view.video.revision, view.video.revision + (decision === '적용' ? 1 : 0)]);
 });
 

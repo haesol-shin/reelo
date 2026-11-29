@@ -7,7 +7,7 @@ import { useLocale } from '@/shared/lib/i18n/locale';
 
 import { artifactUrl } from './api';
 import type { EditValue } from './edit-context';
-import { estimatedSeconds, stillIsReady, type Scene } from './model';
+import { estimatedSeconds, stillPicture, type Scene } from './model';
 
 function SceneCard({
   scene,
@@ -23,16 +23,17 @@ function SceneCard({
   const { t } = useLocale();
   const selected = scene.id === edit.selectedId;
   const number = index + 1;
-  const still = edit.build?.scenes[scene.id]?.still;
+  const picture = stillPicture(edit.build, scene.id);
   const media =
-    stillIsReady(edit.build, scene.id) && still?.artifact !== null && still?.artifact !== undefined ? (
+    picture === null ? undefined : (
       <img
         data-slot="scene-still"
-        src={artifactUrl(still.artifact.id)}
+        data-state={edit.build?.scenes[scene.id]?.still.state}
+        src={artifactUrl(picture.id)}
         alt=""
         className="h-full w-full object-cover"
       />
-    ) : undefined;
+    );
 
   return (
     <div

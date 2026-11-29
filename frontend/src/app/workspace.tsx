@@ -7,6 +7,7 @@ import {
   messageKeyOf,
   submitDraft,
   type Language,
+  type Preset,
 } from '@/shared/api/client';
 import { attachConceptExtras, beginConcept, reloadConcept, setConceptDraftQueued } from '@/features/concept/store';
 import type { Attachment } from '@/features/concept/types';
@@ -77,7 +78,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
   // session, so this reads only after the pairing or the cookie has settled.
   const runtimeHead = useRuntimeHead(session.state === 'ready');
   const [view, setView] = useState<View>('first');
-  const nextPreset = useRef<{ projectId: string; presetId: string } | null>(null);
+  const nextPreset = useRef<{ projectId: string; presetId: string; settings: Preset['settings'] } | null>(null);
   const [video, setVideo] = useState<{
     id: string;
     scriptSessionId: string;
@@ -134,6 +135,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
         language: options.language,
         duration: options.duration,
         attachments: attachments.filter((attachment) => attachment.kind === 'text'),
+        saved: preset?.settings,
       });
       pendingExtras.current = attachments.filter((attachment) => attachment.kind !== 'text');
       const started = await submitDraft(created.id, {
@@ -336,7 +338,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
           videoId={video?.id ?? null}
           onStage={setView}
           onSavePreset={(preset) => {
-            nextPreset.current = { projectId: preset.project_id, presetId: preset.id };
+            nextPreset.current = { projectId: preset.project_id, presetId: preset.id, settings: preset.settings };
           }}
         />
       )}

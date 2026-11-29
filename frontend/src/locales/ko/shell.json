@@ -13,6 +13,7 @@
   "conversation.conceptDefaultBoth": "{first}와 {second}는 그대로 두었어요.",
   "conversation.conceptDefaultOne": "{name}는 그대로 두었어요.",
   "conversation.conceptLength": "길이는 {length}, 장면은 {scenes}로 했어요.",
+  "conversation.conceptSaved": "저장해 둔 설정을 적용했어요.",
   "conversation.conceptStory": "이야기 방식은 {value}{particle} 골랐어요.",
   "conversation.conceptStyle": "그림체는 {value}{particle} 골랐어요.",
   "conversation.conceptWaiting": "문장으로 컨셉 초안을 쓰고 있어요. 다 쓰면 값이 바뀔 수 있어요.",

@@ -203,6 +203,21 @@ export function ScriptScreen({
     acknowledgeLineFocus();
   }, [focusLineId]);
 
+  // A proposal opens with its cancel and apply buttons in view, so a short window never hides the decision.
+  const proposals = snapshot === null ? '' : [
+    ...snapshot.rewrites.map((rewrite) => rewrite.sceneId),
+    snapshot.settings === null ? '' : 'settings',
+    snapshot.tone === null ? '' : 'tone',
+  ].join('|');
+  const screen = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (proposals === '') return;
+    const actions = screen.current?.querySelector<HTMLElement>(
+      '[data-slot="script-review"] .script-review-actions, [data-slot="script-settings-review"] .script-review-actions, [data-slot="script-tone-preview"] .script-review-actions',
+    );
+    actions?.scrollIntoView?.({ block: 'nearest' });
+  }, [proposals]);
+
   if (draftState !== 'ready' || snapshot === null ||
       (videoId !== null && snapshot.document.id !== videoId)) {
     return (
@@ -266,6 +281,7 @@ export function ScriptScreen({
 
   return (
     <section
+      ref={screen}
       data-slot="stage-panel"
       data-stage="script"
       aria-label={t('script.title')}
