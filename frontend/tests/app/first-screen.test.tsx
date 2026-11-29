@@ -21,19 +21,19 @@ test('test_10a_first_screen_lists_three_story_cards', async () => {
   await renderApp();
 
   expect(await screen.findByRole('button', { name: /딱 3가지만/ })).toBeTruthy();
-  expect(screen.getByRole('button', { name: /○○로 치면/ })).toBeTruthy();
-  expect(screen.getByRole('button', { name: /만약 ~라면/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /비유로 풀기/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /가정으로 풀기/ })).toBeTruthy();
   expect(screen.queryByText('최근 프로젝트')).toBeNull();
 });
 
 test('test_10a_picking_a_card_marks_the_composer', async () => {
   await renderApp();
 
-  fireEvent.click(await screen.findByRole('button', { name: /만약 ~라면/ }));
-  expect(screen.getAllByText('카드: 만약 ~라면?')[0]).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: /가정으로 풀기/ }));
+  expect(screen.getAllByText('카드: 가정으로 풀기')[0]).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: '고른 카드 지우기' }));
-  await waitFor(() => expect(screen.queryByText('카드: 만약 ~라면?')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('카드: 가정으로 풀기')).toBeNull());
 });
 
 test('test_10a_a_picked_card_travels_with_the_sentence', async () => {

@@ -160,7 +160,7 @@ test('test_23_the_phone_edit_screen_keeps_a_scene_row', async ({ page }) => {
 
   await expect(strip).toBeVisible();
   expect(await strip.evaluate((node) => getComputedStyle(node).overflowX)).toBe('auto');
-  await expect(strip.getByRole('button', { name: '장면 추가' })).toBeVisible();
+  await expect(strip.getByRole('button', { name: '선택한 장면 복제' })).toBeVisible();
 });
 
 test('test_23_scrolling_the_phone_stage_folds_the_preview', async ({ page }) => {

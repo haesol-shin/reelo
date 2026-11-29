@@ -27,6 +27,15 @@ function sceneCards(screen: Locator): Locator {
   return screen.locator('[data-slot="script-scene"]');
 }
 
+/** The card's button aims the scene at the chat box; the rewrite starts when the sentence is sent. */
+async function askAiToFix(page: Page, card: Locator, sentence = '더 짧게'): Promise<void> {
+  await card.getByRole('button', { name: 'AI에게 고칠 점 말하기', exact: true }).click();
+  const chat = page.getByRole('textbox', { name: '고칠 점을 적어 주세요' }).filter({ visible: true });
+  await expect(chat).toBeFocused();
+  await chat.fill(sentence);
+  await chat.press('Enter');
+}
+
 function firstLine(card: Locator): Locator {
   return card.locator('[data-slot="script-line-input"]').first();
 }
@@ -57,18 +66,18 @@ test('test_10a_the_script_step_has_the_document_head_and_one_step_button', async
   await expect(sceneCards(screen)).toHaveCount(8);
 
   const first = sceneCards(screen).first();
-  await expect(first.getByRole('button', { name: '장면 1 순서 바꾸기', exact: true })).toBeVisible();
+  await expect(first.getByRole('button', { name: '끌어서 장면 1 순서 바꾸기', exact: true })).toBeVisible();
   await expect(first.getByRole('button', { name: '위로 옮기기', exact: true })).toBeDisabled();
   await expect(first.getByRole('button', { name: '아래로 옮기기', exact: true })).toBeEnabled();
   await expect(first.getByRole('button', { name: '장면 1 메뉴', exact: true })).toBeVisible();
-  await expect(first.getByRole('button', { name: 'AI로 다시 쓰기', exact: true })).toBeVisible();
+  await expect(first.getByRole('button', { name: 'AI에게 고칠 점 말하기', exact: true })).toBeVisible();
   // The opening scene keeps two lines, so every line of it carries its own seconds.
   for (const seconds of await first.locator('[data-slot="script-line-seconds"]').all()) {
     await expect(seconds).toHaveText(/^약 \d+초$/u);
   }
 
-  await expect(screen.getByRole('button', { name: '이대로 영상 만들기', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: '이대로 영상 만들기', exact: true })).toHaveCount(1);
+  await expect(screen.getByRole('button', { name: '대본 확인하고 편집으로', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '대본 확인하고 편집으로', exact: true })).toHaveCount(1);
 });
 
 for (const size of WIDTHS) {
@@ -82,8 +91,8 @@ for (const size of WIDTHS) {
     await firstLine(target).fill(original);
     await firstLine(other).fill(otherEdit);
     await target.getByRole('button', { name: '장면 1 메뉴' }).click();
-    await page.getByRole('menuitem', { name: '이 장면을 대화로 고치기' }).click();
-    await expect(chat).toHaveAttribute('placeholder', /더 짧게/u);
+    await page.getByRole('menuitem', { name: 'AI에게 고칠 점 말하기' }).click();
+    await expect(chat).toHaveAttribute('placeholder', '장면 1을 어떻게 바꿀까요?');
 
     await chat.fill('장면 순서를 바꿔 줘');
     await chat.press('Enter');
@@ -107,7 +116,7 @@ test('test_10a_the_script_action_floats_over_the_document_without_a_band', async
   const footer = screen.locator('[data-slot="script-footer"]');
   expect(await footer.evaluate((node) => getComputedStyle(node).backgroundColor))
     .toBe('rgba(0, 0, 0, 0)');
-  const next = screen.getByRole('button', { name: '이대로 영상 만들기', exact: true });
+  const next = screen.getByRole('button', { name: '대본 확인하고 편집으로', exact: true });
   // The canon's 18% black shadow is the button's own layer: 55% black at 18/55 opacity.
   const shadow = await next.evaluate((node) => {
     const layer = getComputedStyle(node, '::before');
@@ -125,7 +134,7 @@ test('test_2_the_confirmed_step_opens_edit_and_a_new_video_starts_clean', async 
   const first = firstLine(sceneCards(screen).first());
   await expect(first).toHaveValue('커피를 고르는 세 가지 기준');
 
-  await screen.getByRole('button', { name: '이대로 영상 만들기', exact: true }).click();
+  await screen.getByRole('button', { name: '대본 확인하고 편집으로', exact: true }).click();
   await expect(page.locator('[data-slot="stage-panel"]')).toHaveAttribute('data-stage', 'edit');
   await closeSceneCheck(page);
 
@@ -136,7 +145,7 @@ test('test_2_the_confirmed_step_opens_edit_and_a_new_video_starts_clean', async 
   await backLine.fill('확인한 뒤에도 고칠 수 있어요.');
   await expect(backLine).toHaveValue('확인한 뒤에도 고칠 수 있어요.');
 
-  await page.getByRole('button', { name: '새로 만들기' }).click();
+  await page.getByRole('button', { name: '새 영상 만들기' }).click();
   await page
     .getByRole('textbox', { name: '만들고 싶은 영상을 한 문장으로 적어 주세요' })
     .fill('겨울 산책을 즐기는 세 가지 방법');
@@ -148,17 +157,17 @@ test('test_2_the_confirmed_step_opens_edit_and_a_new_video_starts_clean', async 
   await expect(firstLine(sceneCards(next).first())).toHaveValue(
     '겨울 산책을 즐기는 세 가지 방법',
   );
-  await expect(next.getByRole('button', { name: '이대로 영상 만들기', exact: true })).toBeEnabled();
+  await expect(next.getByRole('button', { name: '대본 확인하고 편집으로', exact: true })).toBeEnabled();
 });
 
 test('test_1_a_new_video_with_the_same_sentence_opens_a_fresh_script', async ({ page }) => {
   const screen = await openScript(page);
   await firstLine(sceneCards(screen).first()).fill('첫 영상에서 고친 대사');
-  await screen.getByRole('button', { name: '이대로 영상 만들기', exact: true }).click();
+  await screen.getByRole('button', { name: '대본 확인하고 편집으로', exact: true }).click();
   await expect(page.locator('[data-slot="stage-panel"]')).toHaveAttribute('data-stage', 'edit');
   await closeSceneCheck(page);
 
-  await page.getByRole('button', { name: '새로 만들기' }).click();
+  await page.getByRole('button', { name: '새 영상 만들기' }).click();
   await page
     .getByRole('textbox', { name: '만들고 싶은 영상을 한 문장으로 적어 주세요' })
     .fill('커피를 고르는 세 가지 기준');
@@ -168,7 +177,7 @@ test('test_1_a_new_video_with_the_same_sentence_opens_a_fresh_script', async ({ 
 
   const next = page.locator('[data-slot="stage-panel"][data-stage="script"]');
   await expect(firstLine(sceneCards(next).first())).toHaveValue('커피를 고르는 세 가지 기준');
-  await expect(next.getByRole('button', { name: '이대로 영상 만들기', exact: true })).toBeEnabled();
+  await expect(next.getByRole('button', { name: '대본 확인하고 편집으로', exact: true })).toBeEnabled();
 });
 
 test('test_3_the_interface_language_keeps_the_video_script', async ({ page }) => {
@@ -191,7 +200,7 @@ test('test_8a_length_waits_for_confirmation_before_changing_the_scene_count', as
   await expect(review).toContainText('1분 → 2분');
   await expect(review).toContainText('장면 8개 → 11개');
   await expect(sceneCards(screen)).toHaveCount(8);
-  await review.getByRole('button', { name: '대본 다시 쓰기' }).click();
+  await review.getByRole('button', { name: '대본 새로 쓰기' }).click();
 
   await expect(sceneCards(screen)).toHaveCount(11);
   await expect(screen.getByRole('combobox', { name: '장면 수', exact: true })).toContainText('11');
@@ -224,7 +233,7 @@ test('test_2_the_rewrite_control_becomes_stop_and_keeps_the_original_lines', asy
   const line = firstLine(card);
   const original = await line.inputValue();
 
-  await card.getByRole('button', { name: 'AI로 다시 쓰기', exact: true }).click();
+  await askAiToFix(page, card);
 
   await expect(card.locator('[data-slot="script-working"]')).toBeVisible();
   await expect(card.locator('[data-slot="script-working"]')).toContainText('고치는 중');
@@ -233,7 +242,7 @@ test('test_2_the_rewrite_control_becomes_stop_and_keeps_the_original_lines', asy
   await card.getByRole('button', { name: '멈추기', exact: true }).click();
 
   await expect(card.locator('[data-slot="script-working"]')).toHaveCount(0);
-  await expect(card.getByRole('button', { name: 'AI로 다시 쓰기', exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'AI에게 고칠 점 말하기', exact: true })).toBeVisible();
   await expect(firstLine(card)).toHaveValue(original);
 });
 
@@ -242,7 +251,7 @@ test('test_7_the_card_actions_start_at_the_line_box_edge_and_the_scene_menu_keep
   const card = sceneCards(screen).first();
   const box = async (locator: Locator) => (await locator.boundingBox())!;
   const lineLeft = (await box(card.locator('.script-line-row').first())).x;
-  const rewrite = card.getByRole('button', { name: 'AI로 다시 쓰기', exact: true });
+  const rewrite = card.getByRole('button', { name: 'AI에게 고칠 점 말하기', exact: true });
 
   expect((await box(rewrite)).x).toBeCloseTo(lineLeft, 0);
 
@@ -253,7 +262,7 @@ test('test_7_the_card_actions_start_at_the_line_box_edge_and_the_scene_menu_keep
   expect((await box(arrows)).x).toBe(resting.x);
   await page.keyboard.press('Escape');
 
-  await rewrite.click();
+  await askAiToFix(page, card);
   await expect(card.locator('[data-slot="script-working"]')).toBeVisible();
   expect((await box(card.getByRole('button', { name: '멈추기', exact: true }))).x).toBeCloseTo(lineLeft, 0);
   expect(await card.locator('.script-card').evaluate((el) => getComputedStyle(el).borderTopColor)).not.toBe(
@@ -261,10 +270,86 @@ test('test_7_the_card_actions_start_at_the_line_box_edge_and_the_scene_menu_keep
   );
   await card.getByRole('button', { name: '멈추기', exact: true }).click();
 
-  await rewrite.click();
+  await askAiToFix(page, card);
   await card.locator('[data-slot="script-review"]').waitFor();
   const cancel = card.getByRole('button', { name: '취소', exact: true });
   expect((await box(cancel)).x).toBeCloseTo(lineLeft, 0);
+});
+
+test('test_fx12_the_add_line_icon_sits_under_the_card_centre_and_names_itself_in_a_tooltip', async ({ page }) => {
+  const screen = await openScript(page);
+  const card = sceneCards(screen).first();
+  const add = card.getByRole('button', { name: '대사 줄 추가', exact: true });
+  await expect(add).toHaveText('');
+  const frame = (await card.locator('.script-card').boundingBox())!;
+  const plus = (await add.boundingBox())!;
+  // The card's padding differs by 4px per side, so its drawn centre is the plus centre.
+  expect(Math.abs(plus.x + plus.width / 2 - (frame.x + frame.width / 2))).toBeLessThanOrEqual(2.5);
+  const lastLine = (await card.locator('.script-line-row').last().boundingBox())!;
+  expect(plus.y).toBeGreaterThan(lastLine.y + lastLine.height - 1);
+
+  await add.hover();
+  const tip = page.getByRole('tooltip');
+  await expect(tip).toHaveText('대사 줄 추가');
+  await expect.poll(async () => {
+    const tipBox = (await tip.boundingBox())!;
+    return Math.round(plus.y - (tipBox.y + tipBox.height));
+  }).toBe(8);
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  await add.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('tooltip')).toHaveText('대사 줄 추가');
+});
+
+test('test_fx12_the_aimed_scene_takes_the_grey_card_a_label_and_a_hint_and_the_ring_shows_only_for_tab', async ({ page }) => {
+  const screen = await openScript(page);
+  const card = sceneCards(screen).first();
+  const chat = page.getByRole('textbox', { name: '고칠 점을 적어 주세요' }).filter({ visible: true });
+  const composer = page.locator('[data-slot="composer"]').filter({ has: chat });
+  const outline = () => composer.evaluate((node) => getComputedStyle(node).outlineStyle);
+  const button = card.getByRole('button', { name: 'AI에게 고칠 점 말하기', exact: true });
+  await expect(card.locator('[data-slot="script-aimed-label"]')).toHaveCount(0);
+
+  await button.click();
+  await expect(chat).toBeFocused();
+  await expect(card.locator('[data-slot="script-aimed-label"]')).toHaveText('대화 대상');
+  const direction = card.locator('[data-slot="script-aimed-direction"]');
+  await expect(direction).toHaveText('왼쪽 대화창에 입력');
+  const buttonBox = (await button.boundingBox())!;
+  const directionBox = (await direction.boundingBox())!;
+  expect(Math.round(directionBox.x - (buttonBox.x + buttonBox.width))).toBe(12);
+  const tokenColor = (name: string) => page.evaluate((token) => {
+    const probe = document.createElement('i');
+    probe.style.background = `var(${token})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  }, name);
+  expect(await card.locator('.script-card').evaluate((el) => getComputedStyle(el).backgroundColor))
+    .toBe(await tokenColor('--muted'));
+  expect(await card.locator('.script-line-row').first().evaluate((el) => getComputedStyle(el).backgroundColor))
+    .toBe(await tokenColor('--accent'));
+  // The line seconds read in the secondary colour, never the disabled grey.
+  const seconds = card.locator('[data-slot="script-line-seconds"]').first();
+  expect(await seconds.evaluate((el) => getComputedStyle(el).color)).toBe(await tokenColor('--sub'));
+  // The hand-off from the button is not a keyboard arrival: no ring.
+  expect(await outline()).toBe('none');
+
+  // Leaving with Tab and coming back with Shift+Tab is keyboard focus: the ring shows. A click does not.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(chat).toBeFocused();
+  expect(await outline()).toBe('solid');
+  await page.mouse.click(5, 5);
+  await chat.click();
+  expect(await outline()).toBe('none');
+
+  await page.locator('[data-slot="composer-target"]').getByRole('button').click();
+  await expect(card.locator('[data-slot="script-aimed-label"]')).toHaveCount(0);
+  await expect(direction).toHaveCount(0);
 });
 
 test('test_2_a_focused_line_shows_one_grey_border_around_the_whole_box_with_its_seconds', async ({ page }) => {
@@ -309,7 +394,7 @@ test('test_6_a_line_grip_reorders_the_lines_of_one_scene', async ({ page }) => {
   const before = await lines.evaluateAll((nodes) => nodes.map((node) => (node as HTMLTextAreaElement).value));
 
   await card
-    .getByRole('button', { name: '장면 1 대사 1 순서 바꾸기', exact: true })
+    .getByRole('button', { name: '끌어서 장면 1 대사 1 순서 바꾸기', exact: true })
     .dragTo(card.locator('[data-slot="script-line"]').nth(1));
 
   await expect.poll(() => lines.evaluateAll((nodes) => nodes.map((node) => (node as HTMLTextAreaElement).value))).toEqual([
@@ -323,21 +408,21 @@ test('test_8a_the_rewrite_review_applies_in_place_and_undoes_once', async ({ pag
   const card = sceneCards(screen).first();
   const original = await firstLine(card).inputValue();
 
-  await card.getByRole('button', { name: 'AI로 다시 쓰기', exact: true }).click();
+  await askAiToFix(page, card);
 
   const review = card.locator('[data-slot="script-review"]');
   await expect(review).toBeVisible();
   await expect(page.getByRole('button', { name: '되돌리기', exact: true })).toBeDisabled();
   // The opening scene keeps two lines, so its rewrite shows both of them struck.
   await expect(review.locator('del').first()).toContainText('커피를 고르는 세 가지 기준');
-  await expect(review).toContainText('다시 말하면, 커피를 고르는 세 가지 기준');
+  const shorter = review.getByRole('list', { name: '바뀐 뒤' });
+  await expect(shorter).toContainText('커피를 고르는 세');
+  await expect(shorter).not.toContainText('세 가지 기준');
 
   await review.getByRole('button', { name: '적용', exact: true }).click();
 
   await expect(review).toHaveCount(0);
-  await expect(firstLine(card)).toHaveValue(
-    '다시 말하면, 커피를 고르는 세 가지 기준',
-  );
+  await expect(firstLine(card)).toHaveValue('커피를 고르는 세');
   await expect(card.locator('[data-slot="script-changed"]')).toBeVisible();
 
   await page.getByRole('button', { name: '되돌리기', exact: true }).click();
@@ -358,7 +443,7 @@ test('test_26_the_tone_field_shows_the_old_and_new_line_and_blocks_the_step', as
   const second = previews.nth(1);
   await expect(second.locator('del').first()).toContainText('길 찾기가 어려워요');
   await expect(second).toContainText('길 찾기가 어렵습니다');
-  await expect(screen.getByRole('button', { name: '이대로 영상 만들기', exact: true })).toBeDisabled();
+  await expect(screen.getByRole('button', { name: '대본 확인하고 편집으로', exact: true })).toBeDisabled();
   await expect(
     screen.locator('[data-slot="script-footer"]').getByRole('status'),
   ).toContainText('말투를 바꿀지 먼저 정해 주세요.');
@@ -367,7 +452,7 @@ test('test_26_the_tone_field_shows_the_old_and_new_line_and_blocks_the_step', as
   await page.getByRole('option', { name: '해요체', exact: true }).click();
 
   await expect(previews).toHaveCount(0);
-  await expect(screen.getByRole('button', { name: '이대로 영상 만들기', exact: true })).toBeEnabled();
+  await expect(screen.getByRole('button', { name: '대본 확인하고 편집으로', exact: true })).toBeEnabled();
   await expect(firstLine(sceneCards(screen).first())).toHaveValue(
     '커피를 고르는 세 가지 기준',
   );
@@ -405,11 +490,11 @@ test('test_10a_the_document_scrolls_by_the_jump_control_without_a_scrollbar', as
 
   await screen.getByRole('combobox', { name: '장면 수', exact: true }).click();
   await page.getByRole('option', { name: '11개', exact: true }).click();
-  await screen.getByRole('button', { name: '대본 다시 쓰기' }).click();
+  await screen.getByRole('button', { name: '대본 새로 쓰기' }).click();
   await expect(sceneCards(screen)).toHaveCount(11);
 
   const viewport = page.getByRole('region', { name: '대본 문서', exact: true });
-  const jump = page.getByRole('button', { name: '아래로 넘기기', exact: true });
+  const jump = page.getByRole('button', { name: '맨 아래로 가기', exact: true });
   await expect(jump).toBeVisible();
   await jump.click();
   await expect
@@ -429,7 +514,7 @@ test('test_23_the_last_row_clears_the_floating_step_button_and_the_page_does_not
 }) => {
   for (const size of WIDTHS) {
     const screen = await openScript(page, size);
-    const next = screen.getByRole('button', { name: '이대로 영상 만들기', exact: true });
+    const next = screen.getByRole('button', { name: '대본 확인하고 편집으로', exact: true });
     await expect(next).toBeVisible();
     const nextBox = await next.boundingBox();
     const screenBox = await screen.boundingBox();
@@ -449,7 +534,7 @@ test('test_23_the_last_row_clears_the_floating_step_button_and_the_page_does_not
       // One in-page read, because the pane scrolls smoothly and separate reads can straddle the scroll.
       const overlaps = await card.evaluate((node) => {
         const action = [...node.querySelectorAll('button')]
-          .find((button) => button.textContent?.includes('AI로 다시 쓰기'))
+          .find((button) => button.textContent?.includes('AI에게 고칠 점 말하기'))
           ?.getBoundingClientRect();
         if (action === undefined) return null;
         return [...node.querySelectorAll('[data-slot="script-line-input"]')].map((input) => {

@@ -350,7 +350,7 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   flex: none;
   margin-block-start: calc((var(--script-line-h) - var(--line-height-small)) / 2);
   margin-inline-end: var(--space-8);
-  color: var(--disabled-foreground);
+  color: var(--sub);
   font-size: var(--font-size-small);
   line-height: var(--line-height-small);
   font-variant-numeric: tabular-nums;
@@ -362,14 +362,63 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   margin-block-start: calc((var(--script-line-h) - var(--part-move)) / 2);
 }
 
+/*
+ * The rewrite button starts at the grey line boxes' left edge and the plus sits at the
+ * centre of the card. The card's left and right padding differ by 4px, so the row
+ * reaches 4px past the right padding to keep that centre.
+ */
 .script-card-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-8);
   margin-block-start: var(--space-4);
-  /* The pills start at the grey line boxes' left edge. */
+  margin-inline: 0 -4px;
+}
+
+.script-card-actions-main {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-12);
   margin-inline-start: var(--script-indent);
+  white-space: nowrap;
+}
+
+.script-card-actions [data-slot='script-add-line'] {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* Beside the button while the scene is aimed at the chat: 12 to its right. */
+.script-aimed-direction {
+  color: var(--sub);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
+/* The scene that the chat is aimed at: the element grey, a label after the title, and line boxes one step darker. */
+.script-scene[data-aimed='true'] .script-card {
+  background: var(--muted);
+}
+
+.script-scene[data-aimed='true'] .script-line-row {
+  background: var(--accent);
+}
+
+.script-aimed-label {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding-inline: var(--space-8);
+  border: var(--part-hairline) solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--sub);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+  white-space: nowrap;
 }
 
 /* A rewrite or tone proposal: the old lines struck through, then the new lines on the grey band. */

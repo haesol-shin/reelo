@@ -189,7 +189,7 @@ function SfxPicker({
                 onClick={() => onAdd(item)}
                 className="focus-ring flex min-h-11 items-center justify-between rounded-[var(--radius-row)] px-3 text-left text-[15px] text-[var(--text)] hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:text-[var(--text-disabled)]"
               >
-                <span>{item.label[language]}</span>
+                <span>{t('edit.sfx.add', { name: item.label[language] })}</span>
                 <Music aria-hidden size={16} className="text-[var(--text-muted)]" />
               </button>
             ))
@@ -272,6 +272,7 @@ function LineEditor({
                   <button
                     type="button"
                     aria-pressed={active}
+                    aria-label={t('edit.scene.wordEmphasis', { word: word.text })}
                     disabled={edit.busy}
                     className="edit-word hit-area focus-ring"
                     onClick={() =>
@@ -341,6 +342,7 @@ function SceneForm({ edit, scene, host }: { edit: EditValue; scene: Scene; host:
             {t('edit.scene.lineCount', { count: scene.lines.length, max: MAX_LINES_PER_SCENE })}
           </small>
         </h3>
+        <p className="edit-lines-hint">{t('edit.scene.wordHint')}</p>
         {scene.lines.map((line, index) => (
           <LineEditor
             key={`${line.id}-${line.display_text}-${line.speech_text}`}

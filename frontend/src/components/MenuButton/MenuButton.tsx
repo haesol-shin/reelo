@@ -27,6 +27,8 @@ export type MenuItemSpec = {
 export type MenuButtonProps = {
   /** A control that forwards its ref and opens this menu. Compose a Button. */
   trigger: ReactElement;
+  /** A tooltip for the trigger on hover and keyboard focus, for a trigger that shows no verb. */
+  triggerTip?: ReactNode;
   /** The accessible name of the menu surface. */
   label: string;
   heading?: ReactNode;
@@ -51,6 +53,7 @@ export type MenuButtonProps = {
  */
 export function MenuButton({
   trigger,
+  triggerTip,
   label,
   heading,
   items,
@@ -106,7 +109,13 @@ export function MenuButton({
 
   return (
     <MenuPrimitive.Root open={open} defaultOpen={defaultOpen} onOpenChange={(next) => onOpenChange?.(next)}>
-      <MenuPrimitive.Trigger render={trigger} />
+      {triggerTip === undefined ? (
+        <MenuPrimitive.Trigger render={trigger} />
+      ) : (
+        <Tooltip content={triggerTip} side="bottom">
+          <MenuPrimitive.Trigger render={trigger} />
+        </Tooltip>
+      )}
       <MenuPrimitive.Portal container={container ?? undefined}>
         <MenuPrimitive.Positioner
           side="bottom"

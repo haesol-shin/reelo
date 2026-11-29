@@ -10,16 +10,8 @@ export type Character = components['schemas']['CharacterSpec'];
 export type Slot = keyof Character['slots'];
 export type SetOp = components['schemas']['SetOp'];
 
-/**
- * The four values a story card owns. They live beside the card, so switching
- * cards carries that card's values and leaves the other cards' values alone.
- */
-export interface CardTune {
-  layout: PinnedRef;
-  role: Settings['format']['character_role'];
-  register: Settings['format']['register'];
-  humor: Settings['format']['humor'];
-}
+/** A card group of the concept screen. */
+export type ConceptGroup = 'story' | 'style' | 'character';
 
 export interface Attachment {
   id: string;
@@ -78,8 +70,6 @@ export interface ConceptChange {
 export interface ConceptForget {
   paths: string[];
   version: number;
-  /** The exact versions a shown panel consumed, when the clear is per field. */
-  changes?: ConceptChange[];
 }
 
 export type ConceptReadState = 'idle' | 'queued' | 'waiting' | 'ready' | 'failed';
@@ -96,8 +86,8 @@ export interface ConceptSnapshot {
   job: ConceptJob | null;
   draft: string;
   canUndo: boolean;
-  /** Values remembered for the cards that are not selected. */
-  cardTunes: Record<string, CardTune>;
+  /** The group whose 「직접 쓰기」 card is pressed: its chip rides the conversation box. */
+  target: ConceptGroup | null;
   /** The values the first concept reply names, frozen before the user edits. */
   opening: Settings;
   /** Whether this video's draft was applied and the concept document was read. */

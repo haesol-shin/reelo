@@ -48,6 +48,8 @@ export type ValueFieldProps<Value = string> = {
   className?: string;
   /** Lays the menu rows out in this many columns, like the other choice lists. Default one column. */
   columns?: number;
+  /** The side the menu opens on first. Base UI still flips it when that side has no room. Default `bottom`. */
+  side?: 'top' | 'bottom';
 };
 
 
@@ -80,6 +82,7 @@ export function ValueField<Value = string>({
   forceState,
   className,
   columns = 1,
+  side = 'bottom',
 }: ValueFieldProps<Value>) {
   const noteId = useId();
   const container = usePopupContainer();
@@ -138,7 +141,7 @@ export function ValueField<Value = string>({
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal container={container ?? undefined}>
         <SelectPrimitive.Positioner
-          side="bottom"
+          side={side}
           align="start"
           sideOffset={({ side }) => MENU_GAP + (side === 'top' ? hostGap.above : hostGap.below)}
           alignItemWithTrigger={false}

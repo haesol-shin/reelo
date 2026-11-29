@@ -5,11 +5,12 @@ import { cn } from '@/shared/lib/utils';
 import './IconButton.css';
 
 import { statesOf, type ForceState } from '../force-state';
+import { Tooltip } from '../Tooltip/Tooltip';
 
 export type IconButtonSize = 'default' | '36' | 'compact' | '24';
 
 export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> & {
-  /** The accessible name. An icon alone carries no text. */
+  /** The accessible name and the tooltip text. An icon alone carries no text, so hover and keyboard focus show it. */
   label: string;
   /**
    * `36` draws the scene tools of a script card, `compact` draws 32 for controls inside a row or a field,
@@ -33,18 +34,20 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   const isDisabled = disabled || forced.includes('disabled');
 
   return (
-    <button
-      {...rest}
-      ref={ref}
-      type={type}
-      aria-label={label}
-      aria-pressed={isSelected ? true : undefined}
-      className={cn('icon-button', `icon-button--${size}`, 'hit-area', 'focus-ring', className)}
-      data-force-state={forced.length > 0 ? forced.join(' ') : undefined}
-      disabled={isDisabled}
-    >
-      {children}
-    </button>
+    <Tooltip content={label} side="top">
+      <button
+        {...rest}
+        ref={ref}
+        type={type}
+        aria-label={label}
+        aria-pressed={isSelected ? true : undefined}
+        className={cn('icon-button', `icon-button--${size}`, 'hit-area', 'focus-ring', className)}
+        data-force-state={forced.length > 0 ? forced.join(' ') : undefined}
+        disabled={isDisabled}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 });
 

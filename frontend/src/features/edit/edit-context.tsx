@@ -437,6 +437,8 @@ export interface EditValue {
   captionOptions: { modes: readonly CaptionMode[]; fonts: readonly string[] } | null;
   styleOptions: StyleOptions | null;
   totalSeconds: number;
+  /** What the progress window needs for the time left: null while there is no running job. */
+  buildClock: { startedAtMs: number; estimatedMs: number; sceneCount: number; scenesToBuild: number } | null;
   progress: { done: number; total: number; scenes: SceneProgress[] };
   stills: { done: number; total: number };
   selectScene: (id: string) => void;
@@ -1588,6 +1590,15 @@ export function EditProvider({
         state.view !== null && state.view.build.estimated_ms > 0
           ? Math.round(state.view.build.estimated_ms / 1000)
           : totalEstimatedSeconds(scenes),
+      buildClock:
+        phase === 'video' && state.view !== null && state.job?.started_at != null
+          ? {
+            startedAtMs: Date.parse(state.job.started_at),
+            estimatedMs: state.view.build.estimated_ms,
+            sceneCount: scenes.length,
+            scenesToBuild: scenes.filter((scene) => state.view?.build.scenes[scene.id]?.clip.state !== 'fresh').length,
+          }
+          : null,
       progress: { done, total, scenes: progressScenes },
       stills: { done: stillDone, total: stillTotal },
       selectScene,
@@ -1711,6 +1722,7 @@ export const EMPTY_EDIT_VALUE: EditValue = {
   captionOptions: null,
   styleOptions: null,
   totalSeconds: 0,
+  buildClock: null,
   progress: { done: 0, total: 0, scenes: [] },
   stills: { done: 0, total: 0 },
   selectScene: () => undefined,

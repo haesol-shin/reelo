@@ -466,7 +466,7 @@ function ScrollPaneCase({ atEnd, short }: { atEnd: boolean; short: boolean }) {
   }, [atEnd]);
   const paragraphs = short ? SCROLL_PARAGRAPHS.slice(0, 1) : SCROLL_PARAGRAPHS;
   return (
-    <ScrollPane ref={viewport} label="대본" jumpLabel="아래로 넘기기" className="demo-scroll-pane">
+    <ScrollPane ref={viewport} label="대본" jumpLabel="맨 아래로 가기" className="demo-scroll-pane">
       {paragraphs.map((paragraph) => (
         <p className="demo-scroll-pane__line" key={paragraph}>
           {paragraph}
@@ -1048,7 +1048,7 @@ export function renderCase(
                   {RESULT_TITLE}
                 </h2>
                 <DialogClose
-                  render={<CloseButton label="결과 카드 닫기" className="focus-ring--inset" />}
+                  render={<CloseButton label="닫고 편집으로" className="focus-ring--inset" />}
                 />
               </div>
               <p className="demo-result__description">
@@ -1063,7 +1063,7 @@ export function renderCase(
                 <dd>
                   한 문장씩{' '}
                   <Button variant="ghost" size="sm" className="demo-result__inline">
-                    자막 저장
+                    자막 내려받기
                   </Button>
                 </dd>
                 <dt>사용량</dt>
@@ -1076,7 +1076,7 @@ export function renderCase(
               </dl>
               <div className="demo-result__actions">
                 <DialogClose render={<Button variant="secondary">편집으로</Button>} />
-                <Button>mp4 저장</Button>
+                <Button>mp4 내려받기</Button>
               </div>
             </div>
           </div>

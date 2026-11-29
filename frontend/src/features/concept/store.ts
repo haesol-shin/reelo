@@ -8,10 +8,7 @@ import {
   CONCEPT_LOCK_KEYS,
   applySettingsOps,
   cardIdForSettings,
-  cardTuneOf,
-  cardTunePreset,
   changeCard,
-  changeCardTune,
   changeConceptValue,
   cloneSettings,
   getSettingsValue,
@@ -38,7 +35,7 @@ import {
 } from './api';
 import type {
   Attachment,
-  CardTune,
+  ConceptGroup,
   ConceptCatalog,
   ConceptChange,
   ConceptDocument,
@@ -99,7 +96,7 @@ interface SessionState {
   edits: EditRecord[];
   catalogRequest: number;
   applyingPlanId: string | null;
-  cardTunes: Record<string, CardTune>;
+  target: ConceptGroup | null;
   opening: Settings;
   /** Whether the first post-draft read recorded the opening reply values. */
   openingRead: boolean;
@@ -209,7 +206,7 @@ function buildSnapshot(): ConceptSnapshot | null {
     job,
     draft: session.draft,
     canUndo: session.undo.length > 0,
-    cardTunes: session.cardTunes,
+    target: session.target,
     opening: session.opening,
     readState: session.readState,
     readError: session.readError,
@@ -263,7 +260,7 @@ function createSession(document: ConceptDocument): SessionState {
     edits: [],
     catalogRequest: 0,
     applyingPlanId: null,
-    cardTunes: {},
+    target: null,
     opening: cloneSettings(document.settings),
     openingRead: false,
     readState: 'idle',
@@ -786,6 +783,16 @@ export function setConceptDraft(value: string): void {
   emit();
 }
 
+/** Presses or releases a group's 「직접 쓰기」 card; its chip and hint ride the conversation box. */
+export function setConceptTarget(group: ConceptGroup | null): void {
+  const session = activeSession();
+  if (session === null || session.target === group) {
+    return;
+  }
+  session.target = group;
+  emit();
+}
+
 /**
  * The concept step's 「그림체 말로 만들기」 lives in the conversation box's menu,
  * so the art-style row keeps the canon's shape. The count carries each request
@@ -835,6 +842,7 @@ export async function sendConcept(
     }
     await createConceptStyle(trimmed, references[0]);
     session.draft = '';
+    session.target = null;
     emit();
     return;
   }
@@ -851,6 +859,7 @@ export async function sendConcept(
     const job = await api.message(session.document.id, text, hydrated);
     await runJob(session, job, generation, hydrated);
     session.draft = '';
+    session.target = null;
   } catch (error) {
     if (sessions.get(session.document.id) === session) {
       setError(session, sendError(error, ERROR_JOB));
@@ -879,11 +888,11 @@ export function chooseConcept(path: string, value: unknown): string[] {
 }
 
 /**
- * Select a story card with the four values shown in its fine-tune panel.
- * The values of the card being left stay with the video session, so a step
- * change does not reset them, and the card being entered gets its own values.
+ * Selects a story card. The card fills the values it owns below the user's
+ * own rank; a value the user chose in a value row stays, because those values
+ * belong to the whole video and not to the card.
  */
-export function chooseCardTune(id: string): string[] {
+export function chooseCard(id: string): string[] {
   const session = activeSession();
   if (session === null) {
     return [];
@@ -894,27 +903,10 @@ export function chooseCardTune(id: string): string[] {
     return [];
   }
   const settings = session.document.settings;
-  const active = cardIdForSettings(settings);
-  if (active === id) {
+  if (cardIdForSettings(settings) === id) {
     return [];
   }
-  const tune = session.cardTunes[id] ?? cardTunePreset(id, session.catalog);
-  if (tune === null) {
-    setError(session, ERROR_INVALID);
-    emit();
-    return [];
-  }
-  const result = changeCardTune(
-    settings,
-    id,
-    tune,
-    settings.target_duration_s,
-    session.catalog,
-  );
-  if (result.kind === 'changed' && active !== null) {
-    session.cardTunes[active] = cardTuneOf(settings);
-  }
-  return commitChange(session, result);
+  return commitChange(session, changeCard(settings, id, settings.target_duration_s, session.catalog));
 }
 
 export function resetConcept(path: string): string[] {
@@ -930,25 +922,6 @@ export function resetConcept(path: string): string[] {
   }
   const result = resetConceptValue(session.document.settings, path, session.catalog);
   return commitChange(session, result);
-}
-
-/** Dismisses only the mark versions a detail panel actually showed. */
-export function consumeConceptChanged(videoId: string, entries: readonly ConceptChange[]): void {
-  if (entries.length === 0) {
-    return;
-  }
-  const session = sessions.get(videoId);
-  if (session === undefined) {
-    return;
-  }
-  const changes = [...new Map(entries.map((entry) => [entry.path, entry.version])).entries()]
-    .map(([path, version]) => ({ path, version }));
-  session.changedPaths = session.changedPaths.filter(
-    (entry) => !changes.some((change) => change.path === entry.path && change.version === entry.version),
-  );
-  session.forgetVersion += 1;
-  session.forgotten = { paths: changes.map((change) => change.path), changes, version: session.forgetVersion };
-  emit();
 }
 
 export function toggleConceptLock(key: LockKey): void {

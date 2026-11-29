@@ -169,13 +169,13 @@ test('test_10a_a_picked_story_card_keeps_one_flat_face', async ({ page }) => {
 
 test('test_10a_the_plus_menu_has_five_items_and_a_named_image_gap', async ({ page }) => {
   const composer = await openFirst(page);
-  await composer.getByRole('button', { name: '파일이나 링크 더하기' }).press('Enter');
+  await composer.getByRole('button', { name: '더하기 메뉴 열기' }).press('Enter');
 
   const menu = page.getByRole('menu', { name: '더하기 메뉴' });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem')).toHaveCount(5);
 
-  const link = menu.getByRole('menuitem', { name: '영상 링크 붙여넣기' });
+  const link = menu.getByRole('menuitem', { name: '링크 주소 입력' });
   expect(await link.getAttribute('aria-disabled')).toBeNull();
 
   const image = menu.getByRole('menuitem', { name: /이미지 올리기/ });
@@ -210,8 +210,8 @@ test('test_10a_the_plus_menu_has_five_items_and_a_named_image_gap', async ({ pag
 
 test('test_10a_a_local_link_shows_the_warning_and_needs_consent', async ({ page }) => {
   const composer = await openFirst(page);
-  await composer.getByRole('button', { name: '파일이나 링크 더하기' }).click();
-  await page.getByRole('menuitem', { name: '영상 링크 붙여넣기' }).click();
+  await composer.getByRole('button', { name: '더하기 메뉴 열기' }).click();
+  await page.getByRole('menuitem', { name: '링크 주소 입력' }).click();
 
   await expect(composer).toContainText('플랫폼 약관과 저작권');
   const attach = composer.getByRole('button', { name: '링크 첨부' });
@@ -256,7 +256,7 @@ test('test_10a_dragging_turns_the_box_into_a_rounded_dotted_field', async ({ pag
   await expect(composer.getByText('notes.md').first()).toBeVisible();
   await expect(composer.getByText('brief.txt').first()).toBeVisible();
 
-  const remove = composer.getByRole('button', { name: 'notes.md 삭제' });
+  const remove = composer.getByRole('button', { name: 'notes.md 지우기' });
   await remove.focus();
   await page.keyboard.press('Enter');
   await expect(composer.getByText('notes.md')).toHaveCount(0);

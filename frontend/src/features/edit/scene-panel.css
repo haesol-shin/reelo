@@ -162,6 +162,13 @@
   line-height: var(--space-20);
 }
 
+.edit-lines-hint {
+  margin: 0;
+  color: var(--sub);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
 /* The dialogue line: the number, then the words with the emphasis marked in place. */
 .edit-dialogue {
   position: relative;

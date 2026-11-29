@@ -30,7 +30,7 @@ const SOON_NOTE = '곧 지원 항목은 다음 단계에서 열려요.';
 
 const MENU_ITEMS: readonly MenuItemSpec[] = [
   { value: 'upload', label: '참고 영상 올리기' },
-  { value: 'link', label: '영상 링크 붙여넣기' },
+  { value: 'link', label: '링크 주소 입력' },
   { value: 'image', label: '이미지 올리기', unavailable: true, unavailableName: '이미지 올리기 곧 지원', tag: SOON },
 ];
 

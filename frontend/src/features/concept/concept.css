@@ -31,7 +31,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-36);
   width: 100%;
   max-width: calc(900px + var(--layout-gutter) * 2);
   margin: 0 auto;
@@ -89,9 +89,9 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 }
 
 .concept-group {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
 .concept-group__title {
@@ -102,72 +102,123 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   font-weight: 700;
 }
 
-/* The canon's four 216 columns with the row's 12 gap; the column narrows to
-   keep whole cards as the work panel shrinks, and the story row leaves the
-   fourth slot empty. */
-.concept-card-grid {
+.concept-group__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: 10px;
+}
+
+/* While a 「직접 쓰기」 card is pressed the title says where the input goes. */
+.concept-group__target {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding-inline: var(--space-8);
+  border: var(--part-hairline) solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--sub);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-small);
+  white-space: nowrap;
+}
+
+.concept-group__direction {
+  color: var(--sub);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-small);
+  white-space: nowrap;
+}
+
+/* The wait for the first draft: the chat's own spinner and phrase, over the cards. */
+.concept-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  margin: 0;
+  color: var(--sub);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
+/* A card group is one row that scrolls sideways. The edge with more cards is cut
+   and faded; the arrow sits on that edge, centred on the pictures. */
+.concept-rail {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, 216px);
-  justify-content: start;
-  align-items: start;
+}
+
+.concept-rail__cards {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  --rail-fade-start: 0px;
+  --rail-fade-end: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    black var(--rail-fade-start),
+    black calc(100% - var(--rail-fade-end)),
+    transparent 100%
+  );
 }
 
-@container (max-width: 899px) {
-  .concept-card-grid {
-    grid-template-columns: repeat(3, 216px);
-  }
+.concept-rail__cards::-webkit-scrollbar {
+  display: none;
 }
 
-@container (max-width: 671px) {
-  .concept-card-grid {
-    grid-template-columns: repeat(2, 216px);
-  }
-}
-
-@container (max-width: 443px) {
-  .concept-card-grid {
-    grid-template-columns: 216px;
-  }
-}
-
-/* A story card is a 216 x 266 face: the 200 x 210 body (150 picture, name, two-line example) and the fine-tune toggle. */
-.concept-card-slot {
-  box-sizing: border-box;
-  width: 216px;
-  height: 266px;
-  padding: 8px 8px 4px;
-  border-radius: var(--radius-content);
-  background: transparent;
-  transition: background-color var(--motion-state-duration) var(--motion-ease);
-}
-
-.concept-card-slot:hover:not([data-selected]) {
-  background: var(--state-hover-gray);
-}
-
-.concept-card-slot[data-selected] {
-  background: var(--surface-sunken);
-}
-
-/* A character card is the canon's 216 square face, so its slot carries no inset. */
-.concept-card-slot--tile {
-  flex-basis: 216px;
-  width: 216px;
-  height: auto;
+.concept-rail__arrow {
+  position: absolute;
+  top: 57px;
+  z-index: 2;
+  display: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
   padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--popover);
+  box-shadow: var(--shadow-float);
+  color: var(--foreground);
+  cursor: pointer;
 }
 
+.concept-rail__arrow[data-direction='back'] {
+  left: 8px;
+}
+
+.concept-rail__arrow[data-direction='next'] {
+  right: 8px;
+}
+
+.concept-rail__arrow:hover {
+  background: var(--state-hover-white);
+}
+
+.concept-rail[data-scroll='start'] .concept-rail__arrow[data-direction='next'],
+.concept-rail[data-scroll='end'] .concept-rail__arrow[data-direction='back'],
+.concept-rail[data-scroll='mid'] .concept-rail__arrow {
+  display: grid;
+}
+
+/* One card face for every group: 216 x 222 around a 200 x 150 picture, the name
+   and up to two lines of text. Selected cards take the sunken fill. */
 .concept-card {
   box-sizing: border-box;
   display: flex;
+  flex: none;
   flex-direction: column;
-  width: 200px;
-  height: 200px;
-  padding: 0;
+  width: 216px;
+  height: 222px;
+  padding: 8px 8px 4px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-content);
   background: transparent;
   color: var(--text);
   text-align: left;
@@ -175,25 +226,15 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   transition: background-color var(--motion-state-duration) var(--motion-ease);
 }
 
-/* An art style tile is its own 216 x 216 face around the same body. */
-.concept-card--tile {
-  width: 216px;
-  height: 216px;
-  padding: 8px;
-  border-radius: var(--radius-content);
-}
-
-.concept-card--tile:hover:not(:disabled):not([aria-pressed="true"]) {
+.concept-card:hover:not(:disabled):not([aria-pressed="true"]) {
   background: var(--state-hover-gray);
 }
 
-.concept-card--tile[aria-pressed="true"] {
+.concept-card[aria-pressed="true"] {
   background: var(--surface-sunken);
 }
 
 .concept-card:focus-visible,
-.concept-tune-toggle:focus-visible,
-.concept-tune-chip:focus-within,
 .concept-reference-band:focus-visible {
   outline: 2px solid var(--text-strong);
   outline-offset: 2px;
@@ -202,13 +243,11 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 /* A value the draft or a chat set lights once per change. The two names flip
    so a second change on the same value restarts the animation. */
 .concept-card[data-changed='0'] .concept-card__picture,
-.concept-card-slot[data-changed='0'] .concept-card__picture,
 .concept-tune-slot[data-changed='0'] .field-trigger {
   animation: concept-changed-a 0.6s ease-out 1;
 }
 
 .concept-card[data-changed='1'] .concept-card__picture,
-.concept-card-slot[data-changed='1'] .concept-card__picture,
 .concept-tune-slot[data-changed='1'] .field-trigger {
   animation: concept-changed-b 0.6s ease-out 1;
 }
@@ -237,8 +276,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   }
 }
 
-.concept-card:disabled,
-.concept-tune-toggle:disabled {
+.concept-card:disabled {
   cursor: not-allowed;
 }
 
@@ -249,9 +287,18 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   justify-content: center;
   width: 200px;
   height: 150px;
+  overflow: hidden;
   border-radius: var(--radius-media);
   background: var(--surface-sunken);
   color: var(--sub);
+}
+
+.concept-card__picture img {
+  display: block;
+  width: 200px;
+  height: 150px;
+  border-radius: var(--radius-media);
+  object-fit: cover;
 }
 
 .concept-card[aria-pressed="true"] .concept-card__picture {
@@ -263,7 +310,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   flex: none;
   width: 200px;
   height: 20px;
-  margin-top: 8px;
+  margin-top: 4px;
   overflow: hidden;
   color: var(--sub);
   font-size: var(--font-size-body);
@@ -279,158 +326,51 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 }
 
 .concept-card__description {
-  display: block;
+  display: -webkit-box;
   flex: none;
   width: 200px;
-  height: 18px;
-  margin-top: 4px;
+  height: 36px;
   overflow: hidden;
   color: var(--sub);
   font-size: var(--font-size-small);
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A tile with an example grows by the second line so the example is never cut. */
-.concept-card--tile.concept-card--described {
-  height: 234px;
-}
-
-.concept-card--tile .concept-card__description {
-  display: -webkit-box;
-  height: 36px;
-  margin-top: 0;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  white-space: normal;
 }
 
-/* A story card's example takes two lines. */
-.concept-card:not(.concept-card--tile) {
-  height: 210px;
+/* The value rows under a group. The title keeps the section-title look, the
+   cells ride the card columns, and the last row is not stretched. */
+.concept-values {
+  margin-top: var(--space-8);
 }
 
-.concept-card:not(.concept-card--tile) .concept-card__title {
-  margin-top: 4px;
-}
-
-.concept-card:not(.concept-card--tile) .concept-card__description {
-  display: -webkit-box;
-  height: 36px;
-  margin-top: 0;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-}
-
-.concept-card-slot:not(.concept-card-slot--tile) .concept-tune-toggle {
-  margin-top: 0;
-}
-
-.concept-tune-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 200px;
-  height: 44px;
-  margin-top: 6px;
-  margin-inline: auto;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--sub);
+.concept-values__title {
+  margin: 0;
+  color: var(--text-strong);
   font-size: var(--font-size-small);
   line-height: 22px;
   font-weight: 700;
-  text-align: start;
-  cursor: pointer;
 }
 
-.concept-tune-toggle[aria-expanded="true"] {
-  color: var(--text);
-}
-
-.concept-tune-toggle:hover:not(:disabled) {
-  background: var(--state-hover-gray);
-}
-
-.concept-tune-toggle svg {
-  transition: transform var(--motion-panel-duration) var(--motion-ease);
-}
-
-.concept-tune-toggle[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
-
-/* The floating board spans the card row, 6 below the selected card. */
-.concept-tune-panel {
-  position: absolute;
-  top: 272px;
-  left: 0;
-  z-index: var(--z-menu);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding: 12px;
-  border-radius: var(--radius-surface);
-  background: var(--surface);
-  box-shadow: var(--shadow-float);
-  color: var(--text);
-}
-
-.concept-tune-panel__head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  padding: 0 4px 8px;
-}
-
-.concept-tune-panel__mark {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 33px;
-  border-radius: var(--radius-inset);
-  background: var(--surface-sunken);
-  color: var(--sub);
-}
-
-.concept-tune-panel__names {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  font-size: var(--font-size-small);
-  line-height: 22px;
-}
-
-.concept-tune-panel__names strong {
-  font-weight: 700;
-}
-
-.concept-tune-panel__names span {
-  color: var(--sub);
-}
-
-.concept-tune-panel__grid {
+.concept-values__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 16px;
+  grid-template-columns: repeat(auto-fill, 216px);
+  justify-content: start;
+  gap: 12px;
 }
 
-/* The wrapper only carries the changed mark; the field keeps its grid cell. */
+/* The wrapper only carries the changed mark; the head's field keeps its place. */
 .concept-tune-slot {
   display: contents;
 }
 
-/* A board's value field spans its column: name at the left, bold value at the right. */
+.concept-tune-slot--cell {
+  display: block;
+  min-width: 0;
+}
+
+/* A value field spans its 216 cell: name at the left, bold value at the right. */
 .field-trigger.concept-tune-field {
   width: 100%;
   min-width: 0;
@@ -635,15 +575,12 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 
 @media (prefers-reduced-motion: reduce) {
   .concept-card,
-  .concept-card-slot,
   .concept-reference-band,
-  .concept-dialog__cancel,
-  .concept-tune-toggle svg {
+  .concept-dialog__cancel {
     transition: none;
   }
 
   .concept-card[data-changed] .concept-card__picture,
-  .concept-card-slot[data-changed] .concept-card__picture,
   .concept-tune-slot[data-changed] .field-trigger {
     animation: none;
   }
@@ -657,22 +594,6 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   .concept-content .scroll-pane__content {
     padding: 8px 16px 16px;
     gap: 20px;
-  }
-
-  /* One card per row: the board takes its own row so the next card stays pressable. */
-  .concept-card-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .concept-card-slot {
-    width: 100%;
-    height: auto;
-  }
-
-  .concept-tune-panel {
-    position: static;
-    width: 100%;
-    margin-top: 6px;
   }
 
   .concept-footer {

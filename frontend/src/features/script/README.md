@@ -27,7 +27,7 @@ See the [design scroll rule](../../../../DESIGN.md#components). The document use
 The conversation pane is not part of this feature. See [SPEC §8a](../../../../docs/SPEC.md#8a-대화-chat) for the interaction. The pane reads `useScript()` and calls these exports:
 
 - `applyTone()` and `dismissTone()` for the tone decision (「✕ 모두 취소」, 「✓ 모두 적용」).
-- `snapshot.rewrites` lists every scene whose rewrite waits for a decision. `applyRewrite(sceneId)` and `dismissRewrite(sceneId)` decide one scene (「✕ 취소」, 「✓ 적용」); with no scene they decide all of them, and applying all is one undo step. The scene's own rewrite button repeats the request.
+- `snapshot.rewrites` lists every scene whose rewrite waits for a decision. `applyRewrite(sceneId)` and `dismissRewrite(sceneId)` decide one scene (「✕ 취소」, 「✓ 적용」); with no scene they decide all of them, and applying all is one undo step. The card button 「AI에게 고칠 점 말하기」 does not rewrite; it calls `targetScene(id)`, so the scene chip, the caret and the hint come first, and the card shows 「대화 대상」 and 「왼쪽 대화창에 입력」 while `targetSceneId` names it. While a rewrite runs the same button place becomes 「멈추기」.
 - `addLine(id)` appends one empty line to a scene, up to the four-line cap the edit panel also uses, and sets `focusLineId` so the screen moves the cursor into it; `acknowledgeLineFocus()` clears the request.
 - `focusScene(id)` for a changed-scene jump; the screen scrolls to that scene and gives its card the grey element face.
 - `clearTarget()` for the 「장면 N ×」 chip. `targetSceneId` names the scene and `sceneNumber(document, id)` gives its number.

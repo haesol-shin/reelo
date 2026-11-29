@@ -29,4 +29,12 @@ describe('CloseButton', () => {
 
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
+
+  test('test_fx12_close_button_shows_its_name_as_a_tooltip_on_keyboard_focus', async () => {
+    render(<CloseButton label="창 닫기" />);
+
+    screen.getByRole('button', { name: '창 닫기' }).focus();
+
+    expect((await screen.findByRole('tooltip')).textContent).toBe('창 닫기');
+  });
 });

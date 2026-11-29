@@ -17,7 +17,7 @@ async function openStage(page: Page, label: string): Promise<void> {
     // A finished video keeps the save pair in the top bar, so the result opens from the finished chip.
     if ((await page.locator('.top-bar-status__trigger').count()) > 0) {
       await page.locator('.top-bar-status__trigger').click();
-      await page.getByRole('button', { name: '영상을 보고 저장하기' }).click();
+      await page.getByRole('button', { name: '완성된 영상 보기' }).click();
       // The usage view closes the card and keeps the result panel in place.
       const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
       await card.getByRole('button', { name: '사용량 보기' }).click();
@@ -95,7 +95,7 @@ test('the result plays and saves a video and timed captions', async ({ page }) =
     const response = await fetch((node as HTMLVideoElement).currentSrc);
     return Array.from(new Uint8Array(await response.arrayBuffer()));
   });
-  await card.getByRole('button', { name: '결과 카드 닫기' }).click();
+  await card.getByRole('button', { name: '닫고 편집으로' }).click();
   await expect(card).toBeHidden();
   // Closing the card lands on the edit step, so the export panel is opened again for the save controls.
   await openStage(page, '내보내기');
@@ -106,7 +106,7 @@ test('the result plays and saves a video and timed captions', async ({ page }) =
   expect(Buffer.from(mp4.bytes).toString('ascii', 4, 8)).toBe('ftyp');
   expect(mp4.bytes).toEqual(sourceBytes);
 
-  const srt = await saveFile(page, () => page.locator('[data-slot="top-bar"]').getByRole('button', { name: '자막 저장' }).click());
+  const srt = await saveFile(page, () => page.locator('[data-slot="top-bar"]').getByRole('button', { name: '자막 내려받기' }).click());
   expect(srt.name).toBe('example.srt');
   expect(Buffer.from(srt.bytes).toString('utf8')).toBe(
     '1\n00:00:00,000 --> 00:00:01,500\n사각형이 왼쪽에서 나타나요.\n\n' +

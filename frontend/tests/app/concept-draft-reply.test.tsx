@@ -162,7 +162,7 @@ test('test_10a_a_direct_pick_during_the_draft_keeps_the_new_reply', async () => 
   await renderApp(routes);
   sendSentence('커피를 고르는 세 가지 기준');
   await screen.findByRole('heading', { name: '컨셉' });
-  const card = screen.getByRole<HTMLButtonElement>('button', { name: '만약 ~라면?' });
+  const card = screen.getByRole<HTMLButtonElement>('button', { name: '가정으로 풀기' });
   await waitFor(() => expect(card.disabled).toBe(false));
   fireEvent.click(card);
   expect(card.getAttribute('aria-pressed')).toBe('true');

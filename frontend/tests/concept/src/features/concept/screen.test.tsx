@@ -14,6 +14,8 @@ import {
   reloadConceptCatalog,
   resetConceptSessions,
   sendConcept,
+  setConceptDraftQueued,
+  setConceptTarget,
 } from '@/features/concept/store';
 import { LocaleProvider } from '@/shared/lib/i18n/locale';
 
@@ -86,7 +88,7 @@ test('test_5_the_draft_filled_controls_carry_the_changed_mark_once', async () =>
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
 
-  expect(markOf('.concept-card-slot[data-card="what_if"]')).not.toBeNull();
+  expect(markOf('.concept-card[data-card="what_if"]')).not.toBeNull();
   expect(markOf('[aria-label="플랫"]')).not.toBeNull();
   expect(screen.getByRole('combobox', { name: '목표 길이' }).closest('.concept-tune-slot')
     ?.getAttribute('data-changed')).not.toBeNull();
@@ -94,7 +96,7 @@ test('test_5_the_draft_filled_controls_carry_the_changed_mark_once', async () =>
   expect(screen.getByRole('combobox', { name: '장면 수' }).closest('.concept-tune-slot')
     ?.getAttribute('data-changed')).not.toBeNull();
   // A card the draft did not pick stays unmarked.
-  expect(markOf('.concept-card-slot[data-card="just_three"]')).toBeNull();
+  expect(markOf('.concept-card[data-card="just_three"]')).toBeNull();
 });
 
 test('test_5_a_user_pick_never_carries_the_changed_mark', async () => {
@@ -102,15 +104,14 @@ test('test_5_a_user_pick_never_carries_the_changed_mark', async () => {
 
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
-  expect(markOf('.concept-card-slot[data-card="what_if"]')).not.toBeNull();
+  expect(markOf('.concept-card[data-card="what_if"]')).not.toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: '딱 3가지만' }));
 
-  expect(markOf('.concept-card-slot[data-card="just_three"]')).toBeNull();
-  expect(markOf('.concept-card-slot[data-card="what_if"]')).toBeNull();
+  expect(markOf('.concept-card[data-card="just_three"]')).toBeNull();
+  expect(markOf('.concept-card[data-card="what_if"]')).toBeNull();
 
-  // The picked card's own values replace the draft's marks in the board too.
-  fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
+  // The picked card's own values replace the draft's marks in the value row too.
   expect(screen.getByRole('combobox', { name: '말투' }).closest('.concept-tune-slot')
     ?.getAttribute('data-changed')).toBeNull();
   expect(screen.getByRole('combobox', { name: '유머' }).closest('.concept-tune-slot')
@@ -122,13 +123,13 @@ test('test_5_a_remount_does_not_replay_the_changed_mark', async () => {
 
   const first = renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
-  expect(markOf('.concept-card-slot[data-card="what_if"]')).not.toBeNull();
+  expect(markOf('.concept-card[data-card="what_if"]')).not.toBeNull();
 
   first.unmount();
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
 
-  expect(markOf('.concept-card-slot[data-card="what_if"]')).toBeNull();
+  expect(markOf('.concept-card[data-card="what_if"]')).toBeNull();
   expect(markOf('[aria-label="플랫"]')).toBeNull();
 });
 
@@ -218,10 +219,6 @@ test('test_5_a_character_slot_change_marks_only_its_field', async () => {
 
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
-  const section = screen.getByRole('heading', { name: '캐릭터' }).closest('section');
-  if (section === null) throw new Error('The character section is missing');
-  fireEvent.click(within(section).getAllByRole('button', { name: /세부 조정/ })[0]!);
-
   const changed = (name: string) => screen.getByRole('combobox', { name })
     .closest('.concept-tune-slot')?.getAttribute('data-changed') ?? null;
   expect(changed('모자')).not.toBeNull();
@@ -244,164 +241,9 @@ test('test_5_undo_drops_the_mark_with_the_restored_value', async () => {
   });
   expect(duration()).not.toBeNull();
 
-  fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
+  fireEvent.click(screen.getByRole('button', { name: '직전 선택 되돌리기' }));
 
   expect(duration()).toBeNull();
-});
-
-test('test_5_a_closed_board_does_not_replay_its_mark_on_reopen', async () => {
-  await fillDraft();
-  renderConcept();
-  await screen.findByRole('heading', { name: '컨셉' });
-  const toggle = screen.getByRole('button', { name: '만약 ~라면? 세부 조정' });
-  const register = () => screen.getByRole('combobox', { name: '말투' })
-    .closest('.concept-tune-slot')?.getAttribute('data-changed') ?? null;
-
-  fireEvent.click(toggle);
-  expect(register()).not.toBeNull();
-
-  fireEvent.click(toggle);
-  fireEvent.click(toggle);
-
-  await waitFor(() => expect(register()).toBeNull());
-});
-
-test('test_5_a_value_change_does_not_replay_the_hidden_board_mark', async () => {
-  await fillDraft();
-  renderConcept();
-  await screen.findByRole('heading', { name: '컨셉' });
-  fireEvent.click(screen.getByRole('button', { name: '만약 ~라면? 세부 조정' }));
-  const register = () => screen.getByRole('combobox', { name: '말투' })
-    .closest('.concept-tune-slot')?.getAttribute('data-changed') ?? null;
-  expect(register()).not.toBeNull();
-
-  // Another value changes the active card, so the shown board goes away
-  // without the close button.
-  await act(async () => {
-    chooseConcept('/format/card_id', 'just_three');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  expect(screen.queryByRole('combobox', { name: '말투' })).toBeNull();
-
-  await act(async () => {
-    chooseConcept('/format/card_id', 'what_if');
-  });
-
-  await waitFor(() => expect(register()).toBeNull());
-});
-test('test_5_a_new_mark_survives_the_old_board_closing', async () => {
-  const getJob = api.getJob.bind(api);
-  api.getJob = async (jobId) => {
-    const job = await getJob(jobId);
-    const plan = job.result?.plan;
-    if (plan !== undefined && plan !== null) {
-      plan.ops = [
-        ...plan.ops,
-        { op: 'set', path: '/format/card_id', value: 'just_three', origin: 'user' },
-      ];
-    }
-    return job;
-  };
-  await fillDraft();
-  renderConcept();
-  await screen.findByRole('heading', { name: '컨셉' });
-  fireEvent.click(screen.getByRole('button', { name: '만약 ~라면? 세부 조정' }));
-  const register = () => screen.getByRole('combobox', { name: '말투' })
-    .closest('.concept-tune-slot')?.getAttribute('data-changed') ?? null;
-  expect(register()).not.toBeNull();
-
-  // One chat update changes the card and the tone; the old board never showed
-  // the new tone version, so its close must not consume it.
-  await act(async () => {
-    await sendConcept('말투는 중립으로');
-    if (snapshot().pending !== null) {
-      await applyConceptPlan();
-    }
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  expect(screen.queryByRole('combobox', { name: '말투' })).toBeNull();
-
-  await act(async () => {
-    chooseConcept('/format/card_id', 'what_if');
-  });
-  await waitFor(() => expect(register()).not.toBeNull());
-});
-
-test('test_5_a_width_hidden_board_does_not_replay_its_mark', async () => {
-  const callbacks: (() => void)[] = [];
-  vi.stubGlobal('ResizeObserver', class {
-    private callback: () => void;
-    constructor(callback: () => void) {
-      this.callback = callback;
-      callbacks.push(callback);
-    }
-    observe() { this.callback(); }
-    unobserve() {}
-    disconnect() {}
-  });
-  await fillDraft();
-  renderConcept();
-  await screen.findByRole('heading', { name: '컨셉' });
-  const grid = document.querySelector<HTMLElement>('.concept-card-grid');
-  if (grid === null) throw new Error('The card grid is missing');
-  let width = 900;
-  Object.defineProperty(grid, 'clientWidth', { configurable: true, get: () => width });
-  await act(async () => {
-    for (const callback of callbacks) callback();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-
-  fireEvent.click(screen.getByRole('button', { name: '○○로 치면 세부 조정' }));
-  const register = () => screen.getByRole('combobox', { name: '말투' })
-    .closest('.concept-tune-slot')?.getAttribute('data-changed') ?? null;
-  await act(async () => {
-    await sendConcept('말투는 중립으로');
-    if (snapshot().pending !== null) {
-      await applyConceptPlan();
-    }
-  });
-  expect(register()).not.toBeNull();
-
-  await act(async () => {
-    width = 320;
-    for (const callback of callbacks) callback();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  expect(screen.queryByRole('combobox', { name: '말투' })).toBeNull();
-
-  await act(async () => {
-    width = 900;
-    for (const callback of callbacks) callback();
-  });
-  await waitFor(() => expect(register()).toBeNull());
-});
-test('test_5_a_character_board_does_not_consume_the_body_card_mark', async () => {
-  await reloadConceptCatalog();
-  const stored = storedDocument();
-  const character = stored.settings.visual.character;
-  if (character === null) throw new Error('The mock session has no character');
-  const catalog = snapshot().catalog;
-  if (catalog === null) throw new Error('The mock catalog is missing');
-  const style = catalog.styles.find((entry) => entry.ref.id === stored.settings.visual.art_style.id);
-  if (style === undefined) throw new Error('The mock style is missing');
-  const template = style.manifest.assets.find((entry) => entry.kind === 'part');
-  if (template === undefined) throw new Error('The mock style has no part asset');
-  style.manifest.assets.push({ ...template, id: 'body_test', slot: 'body' });
-  style.manifest.rig.slots.body.push('body_test');
-  character.slots.body = 'body_test';
-  await reloadConcept(stored.id);
-
-  renderConcept();
-  await screen.findByRole('heading', { name: '컨셉' });
-  const card = document.querySelector('.concept-card-slot[data-card="character-body_test"]');
-  expect(card?.getAttribute('data-changed')).not.toBeNull();
-  if (card === null) throw new Error('The character card is missing');
-  fireEvent.click(within(card as HTMLElement).getByRole('button', { name: /세부 조정/ }));
-  fireEvent.click(within(card as HTMLElement).getByRole('button', { name: /세부 조정/ }));
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  expect(card?.getAttribute('data-changed')).not.toBeNull();
 });
 
 test('test_7_the_head_row_stays_outside_the_scrolling_column', () => {
@@ -425,36 +267,131 @@ test('test_8_the_reference_entry_asks_for_a_video_file_or_a_link', async () => {
   expect((await screen.findByRole('alert', { hidden: true })).textContent).toBe('참고 영상 파일이나 링크를 넣어 주세요.');
 });
 
-test('test_6_a_press_outside_the_card_closes_the_open_board', async () => {
+function group(name: string): HTMLElement {
+  return screen.getByRole('region', { name });
+}
+
+test('test_6_values_sit_in_rows_under_their_group_and_no_fine_tune_panel_remains', async () => {
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
-  fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
-  expect(document.querySelector('[data-slot="concept-detail"]')).not.toBeNull();
 
-  fireEvent.pointerDown(screen.getByRole('heading', { name: '컨셉' }));
-
+  const story = within(group('이야기 방식')).getByRole('group', { name: '구성과 말투' });
+  for (const name of ['화면 구성', '말투', '유머']) expect(within(story).getByRole('combobox', { name })).toBeTruthy();
+  const character = within(group('캐릭터')).getByRole('group', { name: '캐릭터 꾸미기' });
+  for (const name of ['얼굴', '머리', '모자', '옷', '소품']) expect(within(character).getByRole('combobox', { name })).toBeTruthy();
+  expect(within(group('그림체')).queryByRole('group')).toBeNull();
+  expect(screen.queryByText('세부 조정')).toBeNull();
   expect(document.querySelector('[data-slot="concept-detail"]')).toBeNull();
 });
 
-test('test_6_a_press_inside_the_open_board_keeps_it_open', async () => {
+test('test_6_a_value_row_pick_stays_when_another_story_card_is_picked', async () => {
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
-  fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
+  chooseConcept('/format/register', 'neutral');
 
-  fireEvent.pointerDown(document.querySelector('[data-slot="concept-detail"]')!);
+  fireEvent.click(within(group('이야기 방식')).getByRole('button', { name: '가정으로 풀기' }));
 
-  expect(document.querySelector('[data-slot="concept-detail"]')).not.toBeNull();
+  expect(getConceptSnapshot()?.document.settings.format.card_id).toBe('what_if');
+  expect(getConceptSnapshot()?.document.settings.format.register).toBe('neutral');
+  expect(within(group('이야기 방식')).getByRole('combobox', { name: '말투' }).textContent).toContain('설명체');
 });
 
-test('test_6_picking_another_story_card_closes_the_open_board', async () => {
+test('test_6_every_group_ends_with_a_write_your_own_card_after_its_other_cards', async () => {
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
-  fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
 
-  fireEvent.click(screen.getByRole('button', { name: '만약 ~라면?' }));
+  for (const name of ['이야기 방식', '그림체', '캐릭터']) {
+    const cards = [...group(name).querySelectorAll<HTMLElement>('.concept-rail__cards > .concept-card')];
+    expect(cards.length).toBeGreaterThan(1);
+    expect(cards.at(-1)?.getAttribute('aria-label')).toBe('직접 쓰기');
+    expect(cards.at(-1)?.querySelector('.concept-card__picture svg')).not.toBeNull();
+    expect(cards.slice(0, -1).some((card) => card.getAttribute('aria-label') === '직접 쓰기')).toBe(false);
+  }
+  expect(within(group('이야기 방식')).getByText('원하는 흐름을 직접 적어요')).toBeTruthy();
+  expect(within(group('그림체')).getByText('말이나 사진으로 만들어요')).toBeTruthy();
+  expect(within(group('캐릭터')).getByText('말로 캐릭터를 알려요')).toBeTruthy();
+});
 
-  await waitFor(() => expect(document.querySelector('[data-slot="concept-detail"]')).toBeNull());
-  expect(getConceptSnapshot()?.document.settings.format.card_id).toBe('what_if');
+test('test_6_pressing_write_your_own_sets_the_group_target_and_opens_no_window', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  const free = within(group('그림체')).getByRole('button', { name: '직접 쓰기' });
+  expect(free.getAttribute('aria-pressed')).toBe('false');
+
+  fireEvent.click(free);
+
+  expect(getConceptSnapshot()?.target).toBe('style');
+  expect(document.querySelector('dialog[open]')).toBeNull();
+  expect(free.getAttribute('aria-pressed')).toBe('true');
+  expect(within(group('그림체')).getByText('대화 대상')).toBeTruthy();
+  expect(within(group('그림체')).getByText('왼쪽 대화창에 입력')).toBeTruthy();
+  // The chosen style card reads as not chosen while the target is attached.
+  expect(within(group('그림체')).getByRole('button', { name: '픽셀' }).getAttribute('aria-pressed')).toBe('false');
+
+  fireEvent.click(within(group('그림체')).getByRole('button', { name: '플랫' }));
+
+  expect(getConceptSnapshot()?.target).toBeNull();
+  expect(within(group('그림체')).queryByText('대화 대상')).toBeNull();
+  expect(within(group('그림체')).getByRole('button', { name: '플랫' }).getAttribute('aria-pressed')).toBe('true');
+
+  act(() => setConceptTarget('story'));
+  expect(within(group('이야기 방식')).getByRole('button', { name: '직접 쓰기' }).getAttribute('aria-pressed')).toBe('true');
+  act(() => setConceptTarget(null));
+  expect(within(group('이야기 방식')).getByRole('button', { name: '직접 쓰기' }).getAttribute('aria-pressed')).toBe('false');
+});
+
+test('test_6_a_card_group_scrolls_sideways_with_arrows_on_the_side_that_has_more', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  const rail = group('그림체').querySelector<HTMLElement>('.concept-rail__cards')!;
+  const holder = rail.parentElement!;
+  let left = 0;
+  Object.defineProperties(rail, {
+    clientWidth: { configurable: true, get: () => 456 },
+    scrollWidth: { configurable: true, get: () => 912 },
+    scrollLeft: { configurable: true, get: () => left, set: (value: number) => { left = value; } },
+  });
+
+  fireEvent.scroll(rail);
+  expect(holder.getAttribute('data-scroll')).toBe('start');
+  expect(rail.style.getPropertyValue('--rail-fade-start')).toBe('0px');
+  expect(rail.style.getPropertyValue('--rail-fade-end')).not.toBe('0px');
+
+  left = 200;
+  fireEvent.scroll(rail);
+  expect(holder.getAttribute('data-scroll')).toBe('mid');
+
+  left = 456;
+  fireEvent.scroll(rail);
+  expect(holder.getAttribute('data-scroll')).toBe('end');
+  expect(rail.style.getPropertyValue('--rail-fade-start')).not.toBe('0px');
+  expect(rail.style.getPropertyValue('--rail-fade-end')).toBe('0px');
+});
+
+test('test_6_the_cards_wait_with_the_first_draft_under_the_chat_phrase', async () => {
+  setConceptDraftQueued(snapshot().document.id, true);
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+
+  const wait = screen.getByText('문장으로 컨셉 초안을 쓰고 있어요. 다 쓰면 값이 바뀔 수 있어요.', { selector: 'p[role="status"] span' });
+  expect(wait).toBeTruthy();
+  expect(document.querySelectorAll('.concept-card .skeleton').length).toBe(document.querySelectorAll('.concept-card:not(.concept-card--free)').length);
+
+  act(() => setConceptDraftQueued(snapshot().document.id, false));
+  expect(document.querySelectorAll('.concept-card .skeleton').length).toBe(0);
+  expect(screen.queryByText('문장으로 컨셉 초안을 쓰고 있어요. 다 쓰면 값이 바뀔 수 있어요.')).toBeNull();
+});
+
+test('test_6_cards_show_the_picture_of_the_picked_art_style_or_the_quiet_mark_when_none_exists', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+
+  const story = within(group('이야기 방식')).getByRole('button', { name: '딱 3가지만' });
+  expect(story.querySelector('img')?.getAttribute('src')).toContain('story-just_three-pixel');
+  expect(within(group('그림체')).getByRole('button', { name: '플랫' }).querySelector('img')?.getAttribute('src'))
+    .toContain('style-flat');
+  expect(within(group('캐릭터')).getAllByRole('button')[0]?.querySelector('img')).toBeNull();
+  expect(within(group('캐릭터')).getAllByRole('button')[0]?.querySelector('.concept-card__picture svg')).not.toBeNull();
 });
 
 test('test_9_a_blocked_confirm_button_says_why_beside_it', async () => {
@@ -496,26 +433,6 @@ test('test_9_the_confirm_window_names_the_style_the_way_its_card_does', async ()
     return found;
   });
   expect(within(dialog).getByText('그림체').nextElementSibling?.textContent).toBe('플랫');
-});
-
-test('test_9_opening_a_tune_board_brings_its_values_into_view', async () => {
-  const scrolled = vi.fn();
-  Object.defineProperty(Element.prototype, 'scrollIntoView', {
-    configurable: true,
-    value(this: Element) {
-      scrolled(this.getAttribute('data-slot'));
-    },
-  });
-  try {
-    renderConcept();
-    await screen.findByRole('heading', { name: '컨셉' });
-
-    fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
-
-    await waitFor(() => expect(scrolled).toHaveBeenCalledWith('concept-detail'));
-  } finally {
-    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-  }
 });
 
 test('test_11_the_card_list_leaves_a_request_result_to_the_conversation', async () => {

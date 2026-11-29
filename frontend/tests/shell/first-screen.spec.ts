@@ -61,9 +61,9 @@ test('test_10a_the_first_screen_has_no_step_indicator', async ({ page }) => {
 
 test('test_10a_the_sidebar_names_an_icon_on_hover', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '새로 만들기' }).hover();
+  await page.getByRole('button', { name: '새 영상 만들기' }).hover();
 
-  await expect(page.getByRole('tooltip')).toContainText('새로 만들기');
+  await expect(page.getByRole('tooltip')).toContainText('새 영상 만들기');
 });
 
 test('test_23_the_first_screen_does_not_scroll_sideways', async ({ page }) => {
@@ -78,8 +78,8 @@ test('test_23_the_first_screen_does_not_scroll_sideways', async ({ page }) => {
 
 test('test_23_a_sentence_starts_a_video_from_the_mock_answers', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /만약 ~라면/ }).click();
-  await expect(page.getByText('카드: 만약 ~라면?').first()).toBeVisible();
+  await page.getByRole('button', { name: /가정으로 풀기/ }).click();
+  await expect(page.getByText('카드: 가정으로 풀기').first()).toBeVisible();
 
   await startVideo(page);
 

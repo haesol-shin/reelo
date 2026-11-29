@@ -233,8 +233,8 @@ test('test_10a_more_than_five_files_show_a_reason_instead_of_dropping_quietly', 
 test('test_10a_a_local_link_needs_the_warning_consent_before_it_is_attached', async () => {
   render(<Harness onSubmit={() => undefined} />);
 
-  fireEvent.click(screen.getByRole('button', { name: '파일이나 링크 더하기' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: '영상 링크 붙여넣기' }));
+  fireEvent.click(screen.getByRole('button', { name: '더하기 메뉴 열기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '링크 주소 입력' }));
 
   const attach = screen.getByRole('button', { name: '링크 첨부' }) as HTMLButtonElement;
   expect(attach.disabled).toBe(true);
@@ -267,8 +267,8 @@ test('test_10a_a_failed_link_send_ends_receiving_and_keeps_the_chip', async () =
     />,
   );
 
-  fireEvent.click(screen.getByRole('button', { name: '파일이나 링크 더하기' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: '영상 링크 붙여넣기' }));
+  fireEvent.click(screen.getByRole('button', { name: '더하기 메뉴 열기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '링크 주소 입력' }));
   fireEvent.change(screen.getByRole('textbox', { name: '참고 영상 링크' }), {
     target: { value: 'https://www.youtube.com/watch?v=abc123' },
   });
@@ -289,8 +289,8 @@ test('test_10a_a_failed_link_send_ends_receiving_and_keeps_the_chip', async () =
 
 async function sendLinkThatFails(code: string): Promise<void> {
   render(<Harness onSubmit={() => Promise.reject(new ConceptApiError(code, 422, 'refused'))} />);
-  fireEvent.click(screen.getByRole('button', { name: '파일이나 링크 더하기' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: '영상 링크 붙여넣기' }));
+  fireEvent.click(screen.getByRole('button', { name: '더하기 메뉴 열기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '링크 주소 입력' }));
   fireEvent.change(screen.getByRole('textbox', { name: '참고 영상 링크' }), {
     target: { value: 'https://www.youtube.com/watch?v=abc123' },
   });
@@ -335,8 +335,8 @@ test('test_10a_a_failed_file_send_never_blames_a_link', async () => {
 test('test_10a_hosted_links_and_images_are_named_as_unavailable', async () => {
   render(<Harness onSubmit={() => undefined} deployment="hosted" />);
 
-  fireEvent.click(screen.getByRole('button', { name: '파일이나 링크 더하기' }));
-  const link = screen.getByRole('menuitem', { name: '영상 링크 붙여넣기' });
+  fireEvent.click(screen.getByRole('button', { name: '더하기 메뉴 열기' }));
+  const link = screen.getByRole('menuitem', { name: '링크 주소 입력' });
   expect(link.getAttribute('aria-disabled')).toBe('true');
   fireEvent.focus(link);
   expect(screen.getByRole('tooltip').textContent).toContain('서버 호스팅');
@@ -534,8 +534,8 @@ test('test_10a_a_failed_link_chip_shows_why_and_retries_the_send', async () => {
       : Promise.resolve();
   });
   render(<Harness onSubmit={onSubmit} />);
-  fireEvent.click(screen.getByRole('button', { name: '파일이나 링크 더하기' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: '영상 링크 붙여넣기' }));
+  fireEvent.click(screen.getByRole('button', { name: '더하기 메뉴 열기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '링크 주소 입력' }));
   fireEvent.change(screen.getByRole('textbox', { name: '참고 영상 링크' }), {
     target: { value: 'https://www.youtube.com/watch?v=abc123' },
   });

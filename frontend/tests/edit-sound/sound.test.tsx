@@ -200,7 +200,7 @@ test('test_14_a_file_dropped_during_a_bgm_job_is_refused_with_a_reason', async (
   const api = await openSound();
   const send = vi.spyOn(api, 'uploadBgm');
   const dialog = await openBgm();
-  fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' }));
+  fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' }));
   await screen.findByRole('button', { name: '멈추기' });
   fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
   const file = new File(['a'], 'late.wav', { type: 'audio/wav' });
@@ -253,7 +253,7 @@ test('test_14_an_uploaded_track_is_picked_with_its_mood', async () => {
 test('test_14_a_generated_loop_is_picked_after_the_job_finishes', async () => {
   await openSound();
   const dialog = await openBgm();
-  fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' }));
+  fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' }));
   expect(await screen.findByRole('button', { name: /멈추기/ })).toBeTruthy();
   fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
   await openTab('이 장면');
@@ -409,13 +409,13 @@ test('test_14_stop_before_the_start_response_cancels_that_job', async () => {
   const cancel = vi.spyOn(api, 'cancelJob');
   await openSound(api);
   await openBgm();
-  fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' }));
+  fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' }));
   fireEvent.click(screen.getByRole('button', { name: '멈추기' }));
   expect((screen.getByRole('button', { name: '멈추는 중' }) as HTMLButtonElement).disabled).toBe(true);
   const job = await generate('p_test', 'curious', null);
   release(job);
   await waitFor(() => expect(cancel).toHaveBeenCalledWith(job.id));
-  await screen.findByRole('button', { name: 'BGM 만들기' });
+  await screen.findByRole('button', { name: '새 BGM 만들어 적용' });
   expect(trackName()).toBe('궁금증 스테이지');
 });
 
@@ -424,7 +424,7 @@ test('test_14_a_failed_stop_is_reported_without_discarding_the_job', async () =>
   vi.spyOn(api, 'cancelJob').mockRejectedValueOnce(new EditApiError('offline', 0, ''));
   await openSound(api);
   await openBgm();
-  fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' }));
+  fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' }));
   fireEvent.click(screen.getByRole('button', { name: '멈추기' }));
   expect(await screen.findByText(/BGM 작업을 멈추지 못했어요/)).toBeTruthy();
   await waitFor(() => expect(trackName()).toBe('만든 BGM 1'), { timeout: 4000 });
@@ -439,7 +439,7 @@ test('test_14_bgm_polling_respects_visible_and_hidden_intervals_after_a_failure'
   await openBgm();
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   vi.useFakeTimers();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' })); });
   await advancePollTime(999);
   expect(poll).not.toHaveBeenCalled();
   await advancePollTime(1);
@@ -477,7 +477,7 @@ test.each([
   await openSound(api);
   await openBgm();
   vi.useFakeTimers();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' })); });
   await advancePollTime(2000);
   expect(poll).toHaveBeenCalledTimes(2);
 
@@ -487,7 +487,7 @@ test.each([
   await advancePollTime(6000);
   expect(poll).toHaveBeenCalledTimes(2);
   expect(trackName()).toBe('궁금증 스테이지');
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' })); });
   expect(start).toHaveBeenCalledTimes(2);
 });
 
@@ -502,12 +502,12 @@ test('test_14_a_cancelling_reply_keeps_tracking_until_the_job_is_cancelled', asy
   await openSound(api);
   await openBgm();
   vi.useFakeTimers();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' })); });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '멈추기' })); });
   expect((screen.getByRole('button', { name: '멈추는 중' }) as HTMLButtonElement).disabled).toBe(true);
   await advancePollTime(1000);
   expect(poll).toHaveBeenCalledWith(cancel.mock.calls[0][0]);
-  expect((screen.getByRole('button', { name: 'BGM 만들기' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button', { name: '새 BGM 만들어 적용' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 test('test_14_a_missing_bgm_job_stops_polling_and_releases_the_controls', async () => {
@@ -517,11 +517,11 @@ test('test_14_a_missing_bgm_job_stops_polling_and_releases_the_controls', async 
   await openSound(api);
   await openBgm();
   vi.useFakeTimers();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' })); });
   await advancePollTime(6000);
   expect(poll).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/BGM을 처리하지 못했어요/)).toBeTruthy();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' })); });
   expect(start).toHaveBeenCalledTimes(2);
 });
 
@@ -536,7 +536,7 @@ test('test_14_a_completed_track_waits_for_another_setting_write', async () => {
   });
   await openSound(api);
   const bgmDialog = await openBgm();
-  fireEvent.click(screen.getByRole('button', { name: 'BGM 만들기' }));
+  fireEvent.click(screen.getByRole('button', { name: '새 BGM 만들어 적용' }));
   fireEvent.click(within(bgmDialog).getByRole('button', { name: '취소' }));
   const captions = await openCaptionMode();
   fireEvent.click(screen.getByRole('radio', { name: '구절형' }));

@@ -237,7 +237,7 @@ test('test_10a_the_english_edit_screen_names_its_jump_control_in_english', async
     Object.defineProperty(scenes, name, { configurable: true, value });
   }
   fireEvent.scroll(scenes);
-  expect(within(scenes.parentElement as HTMLElement).getByRole('button', { name: 'Scroll down' })).toBeTruthy();
+  expect(within(scenes.parentElement as HTMLElement).getByRole('button', { name: 'Go to the bottom' })).toBeTruthy();
 });
 
 test('test_23_adding_a_scene_asks_for_the_server_rebuild_scope', async () => {
@@ -245,8 +245,8 @@ test('test_23_adding_a_scene_asks_for_the_server_rebuild_scope', async () => {
   const first = wrap(<EditScreen />, api);
   await screen.findByRole('heading', { name: '장면 1' });
   const column = document.querySelector<HTMLElement>('[data-slot="scene-column"]')!;
-  fireEvent.click(within(column).getByRole('button', { name: '장면 추가' }));
-  const dialog = await screen.findByRole('dialog', { name: '장면을 추가할까요?' });
+  fireEvent.click(within(column).getByRole('button', { name: '선택한 장면 복제' }));
+  const dialog = await screen.findByRole('dialog', { name: '장면을 복제할까요?' });
   expect(within(dialog).getByText('다시 만들 범위')).toBeTruthy();
   expect(dialog.querySelector('[data-slot="text-compare"]')).not.toBeNull();
   expect(within(dialog).getByText('장면 1 복제본을 지금 장면 뒤에 넣어요.')).toBeTruthy();
@@ -275,8 +275,8 @@ test.each(['image', 'job'] as const)('test_23_a_failed_%s_cannot_bypass_change_c
   wrap(<EditScreen />, api);
   await screen.findByRole('heading', { name: '장면 1' });
   const column = document.querySelector<HTMLElement>('[data-slot="scene-column"]')!;
-  fireEvent.click(within(column).getByRole('button', { name: '장면 추가' }));
-  const dialog = await screen.findByRole('dialog', { name: '장면을 추가할까요?' });
+  fireEvent.click(within(column).getByRole('button', { name: '선택한 장면 복제' }));
+  const dialog = await screen.findByRole('dialog', { name: '장면을 복제할까요?' });
   if (failure === 'image') {
     const image = await waitFor(() => {
       const node = dialog.querySelector('[data-slot="preview-after"]');
@@ -352,11 +352,11 @@ test('test_10a_the_scene_picture_build_modal_blocks_and_only_cancels', async () 
   wrap(<><EditScreen /><EditNextAction /></>, createMockEditApi(scriptView));
   await startVideo();
   const stills = await screen.findByRole('dialog', { name: '장면 그림을 만들고 있어요' });
-  expect(within(stills).getByRole('button', { name: '작업 취소' })).toBeTruthy();
+  expect(within(stills).getByRole('button', { name: '만들기 멈추기' })).toBeTruthy();
   expect(within(stills).queryByRole('button', { name: '닫기' })).toBeNull();
   expect(document.querySelectorAll('[data-slot="scene-column"] [data-busy]')).toHaveLength(3);
   expect(await within(stills).findByText('1 / 3')).toBeTruthy();
-  fireEvent.click(within(stills).getByRole('button', { name: '작업 취소' }));
+  fireEvent.click(within(stills).getByRole('button', { name: '만들기 멈추기' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '장면 그림을 만들고 있어요' })).toBeNull());
 });
 
@@ -440,6 +440,25 @@ test('test_10a_the_progress_window_has_no_stop_control', async () => {
   expect(within(dialog).getByRole('button', { name: /닫기/ })).toBeTruthy();
 });
 
+test('test_fx12_the_progress_window_shows_the_time_left_from_the_build_estimate', async () => {
+  const measured = makeView();
+  measured.build.estimated_ms = 60_000;
+  const api = createMockEditApi(measured);
+  const originalGenerate = api.generate.bind(api);
+  api.generate = async (id, revision) => {
+    const job = await originalGenerate(id, revision);
+    const started = { ...job, stages: [stageRecord('clip', 'running')] };
+    api.readJob = async () => started;
+    return started;
+  };
+  wrap(<EditActions />, api);
+  await startVideo();
+  fireEvent.click(await screen.findByRole('button', { name: '확인 후 생성' }));
+  fireEvent.click(await screen.findByRole('button', { name: /영상 만드는 중/ }, { timeout: 5000 }));
+  const dialog = await screen.findByRole('dialog', { name: '영상을 만들고 있어요' });
+  expect(dialog.querySelector('[data-slot="progress-eta"]')?.textContent).toMatch(/^남은 시간 약 \d+(분|초)$/);
+});
+
 test('test_10a_the_top_bar_stop_works_while_the_progress_window_is_open', async () => {
   wrap(<EditActions />);
   await startVideo();
@@ -457,15 +476,15 @@ test('test_23_the_sfx_picker_uses_catalog_references', async () => {
   await renderScreen();
   fireEvent.click(screen.getByRole('button', { name: '효과음' }));
   const picker = await screen.findByRole('dialog', { name: '효과음 추가' });
-  fireEvent.click(within(picker).getByRole('button', { name: '팝' }));
+  fireEvent.click(within(picker).getByRole('button', { name: '팝 추가' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '효과음 추가' })).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: '효과음' }));
   const second = await screen.findByRole('dialog', { name: '효과음 추가' });
-  fireEvent.click(within(second).getByRole('button', { name: '휙' }));
+  fireEvent.click(within(second).getByRole('button', { name: '휙 추가' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '효과음 추가' })).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: '효과음' }));
   const third = await screen.findByRole('dialog', { name: '효과음 추가' });
-  expect((within(third).getByRole('button', { name: '딩' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((within(third).getByRole('button', { name: '딩 추가' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test('test_26_a_line_has_one_caption_box_and_the_voice_follows_it', async () => {
@@ -848,7 +867,7 @@ test('test_ed2_a_finished_video_chip_window_offers_the_result_card_again', async
   const chip = await screen.findByRole('button', { name: '영상이 완성됐어요' }, { timeout: 12000 });
   fireEvent.click(chip);
   const dialog = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
-  fireEvent.click(within(dialog).getByRole('button', { name: '영상을 보고 저장하기' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '완성된 영상 보기' }));
   expect(onShowResult).toHaveBeenCalledTimes(1);
 }, 20000);
 

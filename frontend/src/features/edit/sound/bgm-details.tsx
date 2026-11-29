@@ -38,7 +38,7 @@ export function BgmDetails({ edit, preview }: { edit: EditValue; preview: AudioP
 
   return (
     <section data-slot="bgm-section" className="flex flex-col gap-1">
-
+      <p className="text-[13px] text-[var(--sub)]">{t('audio.bgm.liveHint')}</p>
       <SettingsRow
         label={t('audio.bgm.switch')}
         control={

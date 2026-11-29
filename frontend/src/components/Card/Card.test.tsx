@@ -14,6 +14,13 @@ describe('Card', () => {
     expect(card.getAttribute('data-selected')).toBe('');
   });
 
+  test('test_10a_format_card_shows_its_description_in_the_description_line', () => {
+    render(<Card variant="format" label="세로 영상" description="예: 커피를 고르는 세 가지 기준" />);
+
+    const card = screen.getByRole('button', { name: '세로 영상' });
+    expect(card.querySelector('.card__description')?.textContent).toBe('예: 커피를 고르는 세 가지 기준');
+  });
+
   test('test_10a_scene_card_shows_its_number_and_duration', () => {
     render(
       <Card variant="scene" label="편의점 앞에서 시작해요" number={3} duration="약 3초" />,

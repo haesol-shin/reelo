@@ -84,7 +84,7 @@ async function openStage(page: Page, stage: string): Promise<void> {
       // A finished video keeps the save pair in the top bar, so the result opens from the finished chip.
       if ((await page.locator('.top-bar-status__trigger').count()) > 0) {
         await page.locator('.top-bar-status__trigger').click();
-        await page.getByRole('button', { name: '영상을 보고 저장하기' }).click();
+        await page.getByRole('button', { name: '완성된 영상 보기' }).click();
         // The usage view closes the card and keeps the result panel in place.
         const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
         await card.getByRole('button', { name: '사용량 보기' }).click();
@@ -114,7 +114,7 @@ async function confirmScript(page: Page): Promise<void> {
   const hook = page.getByRole('textbox', { name: '장면 1 대사 1' });
   await expect(hook).toBeVisible({ timeout: 60_000 });
   await expect(hook).toHaveValue(SCRIPT_LINES[0]);
-  await page.getByRole('button', { name: '이대로 영상 만들기' }).click();
+  await page.getByRole('button', { name: '대본 확인하고 편집으로' }).click();
 }
 
 /**
@@ -157,7 +157,7 @@ function resultView(page: Page): Locator {
 }
 
 async function reopenResult(page: Page): Promise<void> {
-  await page.getByRole('button', { name: '편집으로' }).click();
+  await page.getByRole('button', { name: '편집으로', exact: true }).click();
   await openStage(page, '내보내기');
   await expect(resultView(page)).toBeVisible({ timeout: 30_000 });
 }
@@ -201,14 +201,14 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
 
     const [movie] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'mp4 저장' }).click(),
+      page.getByRole('button', { name: 'mp4 내려받기' }).click(),
     ]);
     expect(movie.suggestedFilename()).toMatch(/\.mp4$/);
     expect(await movie.failure()).toBeNull();
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: '자막 저장' }).click(),
+      page.getByRole('button', { name: '자막 내려받기' }).click(),
     ]);
     const stream = await download.createReadStream();
     const chunks: Buffer[] = [];
@@ -227,7 +227,7 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
   });
 
   await test.step('scene 3 is edited, compared and applied, then only it is rebuilt', async () => {
-    await page.getByRole('button', { name: '편집으로' }).click();
+    await page.getByRole('button', { name: '편집으로', exact: true }).click();
     await page.getByRole('region', { name: '장면' }).getByRole('button', { name: '두 번째' }).click();
     // The request goes through the chat composer, the way a user asks for a rewrite.
     const request = page.getByRole('textbox', { name: '고칠 점을 적어 주세요' });
@@ -252,7 +252,7 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
 
   await test.step('undo brings the earlier line and the earlier video back', async () => {
     await reopenResult(page);
-    await page.getByRole('button', { name: '편집으로' }).click();
+    await page.getByRole('button', { name: '편집으로', exact: true }).click();
     await page.getByRole('region', { name: '장면' }).getByRole('button', { name: '두 번째' }).click();
     await page.getByRole('button', { name: '되돌리기' }).click();
     await expect(page.getByRole('button', { name: '되돌리기' })).toBeDisabled();
@@ -283,13 +283,13 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
   await test.step('the next video starts from the same settings with nothing carried over', async () => {
     // A finished video opens the result panel through the usage view, with the card already closed.
     await openStage(page, '내보내기');
-    await page.getByRole('button', { name: '다음 영상도 이 설정으로' }).click();
+    await page.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }).click();
     await expect(page.getByText('다음 영상도 이 설정으로 시작해요.')).toBeVisible();
     const previous = await readVideo(page, session.videoId);
     const created = page.waitForRequest(
       (request) => request.method() === 'POST' && request.url().endsWith(`/projects/${previous.video.project_id}/videos`),
     );
-    await page.getByRole('button', { name: '새로 만들기' }).click();
+    await page.getByRole('button', { name: '새 영상 만들기' }).click();
     await page.getByRole('textbox', { name: SENTENCE_FIELD }).fill(SENTENCE);
     await page.getByRole('button', { name: '보내기', exact: true }).click();
     const body = (await created).postDataJSON() as { preset_id: string | null };
@@ -331,9 +331,9 @@ test('test_7_the_concept_screen_saves_a_text_material_and_a_setting_on_the_backe
   const stored = await readVideo(page, session.videoId);
   expect(stored.video.material[0].text).toContain('볶은 날짜');
 
-  // A concept value is picked in the canon value field the card holds, not a native list.
-  const tune = page.getByRole('region', { name: '딱 3가지만 세부 조정', exact: true });
-  await page.getByRole('button', { name: '딱 3가지만 세부 조정', exact: true }).click();
+  // A concept value is picked in the canon value field of the group's value row, not a native list.
+  const tune = page.getByRole('group', { name: '구성과 말투', exact: true });
+  await tune.scrollIntoViewIfNeeded();
   await expect(tune).toBeVisible();
   await tune.getByRole('combobox', { name: '말투', exact: true }).click();
   await page.getByRole('option', { name: '반말', exact: true }).click();

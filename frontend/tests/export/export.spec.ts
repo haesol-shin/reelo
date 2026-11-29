@@ -13,7 +13,7 @@ async function openStage(page: Page, label: string): Promise<void> {
   } else if (label === '내보내기' && (await page.locator('.top-bar-status__trigger').count()) > 0) {
     // A finished video keeps the save pair in the top bar, so the result opens from the finished chip.
     await page.locator('.top-bar-status__trigger').click();
-    await page.getByRole('button', { name: '영상을 보고 저장하기' }).click();
+    await page.getByRole('button', { name: '완성된 영상 보기' }).click();
     // The usage view closes the card and keeps the result panel in place.
     const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
     await card.getByRole('button', { name: '사용량 보기' }).click();
@@ -55,7 +55,7 @@ async function makeVideo(page: Page): Promise<Locator> {
 }
 
 async function closeCard(card: Locator): Promise<void> {
-  await card.getByRole('button', { name: '결과 카드 닫기' }).click();
+  await card.getByRole('button', { name: '닫고 편집으로' }).click();
   await expect(card).toBeHidden();
 }
 
@@ -120,7 +120,7 @@ eachWidth('test_10a_the_result_card_is_814_wide_and_stacks_the_facts_from_the_to
   for (const forbidden of ['닫기', '크게 보기', '이 영상으로 새 영상 만들기']) {
     expect(names).not.toContain(forbidden);
   }
-  expect(names).toContain('결과 카드 닫기');
+  expect(names).toContain('닫고 편집으로');
 
   const labels = await card.locator('dt').allTextContents();
   expect(labels).toEqual(['길이', '형식', '자막', '사용량']);
@@ -149,14 +149,14 @@ eachWidth('test_10a_the_result_card_is_814_wide_and_stacks_the_facts_from_the_to
   expect(geometry.actionsTop).toBeGreaterThanOrEqual(geometry.factsBottom);
 
   const actions = card.locator('.export-result__actions button');
-  await expect(actions).toHaveText(['편집으로', 'mp4 저장']);
+  await expect(actions).toHaveText(['편집으로', 'mp4 내려받기']);
 });
 
 eachWidth('test_10a_the_card_x_keeps_its_focus_ring_inside_the_card', async (page) => {
   const card = await makeVideo(page);
   await page.waitForTimeout(300);
 
-  const close = card.getByRole('button', { name: '결과 카드 닫기' });
+  const close = card.getByRole('button', { name: '닫고 편집으로' });
   for (let press = 0; press < 12; press += 1) {
     await page.keyboard.press('Tab');
     if (await close.evaluate((node) => node === document.activeElement)) break;
@@ -196,7 +196,7 @@ eachWidth('test_10a_the_top_bar_save_is_a_named_primary_button_44_high_in_the_to
   await openExport(page);
 
   const save = page.locator(TOP_SAVE);
-  await expect(save).toHaveText('mp4 저장');
+  await expect(save).toHaveText('mp4 내려받기');
   await expect(save).toBeEnabled();
   const box = await save.boundingBox();
   const viewport = page.viewportSize();
@@ -213,7 +213,7 @@ eachWidth('test_29_the_caption_button_says_srt_only_in_its_tooltip', async (page
   await closeCard(card);
   await openExport(page);
 
-  const caption = page.locator('[data-slot="top-bar"]').getByRole('button', { name: '자막 저장' });
+  const caption = page.locator('[data-slot="top-bar"]').getByRole('button', { name: '자막 내려받기' });
   await expect(caption).toBeVisible();
   await expect(page.locator('body')).not.toContainText('SRT');
   await caption.hover();
@@ -235,7 +235,7 @@ eachWidth('test_10a_the_result_scenes_use_the_24_number_circle_and_a_press_sets_
 
   await rail.locator('[data-slot="result-scene"] button').nth(2).click();
   await expect(page.locator(EXPORT_STAGE)).toBeVisible();
-  await expect(page.getByRole('button', { name: '대상 지우기' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '장면 3 빼기' })).toBeVisible();
   await expect(page.locator('[data-slot="conversation"]').getByText('장면 3', { exact: true }).first()).toBeVisible();
   const composer = page.locator('[data-slot="conversation"] [data-slot="composer"]');
   await composer.locator('textarea').fill('이 장면만 줄여 줘');

@@ -34,7 +34,7 @@ test('test_5_the_first_reply_names_values_the_draft_picked', async () => {
   value.origins['/visual/art_style'] = 'llm';
   value.origins['/visual/character'] = 'llm';
   expect(conceptGreeting(value, t)).toBe([
-    '이야기 방식은 만약 ~라면?으로 골랐어요.',
+    '이야기 방식은 가정으로 풀기로 골랐어요.',
     '길이는 30초, 장면은 5개로 했어요.',
     '그림체는 픽셀로 골랐어요.',
     '캐릭터는 기본 몸으로 골랐어요.',
@@ -57,7 +57,7 @@ test('test_5_the_story_line_names_the_type_the_screen_shows_now', async () => {
 
   const greeting = conceptGreeting(opening, t, current);
 
-  expect(greeting).toContain('이야기 방식은 만약 ~라면?으로 골랐어요.');
+  expect(greeting).toContain('이야기 방식은 가정으로 풀기로 골랐어요.');
   expect(greeting).not.toContain('딱 3가지만');
   expect(greeting).toContain('길이는');
 });

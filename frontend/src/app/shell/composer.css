@@ -16,3 +16,22 @@
 .composer-field .field-trigger__value {
   min-width: 0;
 }
+
+/*
+ * A box aimed at a scene: the caret and the hint take the secondary color, and the hint
+ * uses the secondary size so the whole sentence stays on one line in the narrow rail.
+ */
+[data-slot='composer'][data-target] [data-slot='composer-input'] {
+  caret-color: var(--sub);
+}
+
+[data-slot='composer'][data-target] [data-slot='composer-input']::placeholder {
+  color: var(--sub);
+  font-size: var(--font-size-small);
+}
+
+/* The keyboard ring: Tab only, never a click or a hand-off from a button. */
+[data-slot='composer'][data-keyboard-focus='true'] {
+  outline: var(--focus-width) solid var(--ring);
+  outline-offset: var(--focus-offset);
+}
