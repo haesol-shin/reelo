@@ -257,7 +257,11 @@ export function ScriptScreen({
       className="script-screen"
     >
       <div data-slot="script-document" className="script-document">
-        <ScrollPane label={t('script.document')} jumpLabel={t('shell.scroll.jump')} className="script-document-pane">
+        <ScrollPane
+          label={t('script.document')}
+          jumpLabel={t('shell.scroll.jump')}
+          className="script-document-pane"
+          header={(
           <header className="script-head" data-slot="script-head">
             <div className="script-head-row">
               <h2>{t('script.title')}</h2>
@@ -295,6 +299,11 @@ export function ScriptScreen({
                 />
               </div>
             </div>
+          </header>
+          )}
+        >
+          {snapshot.tone === null && snapshot.settings === null ? null : (
+          <div className="script-notes">
             {snapshot.tone === null ? null : (
               <p className="script-tone-note" role="status">
                 {t('script.tone.preview')}
@@ -314,7 +323,8 @@ export function ScriptScreen({
                 </div>
               </div>
             )}
-          </header>
+          </div>
+          )}
 
           <ol className="script-scenes" data-slot="script-scenes">
             {script.scene_order.map((sceneId, index) => {

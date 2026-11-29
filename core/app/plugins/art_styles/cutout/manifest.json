@@ -13,7 +13,7 @@
   "renderer": {
     "kind": "sandbox",
     "program": "program.py",
-    "program_digest": "bbdf3a5227de0402ef87c4993f3df89b5fc249b8fdc01d03f2cebe3f81eabd73",
+    "program_digest": "9fa202f2fe2e0ada0a570b588e5dfdbf5634590811140e2e9fe42ef6de519c42",
     "runtime_digest": "e25045c7afcd28726694ba244e3cb2de14472e10f910253d5b50bacd00038ad6",
     "entry": "build_assets"
   },
@@ -184,7 +184,7 @@
       "kind": "part",
       "slot": "hat",
       "file": "sprites/hat_crown.json",
-      "sha256": "9b579fc29fde25f3ca9024b2cd4214e9761b793b6ba121dd93b173517eaa44fa",
+      "sha256": "8885f55fd27feb3d8d0532bc24e65c799c2b19ab44867a054686617c1bc47fc4",
       "license_id": "apache"
     },
     {

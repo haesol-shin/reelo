@@ -8,6 +8,7 @@ import { ShellViewProvider } from '@/app/shell/shell-view';
 import { createMockEditApi, stageRecord, type Job } from '@/features/edit/api';
 import { EditChatHistory } from '@/features/edit/chat-history';
 import { EditProvider, useEdit } from '@/features/edit/edit-context';
+import { EditNoticeToast } from '@/features/edit/edit-notice';
 import { EditScreen } from '@/features/edit/edit-screen';
 import { EditNextAction } from '@/features/edit/next-action';
 import { clearSceneConfirmRequest, requestSceneConfirm } from '@/features/edit/scene-confirm-request';
@@ -125,6 +126,45 @@ test('test_23_the_position_menu_shows_nine_places_and_undoes', async () => {
   await waitFor(() => expect((screen.getByRole('button', { name: '되돌리기' }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
   await waitFor(() => expect(positionField().textContent).toContain('가운데 아래'));
+});
+
+test('test_fx8_a_failed_change_is_the_first_line_of_the_body_not_the_head_row', async () => {
+  const api = createMockEditApi(view);
+  api.change = async () => {
+    throw new Error('refused');
+  };
+  wrap(<EditScreen />, api);
+  await screen.findByRole('heading', { name: '장면 1' });
+  const head = screen.getByRole('tab', { name: '영상 전체' }).closest('.tabs__head') as HTMLElement;
+  await choosePosition('왼쪽 위');
+
+  const notice = await screen.findByText('변경을 처리하지 못했어요.');
+  expect(screen.getByRole('region', { name: '장면 설정' }).contains(notice)).toBe(true);
+  expect(head.contains(notice)).toBe(false);
+});
+
+test('test_fx8_a_preview_that_finished_with_a_caption_fallback_shows_the_servers_message_once', async () => {
+  const scriptView = makeView();
+  scriptView.video.stage = 'script_confirmed';
+  const api = createMockEditApi(scriptView);
+  const readJob = api.readJob.bind(api);
+  api.readJob = async (id) => {
+    const job = await readJob(id);
+    return job.state === 'succeeded'
+      ? { ...job, result: { ...job.result, caption_notices: ['상자를 그리지 못해 기본 모양으로 내보냈어요'] } }
+      : job;
+  };
+  wrap(
+    <>
+      <EditActions />
+      <EditNoticeToast />
+    </>,
+    api,
+  );
+  await startVideo();
+
+  expect(await screen.findByText('상자를 그리지 못해 기본 모양으로 내보냈어요', undefined, { timeout: 6000 })).toBeTruthy();
+  expect(screen.getAllByText('상자를 그리지 못해 기본 모양으로 내보냈어요')).toHaveLength(1);
 });
 
 test('test_23_undo_applies_only_once', async () => {

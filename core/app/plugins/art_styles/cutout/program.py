@@ -58,6 +58,17 @@ def _points(points):
     return [(x * DENSITY, y * DENSITY) for x, y in points]
 
 
+def _cell_points(points):
+    """Polygon vertices as inclusive design cells, like ``_box``."""
+    right = max(x for x, _ in points)
+    bottom = max(y for _, y in points)
+    return [
+        ((x + 1) * DENSITY - 1 if x == right else x * DENSITY,
+         (y + 1) * DENSITY - 1 if y == bottom else y * DENSITY)
+        for x, y in points
+    ]
+
+
 def _base(image, color):
     image.paste(color, (0, 0, *image.size))
 
@@ -75,6 +86,8 @@ def _shape(draw, kind, box, fill):
             draw.ellipse(_box((x - 4, y - 4, x + 4, y + 4)), fill=fill)
     elif kind == "chord":
         draw.chord(_box(box), 180, 360, fill=fill)
+    elif kind == "cells":
+        draw.polygon(_cell_points(box), fill=fill)
     else:
         draw.polygon(_points(box), fill=fill)
 
@@ -144,8 +157,8 @@ def _hair(image, long_hair=False):
 def _hat(image, crown=False):
     if crown:
         _piece(image, "rect", (29, 6, 61, 12), "#D9A441")
-        _piece(image, "polygon", [(29, 6), (35, 0), (41, 5), (45, 0), (49, 5),
-                                  (55, 0), (61, 6), (61, 12), (29, 12)], "#E8C06A")
+        _piece(image, "cells", [(29, 6), (35, 0), (41, 5), (45, 0), (49, 5),
+                                (55, 0), (61, 6), (61, 12), (29, 12)], "#E8C06A")
         return
     _piece(image, "round", (21, 12, 69, 20), "#6E8FA8")
     _piece(image, "chord", (28, 0, 62, 24), "#7FA3BC")

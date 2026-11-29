@@ -35,8 +35,17 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   width: 100%;
   max-width: calc(900px + var(--layout-gutter) * 2);
   margin: 0 auto;
-  padding: var(--layout-gutter) var(--layout-gutter) calc(var(--size-control) + var(--space-48) + var(--space-24));
+  padding: var(--space-8) var(--layout-gutter) calc(var(--size-control) + var(--space-48) + var(--space-24));
   container-type: inline-size;
+}
+
+/* The head row rides outside the scroll area on the same 900 column, with no line under it. */
+.concept-content .scroll-pane__header {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(900px + var(--layout-gutter) * 2);
+  margin: 0 auto;
+  padding: var(--layout-gutter) var(--layout-gutter) var(--space-16);
 }
 
 .concept-head {
@@ -44,7 +53,6 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 6px;
 }
 
 .concept-head__names {
@@ -596,8 +604,12 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 }
 
 @media (max-width: 767px) {
+  .concept-content .scroll-pane__header {
+    padding: 16px 16px var(--space-16);
+  }
+
   .concept-content .scroll-pane__content {
-    padding: 16px;
+    padding: 8px 16px 16px;
     gap: 20px;
   }
 

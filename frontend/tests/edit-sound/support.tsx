@@ -5,6 +5,7 @@ import { HistoryButtons } from '@/app/shell/history-buttons';
 import { ShellViewProvider } from '@/app/shell/shell-view';
 import { createMockEditApi, type EditApi } from '@/features/edit/api';
 import { EditProvider } from '@/features/edit/edit-context';
+import { EditNoticeToast } from '@/features/edit/edit-notice';
 import { EditScreen } from '@/features/edit/edit-screen';
 import type { VideoView } from '@/features/edit/model';
 import { LocaleProvider } from '@/shared/lib/i18n/locale';
@@ -43,6 +44,7 @@ export async function renderEdit(view: VideoView = soundView(), api: EditApi = c
       <EditProvider active videoId="v_test" api={api}>
         <HistoryButtons view="edit" />
         <EditScreen />
+        <EditNoticeToast />
         <ShellViewProvider value="edit">
           <PlaceholderComposer label="편집 요청" placeholder="편집 요청" sendLabel="보내기" deployment="hosted" />
         </ShellViewProvider>

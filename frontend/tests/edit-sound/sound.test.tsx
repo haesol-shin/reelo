@@ -94,6 +94,45 @@ test('test_9_a_voice_is_picked_with_its_own_button_and_applied_on_the_apply_butt
   await waitFor(() => expect(audioValue('voice-section')).toBe('소희 (한국어)'));
 });
 
+test('test_fx8_a_korean_video_lists_only_voices_that_speak_korean', async () => {
+  await openSound();
+  fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
+  const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
+
+  expect(within(dialog).getByRole('button', { name: '소희 (한국어)', pressed: false })).toBeTruthy();
+  expect(within(dialog).getByRole('button', { name: '기본 목소리', pressed: true })).toBeTruthy();
+  expect(within(dialog).queryByRole('button', { name: '라이언 (영어)' })).toBeNull();
+});
+
+test('test_fx8_a_voice_that_cannot_be_read_stays_listed', async () => {
+  const api = createMockEditApi(soundView());
+  api.voiceLanguages = () => Promise.reject(new Error('offline'));
+  await openSound(api);
+  fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
+  const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
+
+  expect(within(dialog).getByRole('button', { name: '라이언 (영어)' })).toBeTruthy();
+});
+
+test('test_fx8_a_picked_voice_says_it_applies_when_the_video_is_made', async () => {
+  await openSound();
+  fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
+  const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
+  fireEvent.click(within(dialog).getByRole('button', { name: '소희 (한국어)', pressed: false }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '적용' }));
+
+  expect(await screen.findByText('목소리를 소희 (한국어)(으)로 바꿨어요. 영상을 만들 때 적용돼요.')).toBeTruthy();
+});
+
+test('test_fx8_a_bgm_change_says_it_applies_when_the_video_is_made', async () => {
+  await openSound();
+  await openBgm();
+  const bgm = document.querySelector<HTMLElement>('[data-slot="bgm-section"]') as HTMLElement;
+  fireEvent.click(within(bgm).getByRole('switch', { name: 'BGM 켜기' }));
+
+  expect(await screen.findByText('배경음악을 바꿨어요. 영상을 만들 때 적용돼요.')).toBeTruthy();
+});
+
 test('test_9_cancel_leaves_the_voice_as_it_was', async () => {
   await openSound();
   fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);

@@ -59,6 +59,18 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('script screen', () => {
+  test('test_fx8_the_head_row_stays_outside_the_scrolling_column', async () => {
+    await open();
+
+    const column = screen.getByRole('region', { name: '대본 문서' });
+    const heading = screen.getByRole('heading', { name: '대본' });
+    expect(column.contains(heading)).toBe(false);
+    for (const name of ['길이', '장면 수', '말투']) {
+      expect(column.contains(screen.getByRole('combobox', { name }))).toBe(false);
+    }
+    expect(column.contains(document.querySelector('[data-slot="script-scenes"]'))).toBe(true);
+  });
+
   test('test_10a_the_document_head_and_every_card_show_the_settled_controls', async () => {
     await open();
 

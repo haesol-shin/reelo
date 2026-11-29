@@ -52,6 +52,17 @@ def _points(points):
     return [(x * DENSITY, y * DENSITY) for x, y in points]
 
 
+def _cell_points(points):
+    """Polygon vertices as inclusive design cells, like ``_box``."""
+    right = max(x for x, _ in points)
+    bottom = max(y for _, y in points)
+    return [
+        ((x + 1) * DENSITY - 1 if x == right else x * DENSITY,
+         (y + 1) * DENSITY - 1 if y == bottom else y * DENSITY)
+        for x, y in points
+    ]
+
+
 class _Drawing:
     """Draw in design units without rasterizing the design grid first."""
 
@@ -70,8 +81,8 @@ class _Drawing:
     def line(self, points, *, width, **paint):
         self.draw.line(_points(points), width=width * DENSITY, **paint)
 
-    def polygon(self, points, **paint):
-        self.draw.polygon(_points(points), **paint)
+    def polygon(self, points, *, cells=False, **paint):
+        self.draw.polygon(_cell_points(points) if cells else _points(points), **paint)
 
     def arc(self, box, start, end, *, width, **paint):
         self.draw.arc(_box(box), start, end, width=width * DENSITY, **paint)
@@ -140,7 +151,7 @@ def _hat(draw, crown=False):
     if crown:
         draw.rectangle((29, 6, 61, 12), fill="#F2A03D")
         draw.polygon([(29, 6), (35, 0), (41, 5), (45, 0), (49, 5), (55, 0),
-                      (61, 6), (61, 12), (29, 12)], fill="#FFD166")
+                      (61, 6), (61, 12), (29, 12)], cells=True, fill="#FFD166")
         return
     draw.rounded_rectangle((21, 12, 69, 20), 3, fill="#5B8FC0")
     draw.chord((28, 0, 62, 24), 180, 360, fill="#6FA8DC")

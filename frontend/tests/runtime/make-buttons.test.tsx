@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { ExportRoute } from '@/app/routes/export';
 import { EditPrepareNotice, EditPrepareProvider } from '@/app/shell/edit-prepare';
 import { TopBar } from '@/app/shell/top-bar';
 import { createMockEditApi, type EditApi } from '@/features/edit/api';
+import { ToastAnchor } from '@/components/Toast/Toast';
 import { EditProvider, useEdit } from '@/features/edit/edit-context';
 import { configureExport } from '@/features/export/store';
 import { refreshSession, type Language, type PrepareGroup } from '@/shared/api/client';
@@ -67,15 +69,27 @@ function StartVideo() {
   );
 }
 
+/** The work surface the shell hands to its floating notices. */
+function Stage({ children }: { children: ReactNode }) {
+  const [surface, setSurface] = useState<HTMLElement | null>(null);
+  return (
+    <section ref={setSurface} data-slot="stage">
+      <ToastAnchor.Provider value={surface}>{children}</ToastAnchor.Provider>
+    </section>
+  );
+}
+
 function renderEdit(api: EditApi, language: Language = 'ko') {
   return render(
     <LocaleProvider language={language} setLanguage={() => undefined}>
       <EditProvider active videoId="v_test" api={api}>
-        <EditPrepareProvider active>
-          <TopBar view="edit" videoId="v_test" onStage={() => undefined} />
-          <EditPrepareNotice />
-        </EditPrepareProvider>
-        <StartVideo />
+        <Stage>
+          <EditPrepareProvider active>
+            <TopBar view="edit" videoId="v_test" onStage={() => undefined} />
+            <EditPrepareNotice />
+          </EditPrepareProvider>
+          <StartVideo />
+        </Stage>
       </EditProvider>
     </LocaleProvider>,
   );
@@ -157,6 +171,8 @@ test('test_21_a_retrying_download_stops_the_percent_and_asks_for_the_connection'
   });
   expect(notice.textContent).toContain('인터넷 연결이 끊겨서 음성 파일을 다시 받으려고 해요.');
   expect(notice.textContent).toMatch(/다음 시도 .*\d{1,2}:\d{2}$/u);
+  // The notice floats over the work surface, so it takes no row of the layout.
+  expect(notice.closest('[data-slot="prepare-notice-slot"]')?.parentElement?.getAttribute('data-slot')).toBe('stage');
 });
 
 test.each([

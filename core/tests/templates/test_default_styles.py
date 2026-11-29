@@ -212,6 +212,22 @@ def test_6_default_style_stores_every_asset_at_native_resolution(
         assert image.getbbox() is not None, asset.id
 
 
+@pytest.mark.parametrize("style_id", STYLES)
+def test_6_crown_polygon_reaches_the_edges_of_its_base_rectangle(
+    registry: Registry, style_id: str
+) -> None:
+    manifest = _manifest(registry, style_id)
+    root = registry.package_dir("art_style", registry.pin("art_style", style_id))
+    asset = next(item for item in manifest.assets if item.id == "hat_crown")
+    image = rasterize(load_sprite(root / asset.file, asset.id)).convert("RGBA")
+    # The base rectangle spans design cells 29..61 by 6..12 at four pixels per cell.
+    left, top, right, bottom = 29 * 4, 6 * 4, 62 * 4 - 1, 13 * 4 - 1
+    fill = image.getpixel((left + 2, bottom))
+    assert fill == image.getpixel((right, bottom)) == image.getpixel((right, top + 4))
+    assert image.getpixel((right + 1, bottom))[3] == 0
+    assert image.getpixel((right, bottom + 1))[3] == 0
+
+
 def test_6_style_and_render_share_the_sprite_grid_cap() -> None:
     assert MAX_SPRITE_GRID == 512
     assert template_sprites.MAX_GRID == MAX_SPRITE_GRID

@@ -255,7 +255,8 @@ function Entry({ mode, onClose, ComposerComponent }: {
       setError('concept.entry.oneReference'); throw new Error(t('concept.entry.oneReference'));
     }
     if ((mode === 'reference' && reference === undefined) || (mode === 'style' && prompt.trim() === '')) {
-      setError('concept.entry.required'); throw new Error(t('concept.entry.required'));
+      const key = mode === 'reference' ? 'concept.entry.requiredReference' : 'concept.entry.required';
+      setError(key); throw new Error(t(key));
     }
     setSubmitting(true);
     try {
@@ -269,7 +270,7 @@ function Entry({ mode, onClose, ComposerComponent }: {
       {conceptApiIsMock() ? <p>{t('concept.mockNotice')}</p> : null}
       <p>{t('concept.entry.help')}</p>
       {error === null ? null : <p role="alert">{t(error)}</p>}
-      <ComposerComponent label={title} placeholder={t('concept.entry.placeholder')}
+      <ComposerComponent label={title} placeholder={t(mode === 'reference' ? 'concept.entry.placeholderReference' : 'concept.entry.placeholder')}
         sendLabel={t('concept.entry.start')} value={prompt} onChange={setPrompt}
         onSubmit={submit} disabled={submitting} />
     </Modal>
@@ -456,7 +457,8 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
   );
   return (
     <section data-slot="concept-screen" className="concept-screen" aria-label={t('concept.title')}>
-      <ScrollPane label={t('concept.document')} jumpLabel={t('shell.scroll.jump')} className="concept-content">
+      <ScrollPane label={t('concept.document')} jumpLabel={t('shell.scroll.jump')} className="concept-content"
+        header={(
         <header className="concept-head">
           {/* The video's name rides the top bar, so the head carries only the step. */}
           <div className="concept-head__names"><h1>{t('concept.title')}</h1>
@@ -470,6 +472,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
               value={settings.format.scene_count} disabled={frozen} changed={changed.get('/format/scene_count')} />
           </div>
         </header>
+        )}>
         {snapshot.readError === null ? null : <div role="alert" className="concept-review">
           <p>{snapshot.readError.startsWith('concept.') ? t(snapshot.readError) : snapshot.readError}</p>
           <Button variant="ghost" disabled={snapshot.busy || readingDraft}

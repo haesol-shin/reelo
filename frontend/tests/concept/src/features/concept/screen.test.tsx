@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { ConceptScreen } from '@/features/concept/concept-screen';
+import { ConceptScreen, type EntryComposerProps } from '@/features/concept/concept-screen';
 import { createMockConceptApi, type MockConceptApi } from '@/features/concept/api';
 import {
   applyConceptPlan,
@@ -18,8 +18,8 @@ import { LocaleProvider } from '@/shared/lib/i18n/locale';
 
 let api: MockConceptApi;
 
-function Composer() {
-  return <div />;
+function Composer({ placeholder, onSubmit }: EntryComposerProps) {
+  return <button type="button" data-placeholder={placeholder} onClick={() => void onSubmit([]).catch(() => undefined)}>send</button>;
 }
 
 function renderConcept() {
@@ -401,4 +401,25 @@ test('test_5_a_character_board_does_not_consume_the_body_card_mark', async () =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   expect(card?.getAttribute('data-changed')).not.toBeNull();
+});
+
+test('test_7_the_head_row_stays_outside_the_scrolling_column', () => {
+  renderConcept();
+
+  const column = screen.getByRole('region', { name: '컨셉 문서' });
+  const head = screen.getByRole('heading', { level: 1, name: '컨셉' });
+  expect(column.contains(head)).toBe(false);
+  expect(column.parentElement?.contains(head)).toBe(true);
+  expect(column.contains(screen.getByRole('combobox', { name: /길이/u }))).toBe(false);
+  expect(column.contains(screen.getAllByRole('heading', { level: 2 })[0] ?? null)).toBe(true);
+});
+
+test('test_8_the_reference_entry_asks_for_a_video_file_or_a_link', async () => {
+  renderConcept();
+  fireEvent.click(screen.getByRole('button', { name: '참고 영상으로 채우기' }));
+
+  const field = await screen.findByRole('button', { name: 'send', hidden: true });
+  expect(field.getAttribute('data-placeholder')).toBe('참고 영상 파일이나 링크를 넣어 주세요');
+  fireEvent.click(field);
+  expect((await screen.findByRole('alert', { hidden: true })).textContent).toBe('참고 영상 파일이나 링크를 넣어 주세요.');
 });

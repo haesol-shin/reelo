@@ -153,6 +153,8 @@
   "settings.loading": "The video settings are loading.",
   "settings.off": "Off",
   "settings.on": "On",
+  "settings.appliedBgm": "Background music changed. It applies when the video is made.",
+  "settings.appliedVoice": "Voice changed to {name}. It applies when the video is made.",
   "settings.ratio": "Aspect ratio",
   "settings.ratioVertical": "9:16 portrait",
   "settings.scope": "Applies to every scene",

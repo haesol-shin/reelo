@@ -487,6 +487,13 @@ export function ScenePanel({ edit }: { edit: EditValue }) {
   const title = whole
     ? t('edit.tabs.whole')
     : t('edit.scene.number', { number: sceneNumber(edit.video, scene?.id ?? null) });
+  // A failed action is the first line of the body, so the head row never moves.
+  const actionError = edit.actionError === null ? null : (
+    <div className="edit-panel-error" data-slot="edit-action-error">
+      <Notice tone="error">{t(edit.actionError)}</Notice>
+      <CloseButton label={t('edit.error.dismiss')} onClick={edit.dismissError} />
+    </div>
+  );
 
   return (
     <div
@@ -495,12 +502,6 @@ export function ScenePanel({ edit }: { edit: EditValue }) {
       aria-label={t('edit.scene.form')}
       className="edit-panel-host"
     >
-      {edit.actionError === null ? null : (
-        <div className="edit-panel-error">
-          <Notice tone="error">{t(edit.actionError)}</Notice>
-          <CloseButton label={t('edit.error.dismiss')} onClick={edit.dismissError} />
-        </div>
-      )}
       <Tabs
         items={tabItems}
         label={t('edit.tabs.label')}
@@ -519,14 +520,19 @@ export function ScenePanel({ edit }: { edit: EditValue }) {
       >
         <TabsPanel value="whole" className="edit-scope-panel">
           <ScrollPane label={t('edit.tabs.whole')} jumpLabel={t('shell.scroll.jump')} className="min-h-0 flex-1">
+            {actionError}
             <WholePanel edit={edit} preview={preview} />
           </ScrollPane>
         </TabsPanel>
         <TabsPanel value="scenes" className="edit-scope-panel">
           {scene === null ? (
-            <EmptyState title={t('edit.scene.chooseTitle')}>{t('edit.scene.chooseBody')}</EmptyState>
+            <>
+              {actionError}
+              <EmptyState title={t('edit.scene.chooseTitle')}>{t('edit.scene.chooseBody')}</EmptyState>
+            </>
           ) : (
             <ScrollPane label={t('edit.scene.form')} jumpLabel={t('shell.scroll.jump')} className="min-h-0 flex-1">
+              {actionError}
               <SceneForm key={scene.id} edit={edit} scene={scene} host={host} />
             </ScrollPane>
           )}

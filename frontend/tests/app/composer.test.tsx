@@ -8,6 +8,7 @@ import {
   validateReferenceUrl,
   type Deployment,
 } from '@/features/concept/attachments';
+import { ConceptApiError } from '@/features/concept/api';
 import type { Attachment } from '@/features/concept/types';
 import { LocaleProvider } from '@/shared/lib/i18n/locale';
 
@@ -284,6 +285,51 @@ test('test_10a_a_failed_link_send_ends_receiving_and_keeps_the_chip', async () =
   expect(screen.queryAllByText(/받는 중/)).toHaveLength(0);
   expect(screen.getAllByText(/받지 못했어요/)[0]).toBeTruthy();
   expect(attachmentCount()).toBe(1);
+});
+
+async function sendLinkThatFails(code: string): Promise<void> {
+  render(<Harness onSubmit={() => Promise.reject(new ConceptApiError(code, 422, 'refused'))} />);
+  fireEvent.click(screen.getByRole('button', { name: '파일이나 링크 더하기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '영상 링크 붙여넣기' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '참고 영상 링크' }), {
+    target: { value: 'https://www.youtube.com/watch?v=abc123' },
+  });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: '링크 첨부' }));
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+}
+
+test.each([
+  ['download_blocked', '로그인이 필요하거나'],
+  ['media_invalid_input', '영상이 아니에요'],
+  ['download_too_large', '너무 커서'],
+  ['download_failed', '인터넷 연결을 확인'],
+  ['url_not_allowed', '쓸 수 없어요'],
+])('test_10a_a_failed_link_says_why_for_%s_and_offers_a_local_file', async (code, reason) => {
+  await sendLinkThatFails(code);
+
+  const alert = screen.getByRole('alert').textContent ?? '';
+  expect(alert).toContain(reason);
+  expect(alert).toContain('내 컴퓨터의 영상 파일');
+  expect(alert).not.toContain('보내지 못했어요');
+});
+
+test('test_10a_a_failed_link_with_an_unknown_reason_keeps_the_general_sentence', async () => {
+  await sendLinkThatFails('internal');
+
+  expect(screen.getByRole('alert').textContent).toContain('보내지 못했어요');
+});
+
+test('test_10a_a_failed_file_send_never_blames_a_link', async () => {
+  render(<Harness onSubmit={() => Promise.reject(new ConceptApiError('media_invalid_input', 422, 'refused'))} />);
+  fireEvent.change(fileInput('reference'), { target: { files: [mediaFile('clip.mp4', 'video/mp4')] } });
+  await waitFor(() => expect(attachmentCount()).toBe(1));
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+  expect(screen.getByRole('alert').textContent).toContain('보내지 못했어요');
+  expect(screen.getByRole('alert').textContent).not.toContain('내 컴퓨터의 영상 파일');
 });
 
 test('test_10a_hosted_links_and_images_are_named_as_unavailable', async () => {

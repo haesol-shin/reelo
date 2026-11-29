@@ -21,7 +21,7 @@ import { StageIndicator, StageMenu } from './stage-nav';
 
 /**
  * The edit stage's make-video button with what the voice models are doing. The
- * sentence for a download that cannot move has its own row under the bar
+ * sentence for a download that cannot move floats over the work surface
  * (`EditPrepareNotice`), so the bar keeps its layout and the tabs stay free.
  */
 function EditAction() {

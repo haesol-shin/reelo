@@ -1,5 +1,5 @@
 import { cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { ConceptApiError, createMockConceptApi, type MockConceptApi } from '@/features/concept/api';
 import { PIXEL_REF } from '@/features/concept/model';
@@ -27,7 +27,7 @@ import {
   undoConcept,
   useConcept,
 } from '@/features/concept/store';
-import type { Attachment, ConceptSnapshot, Settings } from '@/features/concept/types';
+import type { Attachment, ConceptJob, ConceptSnapshot, Settings } from '@/features/concept/types';
 
 let api: MockConceptApi;
 
@@ -191,6 +191,20 @@ test('test_style_instruction_starts_a_job_and_applies_distinct_generated_assets'
   undoConcept();
   expect(current().document.settings.visual.art_style.id).toBe('pixel');
   expect(current().document.settings.visual.character?.slots.body).toBe(originalBody);
+});
+
+test('test_a_failed_reference_job_throws_the_servers_reason_as_a_code', async () => {
+  await beginConcept({ topic: '링크', language: 'ko' });
+  const failed: ConceptJob = {
+    id: 'job-failed',
+    kind: 'reference',
+    state: 'failed',
+    result: { plan: null, notes: [], unsupported: ['error.download_failed'] },
+  };
+  vi.spyOn(api, 'submitReference').mockResolvedValue(failed);
+
+  await expect(analyzeConceptReference(link())).rejects.toMatchObject({ code: 'download_failed' });
+  expect(current().error).toBe('concept.error.jobFailed');
 });
 
 test('test_text_materials_append_and_the_fifth_limit_blocks_submission', async () => {

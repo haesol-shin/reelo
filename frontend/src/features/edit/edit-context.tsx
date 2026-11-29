@@ -41,7 +41,7 @@ import {
   type Video,
   type VideoView,
 } from './model';
-import { BGM_PATH, VOICE_PATH } from './sound/model';
+import { BGM_PATH, readAudio, VOICE_PATH } from './sound/model';
 import { EMPTY_BGM_WORK, useBgmWork, type BgmWork } from './sound/use-bgm-work';
 
 export type EditPhase = 'idle' | 'stills' | 'video' | 'done';
@@ -122,6 +122,7 @@ interface EditState {
   preview: PreviewState;
   actionError: string | null;
   changeErrors: readonly ErrorItem[];
+  notice: EditNotice | null;
 }
 
 const INITIAL: EditState = {
@@ -155,6 +156,7 @@ const INITIAL: EditState = {
   preview: { job: null, stills: {}, loading: false, error: null },
   actionError: null,
   changeErrors: [],
+  notice: null,
 };
 
 type EditAction =
@@ -188,6 +190,7 @@ type EditAction =
   | { type: 'bgm'; status: BgmStatus; tracks?: readonly BgmChoice[] }
   | { type: 'caption-modes'; modes: readonly CaptionMode[] | null }
   | { type: 'action-error'; error: string | null }
+  | { type: 'notice'; notice: EditNotice }
   | { type: 'change-errors'; errors: readonly ErrorItem[] }
   | { type: 'preview'; planId: string; preview: Partial<PreviewState> };
 
@@ -328,6 +331,8 @@ function reducer(state: EditState, action: EditAction): EditState {
       return { ...state, actionError: action.error };
     case 'change-errors':
       return { ...state, changeErrors: action.errors };
+    case 'notice':
+      return { ...state, notice: action.notice };
     case 'preview':
       if (state.pending?.id !== action.planId) return state;
       return { ...state, preview: { ...state.preview, ...action.preview } };
@@ -346,6 +351,16 @@ export interface SettingChange {
   path: string;
   value: unknown;
 }
+
+/**
+ * One sentence for the toast: a voice or BGM change the server took (the video
+ * uses it when it is made), or the server's note that a caption box fell back.
+ */
+export type EditNotice = { id: number } & (
+  | { kind: 'voice'; voiceId: string | null }
+  | { kind: 'bgm' }
+  | { kind: 'caption'; message: string }
+);
 
 /** What the caption tab reads from the server besides the video itself. */
 export interface EditCaption {
@@ -393,6 +408,8 @@ export interface EditValue {
   /** The semantic checks the last rejected change failed, as the server lists them. */
   changeErrors: readonly ErrorItem[];
   dismissError: () => void;
+  /** The last voice or BGM change, until the next one. */
+  notice: EditNotice | null;
   chatBusy: boolean;
   job: Job | null;
   readonly jobReadFailed: boolean;
@@ -524,6 +541,12 @@ function unsupportedFromJob(job: Job): string[] {
     : [];
 }
 
+function captionNoticeFromJob(job: Job): string | null {
+  const notices = job.result?.['caption_notices'];
+  const first = Array.isArray(notices) ? notices.find((item) => typeof item === 'string' && item !== '') : undefined;
+  return typeof first === 'string' ? first : null;
+}
+
 function notesFromJob(job: Job): string {
   const notes = job.result?.['notes'];
   return Array.isArray(notes) ? notes.filter((note): note is string => typeof note === 'string').join(' ') : '';
@@ -531,6 +554,24 @@ function notesFromJob(job: Job): string {
 
 function canPreviewStage(view: VideoView | null): boolean {
   return view?.video.stage === 'script_confirmed' || view?.video.stage === 'scenes_confirmed';
+}
+
+/**
+ * The voices that speak the video's language, plus the one already chosen so the
+ * picker still shows it. A voice whose languages cannot be read stays listed.
+ */
+async function speakingVoices(
+  api: EditApi,
+  voices: readonly CatalogItem[],
+  language: string,
+  chosen: string | null,
+): Promise<CatalogItem[]> {
+  if (api.voiceLanguages === undefined) return [...voices];
+  const read = api.voiceLanguages.bind(api);
+  const speaks = await Promise.all(
+    voices.map((voice) => read(voice.id).then((languages) => languages.includes(language), () => true)),
+  );
+  return voices.filter((voice, index) => speaks[index] || voice.id === chosen);
 }
 
 export function isAudioSettingsChange(ops: ChangePlan['ops']): boolean {
@@ -586,6 +627,8 @@ export function EditProvider({
   children: ReactNode;
 }) {
   const [state, dispatch] = useReducer(reducer, INITIAL);
+  const noticeCount = useRef(0);
+  const captionNoticed = useRef<string | null>(null);
   const api = useMemo(() => providedApi ?? createEditApi(), [providedApi]);
   const videoEpoch = useRef(0);
   const jobPoll = useRef(0);
@@ -728,7 +771,9 @@ export function EditProvider({
         const themeId = typeof view.video.settings.visual.theme_id === 'string' ? view.video.settings.visual.theme_id : '';
         const [sfx, voices, fonts, style] = await Promise.all([
           api.listCatalog('sfx', videoId).catch(() => []),
-          api.listCatalog('voice', videoId).catch(() => []),
+          api.listCatalog('voice', videoId)
+            .then((list) => speakingVoices(api, list, view.video.settings.language, readAudio(view.video).voiceId))
+            .catch(() => []),
           api.listCatalog('font', videoId).catch(() => []),
           api.styleOptions(styleId, themeId).catch(() => null),
         ]);
@@ -794,6 +839,14 @@ export function EditProvider({
   useEffect(() => {
     const job = state.job;
     if (job === null) return undefined;
+    // A preview or video that finished with a caption box drawn as the plain band says so once.
+    if (job.state === 'succeeded' && captionNoticed.current !== job.id) {
+      const message = captionNoticeFromJob(job);
+      if (message !== null) {
+        captionNoticed.current = job.id;
+        dispatch({ type: 'notice', notice: { id: ++noticeCount.current, kind: 'caption', message } });
+      }
+    }
     if (state.entryPreview && job.kind === 'preview' && !jobInFlight(job)) {
       let cancelled = false;
       const epoch = videoEpoch.current;
@@ -1041,6 +1094,7 @@ export function EditProvider({
       ops: ChangePlan['ops'],
       selectAfter: string | null = null,
       targetScene: string | null = state.selectedId,
+      applied?: () => void,
     ) => {
       if (videoId === null || state.view === null || state.entryPreview) return;
       const revision = state.view.video.revision;
@@ -1062,6 +1116,7 @@ export function EditProvider({
             await api.applyChange(plan.id, revision);
             if (epoch !== videoEpoch.current) return;
             await refresh();
+            if (epoch === videoEpoch.current) applied?.();
             return;
           }
           if (plan.status === 'proposed') {
@@ -1074,6 +1129,7 @@ export function EditProvider({
               dispatch({ type: 'unseen', ids: affected });
             }
             await refresh(selectAfter);
+            if (epoch === videoEpoch.current) applied?.();
           } else {
             dispatch({ type: 'action-error', error: 'edit.error.change' });
           }
@@ -1156,6 +1212,8 @@ export function EditProvider({
     const applySettings = (changes: readonly SettingChange[]) => {
       if (state.view === null || changes.length === 0) return;
       if (settingsBusy) return;
+      const voice = changes.find((change) => change.path === VOICE_PATH);
+      const sound = voice !== undefined || changes.some((change) => change.path === BGM_PATH);
       submitChange(
         changes.map((change) => ({
           op: 'set' as const,
@@ -1165,6 +1223,18 @@ export function EditProvider({
         })),
         null,
         null,
+        sound
+          ? () => dispatch({
+            type: 'notice',
+            notice: voice === undefined
+              ? { id: ++noticeCount.current, kind: 'bgm' }
+              : {
+                id: ++noticeCount.current,
+                kind: 'voice',
+                voiceId: (voice.value as { id?: string } | undefined)?.id ?? null,
+              },
+          })
+          : undefined,
       );
     };
 
@@ -1430,6 +1500,7 @@ export function EditProvider({
       actionError: state.actionError,
       changeErrors: state.changeErrors,
       dismissError: () => dispatch({ type: 'action-error', error: null }),
+      notice: state.notice,
       chatBusy: state.sending,
       unseen: state.unseen,
       band: state.band,
@@ -1557,6 +1628,7 @@ export const EMPTY_EDIT_VALUE: EditValue = {
   actionError: null,
   changeErrors: [],
   dismissError: () => undefined,
+  notice: null,
   chatBusy: false,
   unseen: [],
   band: null,

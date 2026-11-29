@@ -101,6 +101,8 @@ export interface EditApi {
   readJob(jobId: string): Promise<Job>;
   listCatalog(kind: 'sfx' | 'voice' | 'font' | 'caption_language', videoId: string): Promise<CatalogItem[]>;
   listBgm(videoId: string): Promise<BgmChoice[]>;
+  /** The languages a voice speaks. Without this, the voice list is not narrowed by language. */
+  voiceLanguages?(id: string): Promise<readonly string[]>;
   /** A URL the browser can play for a preview, or null when there is none for this item. */
   previewUrl(kind: 'voice' | 'bgm', id: string): Promise<string | null>;
   uploadBgm(projectId: string, file: File, mood: Mood): Promise<Job>;
@@ -337,6 +339,11 @@ class HttpEditApi implements EditApi {
       cursor = page.next_cursor;
     } while (cursor !== null);
     return choices;
+  }
+
+  async voiceLanguages(id: string): Promise<readonly string[]> {
+    const manifest = await request<{ languages: string[] }>('GET', `/catalog/voice/${encodeURIComponent(id)}`);
+    return manifest.languages;
   }
 
   async previewUrl(kind: 'voice' | 'bgm', id: string): Promise<string | null> {
@@ -1006,6 +1013,12 @@ class MockEditApi implements EditApi {
         item(`mock_voice_${number}`, `합성 목소리 ${number}`, `Synthetic voice ${number}`),
       ),
     ];
+  }
+
+  async voiceLanguages(id: string): Promise<readonly string[]> {
+    if (id === 'sohee_ko') return ['ko'];
+    if (id === 'ryan_en') return ['en'];
+    return ['ko', 'en'];
   }
 
   async listBgm(videoId: string): Promise<BgmChoice[]> {

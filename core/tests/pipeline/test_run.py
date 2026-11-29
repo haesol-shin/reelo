@@ -152,6 +152,28 @@ def test_17_preview_with_a_generated_style_builds_the_skin_from_its_stored_grid(
     assert styles.launcher.calls == calls
 
 
+def test_2_preview_reports_a_caption_box_fallback_once_per_run(harness: Harness) -> None:
+    video = harness.new_video(stage=VideoStage.script_confirmed)
+    harness.render.caption_record = {
+        "caption_fallback": "sandbox_timeout",
+        "caption_message": "상자를 그리지 못해 기본 모양으로 내보냈어요",
+    }
+
+    result, _ = _run(harness, JobKind.preview, video=video)
+
+    assert len(video.scene_order) > 1
+    assert result["caption_notices"] == ["상자를 그리지 못해 기본 모양으로 내보냈어요"]
+
+
+def test_2_preview_without_a_caption_fallback_reports_no_notice(harness: Harness) -> None:
+    video = harness.new_video(stage=VideoStage.script_confirmed)
+    harness.render.caption_record = {"caption_message": "이 무대는 상자가 고정입니다"}
+
+    result, _ = _run(harness, JobKind.preview, video=video)
+
+    assert result["caption_notices"] == []
+
+
 def test_5_preview_reports_progress_once_per_scene(harness: Harness) -> None:
     video = harness.new_video(stage=VideoStage.script_confirmed)
     _, ctx = _run(harness, JobKind.preview, video=video)

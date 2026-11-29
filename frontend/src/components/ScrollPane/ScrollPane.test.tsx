@@ -33,6 +33,19 @@ describe('ScrollPane', () => {
     expect(screen.queryByRole('button', { name: 'Scroll down' })).toBeNull();
   });
 
+  test('test_fx8_scroll_pane_header_stays_outside_the_scrolling_column', () => {
+    render(
+      <ScrollPane label="대본" jumpLabel="Scroll down" header={<h2>제목</h2>}>
+        <p>긴 대본</p>
+      </ScrollPane>,
+    );
+
+    const heading = screen.getByRole('heading', { name: '제목' });
+    expect(pane().contains(heading)).toBe(false);
+    expect(pane().closest('.scroll-pane')?.contains(heading)).toBe(true);
+    expect(pane().contains(screen.getByText('긴 대본'))).toBe(true);
+  });
+
   test('test_10a_scroll_pane_shows_the_jump_only_while_more_waits_below', () => {
     render(
       <ScrollPane label="대본" jumpLabel="Scroll down">
