@@ -79,6 +79,8 @@ eachWidth('test_10a_the_edit_step_stays_usable_while_the_video_is_made_and_the_c
     .click();
   // One confirm starts the making: the top bar carries the progress and no second press is asked.
   await expect(page.locator('.top-bar-status__trigger')).toBeVisible({ timeout: 5000 });
+  // The progress window opens by itself; the user closes it to keep editing.
+  await page.locator('[data-slot="progress-close"]').click();
   await expect(page.locator('[data-slot="export-start"]')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true })).toHaveCount(0);
 

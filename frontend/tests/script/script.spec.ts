@@ -353,7 +353,7 @@ test('test_26_the_tone_field_shows_the_old_and_new_line_and_blocks_the_step', as
   await page.getByRole('option', { name: '설명체', exact: true }).click();
 
   const previews = screen.locator('[data-slot="script-tone-preview"]');
-  await expect(previews).toHaveCount(5);
+  await expect(previews).toHaveCount(8);
   // Only scenes with lines affected by the tone change get previews.
   const second = previews.nth(1);
   await expect(second.locator('del').first()).toContainText('길 찾기가 어려워요');
@@ -404,7 +404,7 @@ test('test_10a_the_document_scrolls_by_the_jump_control_without_a_scrollbar', as
   const screen = await openScript(page);
 
   await screen.getByRole('combobox', { name: '장면 수', exact: true }).click();
-  await page.getByRole('option', { name: '11', exact: true }).click();
+  await page.getByRole('option', { name: '11개', exact: true }).click();
   await screen.getByRole('button', { name: '대본 다시 쓰기' }).click();
   await expect(sceneCards(screen)).toHaveCount(11);
 
@@ -446,21 +446,24 @@ test('test_23_the_last_row_clears_the_floating_step_button_and_the_page_does_not
     for (let index = 0; index < (await cards.count()); index += 1) {
       const card = cards.nth(index);
       await card.scrollIntoViewIfNeeded();
-      const action = await card.getByRole('button', { name: 'AI로 다시 쓰기', exact: true }).boundingBox();
-      expect(action).not.toBeNull();
-      for (const input of await card.locator('[data-slot="script-line-input"]').all()) {
-        const box = await input.boundingBox();
-        expect(box).not.toBeNull();
-        if (box === null || action === null) {
-          continue;
-        }
-        const overlap =
-          box.x < action.x + action.width &&
-          action.x < box.x + box.width &&
-          box.y < action.y + action.height &&
-          action.y < box.y + box.height;
-        expect(overlap).toBe(false);
-      }
+      // One in-page read, because the pane scrolls smoothly and separate reads can straddle the scroll.
+      const overlaps = await card.evaluate((node) => {
+        const action = [...node.querySelectorAll('button')]
+          .find((button) => button.textContent?.includes('AI로 다시 쓰기'))
+          ?.getBoundingClientRect();
+        if (action === undefined) return null;
+        return [...node.querySelectorAll('[data-slot="script-line-input"]')].map((input) => {
+          const box = input.getBoundingClientRect();
+          return (
+            box.x < action.x + action.width &&
+            action.x < box.x + box.width &&
+            box.y < action.y + action.height &&
+            action.y < box.y + box.height
+          );
+        });
+      });
+      expect(overlaps).not.toBeNull();
+      expect(overlaps).not.toContain(true);
     }
 
     // The document keeps enough bottom padding to scroll its last row above

@@ -100,7 +100,8 @@ test('test_4_fine_tune_panel_attached_to_selected_card_and_values_stay_separate'
   await expect(panel.getByRole('combobox', { name: '유머', exact: true })).toContainText('없음');
 
   await whatIf.click();
-  const switched = concept.getByRole('region', { name: '만약 ~라면? 세부 조정', exact: true });
+  await expect(panel).toBeHidden();
+  const switched = await openTune(concept, '만약 ~라면?');
   await expect(switched.getByRole('combobox', { name: '유머', exact: true })).toContainText('가볍게');
 
   await move(page, '편집');
@@ -110,7 +111,7 @@ test('test_4_fine_tune_panel_attached_to_selected_card_and_values_stay_separate'
   await expect(back.getByRole('combobox', { name: '유머', exact: true })).toContainText('없음');
 
   await concept.getByRole('button', { name: '딱 3가지만', exact: true }).click();
-  const first = concept.getByRole('region', { name: '딱 3가지만 세부 조정', exact: true });
+  const first = await openTune(concept, '딱 3가지만');
   await expect(first.getByRole('combobox', { name: '유머', exact: true })).toContainText('없음');
 });
 
