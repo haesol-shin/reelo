@@ -75,20 +75,25 @@ export function BgmDetails({ edit, preview }: { edit: EditValue; preview: AudioP
           />
         }
       />
-      {edit.bgmStatus === 'loading' ? <Notice>{t('audio.bgm.loading')}</Notice> : null}
-      {edit.bgmStatus === 'failed' || (catalogReady && missingMood) ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Notice tone="error">
-            {t(edit.bgmStatus === 'failed' ? 'audio.bgm.error.catalog' : 'audio.bgm.empty')}
-          </Notice>
-          <Button variant="ghost" onClick={() => {
-            setMissingMood(false);
-            void edit.audio.reloadBgm().catch(() => { /* The catalog state carries the failure. */ });
-          }}>
-            {t('audio.bgm.reload')}
-          </Button>
-        </div>
-      ) : null}
+      <div
+        data-slot="bgm-notice"
+        className="min-h-[calc(var(--line-height-small)+var(--space-16)*2)]"
+      >
+        {edit.bgmStatus === 'loading' ? <Notice>{t('audio.bgm.loading')}</Notice> : null}
+        {edit.bgmStatus === 'failed' || (catalogReady && missingMood) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Notice tone="error">
+              {t(edit.bgmStatus === 'failed' ? 'audio.bgm.error.catalog' : 'audio.bgm.empty')}
+            </Notice>
+            <Button variant="ghost" onClick={() => {
+              setMissingMood(false);
+              void edit.audio.reloadBgm().catch(() => { /* The catalog state carries the failure. */ });
+            }}>
+              {t('audio.bgm.reload')}
+            </Button>
+          </div>
+        ) : null}
+      </div>
 
       <SettingsRow
         label={t('audio.bgm.gain')}
