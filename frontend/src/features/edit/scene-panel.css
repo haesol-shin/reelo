@@ -34,7 +34,11 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-8);
-  padding: var(--layout-gutter) var(--layout-gutter) 0;
+  padding: 0 var(--layout-gutter) var(--space-16);
+}
+
+.edit-scope-tabs--whole .edit-panel-error {
+  padding-inline: 0;
 }
 
 .edit-scope-tabs .tabs__head {

@@ -105,6 +105,7 @@ class RunState:
         }
         self.cache_hits = 0
         self.rebuilt_scene_ids: list[str] = []
+        self.caption_notices: list[str] = []
         self._started = time.monotonic()
         self._kept: set[str] = set()
 
@@ -352,9 +353,15 @@ class RunState:
             "artifact_ids": list(self.artifact_ids),
             "artifacts": self.artifacts,
             "rebuilt_scene_ids": list(self.rebuilt_scene_ids),
+            "caption_notices": list(self.caption_notices),
             "cache_hits": self.cache_hits,
             "stages": [log.record() for log in self.stages],
         }
+
+    def notice_caption(self, message: str) -> None:
+        """Tell the user once per run that a caption box fell back to the band."""
+        if message not in self.caption_notices:
+            self.caption_notices.append(message)
 
     def _keep(self, artifact: Artifact) -> None:
         if artifact.id in self._kept:

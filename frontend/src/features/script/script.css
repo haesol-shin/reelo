@@ -75,11 +75,17 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   border-color: var(--state-pressed-gray);
 }
 
+/* The head row rides outside the scroll area, with no line under it. */
 .script-head {
+  padding: var(--layout-gutter) var(--layout-gutter) 0;
+}
+
+/* Notes and review prompts are the first lines of the scrolling body. */
+.script-notes {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding: var(--layout-gutter) var(--layout-gutter) 0;
+  padding: var(--space-8) var(--layout-gutter) 0;
 }
 
 .script-head-row {

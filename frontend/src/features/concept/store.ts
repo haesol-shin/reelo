@@ -1426,7 +1426,9 @@ async function runJob(
   if (job.state !== 'succeeded') {
     setError(session, ERROR_JOB);
     emit();
-    throw new Error(ERROR_JOB);
+    // The server's reason rides on the error, so a caller can say why the job failed.
+    const reason = job.result?.unsupported.find((entry) => entry.startsWith('error.'));
+    throw new ConceptApiError(reason === undefined ? 'job_failed' : reason.slice('error.'.length), 0, ERROR_JOB);
   }
   if (job.kind === 'style') {
     try {

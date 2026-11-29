@@ -153,6 +153,8 @@
   "settings.loading": "영상 설정을 불러오는 중이에요.",
   "settings.off": "꺼짐",
   "settings.on": "켜짐",
+  "settings.appliedBgm": "배경음악을 바꿨어요. 영상을 만들 때 적용돼요.",
+  "settings.appliedVoice": "목소리를 {name}(으)로 바꿨어요. 영상을 만들 때 적용돼요.",
   "settings.ratio": "화면 비율",
   "settings.ratioVertical": "9:16 세로",
   "settings.scope": "모든 장면에 적용돼요",

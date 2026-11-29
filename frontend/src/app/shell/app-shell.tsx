@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react';
 
 import { useEditOptional, type EditValue } from '@/features/edit/edit-context';
+import { EditNoticeToast } from '@/features/edit/edit-notice';
 import { SceneConfirmNoticeContext } from '@/features/edit/scene-confirm';
 import { useActivityReporting } from '@/features/export/activity';
 import { precheckFindsProblem } from '@/features/export/model';
@@ -183,6 +184,7 @@ export function AppShell({
       <ToastAnchor.Provider value={work}>
       <EditBridge key={videoId} active={view === 'edit' || view === 'export'} previewOnEntry={view === 'edit'} videoId={videoId}>
         <ExportHandoff videoId={videoId} view={view} draftWaiting={draftWaiting} onStage={onStage} />
+        <EditNoticeToast />
         <main
           data-screen="app"
           className="flex w-full overflow-hidden bg-[var(--surface)] md:bg-[var(--background)]"
@@ -242,7 +244,7 @@ export function AppShell({
                 ref={setWork}
                 data-slot="stage"
                 className={cn(
-                  'flex min-h-0 min-w-0 flex-1 flex-col',
+                  'relative flex min-h-0 min-w-0 flex-1 flex-col',
                   stage !== null &&
                     'md:mx-auto md:overflow-hidden md:rounded-[var(--radius-card)] md:bg-[var(--surface)] md:shadow-[var(--shadow-float)]',
                 )}

@@ -9,6 +9,7 @@ against real manifests without starting a runtime model or ffmpeg.
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -222,6 +223,7 @@ class FakeRender:
         self.fail_still: str | None = None
         self.fail_clip: str | None = None
         self.still_hook: Any = None
+        self.caption_record: dict[str, Any] | None = None
 
     def still(
         self,
@@ -245,6 +247,11 @@ class FakeRender:
         path = _out(
             ctx, "fake-render", f"{scene_id}.png", f"still:{scene_id}:{payload}".encode()
         )
+        if self.caption_record is not None:
+            path.with_suffix(".json").write_text(
+                json.dumps({"scene_id": scene_id, "caption": self.caption_record}),
+                encoding="utf-8",
+            )
         if self.still_hook is not None:
             self.still_hook(scene_id)
         return path

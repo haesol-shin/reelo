@@ -8,6 +8,7 @@ while a changed scene rebuilds only the artifacts whose keys moved.
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 from typing import Any
 
@@ -208,6 +209,19 @@ def planned_video(video: Video, change_id: str, services: Services) -> Video:
     if applied.concept_changes:
         raise AppError("concept_locked")
     return applied.video
+
+
+def _caption_fallback_message(still: Path) -> str | None:
+    """The message a still's layout record keeps when its caption box fell back to the band."""
+    try:
+        record = json.loads(still.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    caption = record.get("caption") if isinstance(record, dict) else None
+    if not isinstance(caption, dict) or not caption.get("caption_fallback"):
+        return None
+    message = caption.get("caption_message")
+    return message if isinstance(message, str) and message else None
 
 
 def _preview(run: RunState, scene_ids: list[str]) -> None:
@@ -502,6 +516,9 @@ class _Builder:
                 self.video, scene_id, parts, layer, timing, ctx=self.run.ctx
             )
             check_context(self.video, self.run.ctx, self.services)
+            message = _caption_fallback_message(path)
+            if message is not None:
+                self.run.notice_caption(message)
             artifact = self.run.publish(
                 ArtifactKind.still_png,
                 key,

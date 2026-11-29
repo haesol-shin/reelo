@@ -22,6 +22,8 @@ export type ScrollPaneProps = {
   jumpLabel: string;
   children: ReactNode;
   className?: string;
+  /** A head row that stays above the column and never scrolls. */
+  header?: ReactNode;
 };
 
 /**
@@ -34,7 +36,7 @@ export type ScrollPaneProps = {
  * height and the control floats over the column.
  */
 export const ScrollPane = forwardRef<HTMLDivElement, ScrollPaneProps>(
-  function ScrollPane({ label, jumpLabel, children, className }, ref) {
+  function ScrollPane({ label, jumpLabel, children, className, header }, ref) {
     const viewportRef = useRef<HTMLDivElement>(null);
     const jumpRef = useRef<HTMLButtonElement>(null);
     const jumpWrapRef = useRef<HTMLDivElement>(null);
@@ -118,6 +120,7 @@ export const ScrollPane = forwardRef<HTMLDivElement, ScrollPaneProps>(
 
     return (
       <div className={cn('scroll-pane', className)}>
+        {header === undefined ? null : <div className="scroll-pane__header">{header}</div>}
         <div
           ref={viewportRef}
           className="scroll-pane__viewport focus-ring focus-ring--inset"

@@ -58,6 +58,21 @@ import { useShellView } from './shell-view';
 const LINE_HEIGHT = 24;
 const FIELD_PADDING = 20;
 const MAX_TEXT_HEIGHT = LINE_HEIGHT * 10 + FIELD_PADDING;
+
+/** The server's reasons a reference link fails; each has its own plain words. */
+const LINK_FAILURES: ReadonlySet<string> = new Set([
+  'download_blocked',
+  'media_invalid_input',
+  'download_too_large',
+  'download_failed',
+  'url_not_allowed',
+  'link_disabled',
+]);
+
+function errorCode(error: unknown): string | null {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  return typeof code === 'string' ? code : null;
+}
 const TOUCH_TARGET = 44;
 const SEND_VISUAL = 32;
 const DURATION_VALUES = [30, 60, 120] as const;
@@ -532,8 +547,11 @@ function ComposerBox({
       // Files dropped or read while the send ran were not in the payload; keep them.
       const sent = new Set(payload.map((attachment) => attachment.id));
       updateAttachments(attachmentsRef.current.filter((attachment) => !sent.has(attachment.id)));
-    } catch {
-      setError(t('concept.composer.sendFailed'));
+    } catch (failure) {
+      const code = payload.some((attachment) => attachment.kind === 'link') ? errorCode(failure) : null;
+      setError(
+        code !== null && LINK_FAILURES.has(code) ? t(`concept.composer.link.${code}`) : t('concept.composer.sendFailed'),
+      );
       updateAttachments(
         attachmentsRef.current.map((attachment) =>
           attachment.kind === 'link' && attachment.state === 'receiving'
