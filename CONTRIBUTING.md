@@ -7,6 +7,7 @@
 - 저장소 모델은 [ADR 0013](docs/decisions/0013-use-public-mainline-repository.md)을 따릅니다. 변경은 `main`에서 만든 짧은 브랜치에서 PR로 제출해 주세요. 미완성 기능은 PR 브랜치 빌드로 시험합니다.
 - 필수 CI check는 workflow마다 집계 job 하나입니다. 필수 check는 `gate | ci`와 `gate | pr title`입니다. 집계 job 이름을 바꾸면 저장소 설정의 필수 check도 같은 날 바꿉니다.
 - PR CI는 변경이 덮는 시험만 돌리고, `main` push는 전체 시험을 돌립니다. 어느 시험을 돌릴지는 [시험 선택](scripts/select_tests.py)과 [map](scripts/test_selection.json)이 정합니다.
+- PR CI의 프런트엔드 e2e는 mock 모드를 4개 shard로 나눠 병렬로 돌리고, fixture backend 시험은 별도 job 하나로 돌립니다. `check | test scope`가 Windows 시험 여부를 정합니다. `main` push와 `core/`, `packaging/`, `schemas/`, `fixtures/`, `scripts/`, `.github/workflows/`를 바꾼 PR은 `test | core`와 `test | sandbox`를 Linux와 Windows에서 돌리고, 그 밖의 PR은 Linux만 돌립니다. 건너뛴 job이 없으므로 `gate | ci`는 모든 job이 성공해야 통과합니다.
 - 구조 결정을 바꾸는 변경만 새 ADR과 [index](docs/decisions/README.md)를 갱신합니다. 새 ADR은 대체하는 ADR에 링크합니다. 제품·UX·기여 절차 변경은 해당 원본 문서만 고칩니다.
 
 ## 리뷰 bot
