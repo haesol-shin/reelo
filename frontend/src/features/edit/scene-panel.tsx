@@ -121,7 +121,7 @@ function BackgroundPicker({
       }
     >
       <DialogClose
-        render={<CloseButton label={t('edit.sfx.close')} className="absolute top-4 right-4" />}
+        render={<CloseButton label={t('edit.sfx.close')} className="absolute -top-3 -right-3" />}
       />
       <div className="edit-sheet-tiles">
         {items.map((item) => (
@@ -171,7 +171,7 @@ function SfxPicker({
           <CloseButton
             label={t('edit.sfx.close')}
             data-slot="sfx-close"
-            className="absolute top-4 right-4"
+            className="absolute -top-3 -right-3"
           />
         }
       />
@@ -363,6 +363,7 @@ function SceneForm({ edit, scene, host }: { edit: EditValue; scene: Scene; host:
                 label={t('edit.scene.expression')}
                 name={t('edit.scene.expression')}
                 items={expressionItems}
+                columns={2}
                 value={expression}
                 disabled={noVisual || edit.busy}
                 onValueChange={(expressionId) => apply({ kind: 'expression', expressionId })}
@@ -372,6 +373,7 @@ function SceneForm({ edit, scene, host }: { edit: EditValue; scene: Scene; host:
                 label={t('edit.scene.position')}
                 name={t('edit.scene.position')}
                 items={positionItems}
+                columns={3}
                 value={anchor}
                 disabled={noVisual || edit.busy}
                 onValueChange={(next) => apply({ kind: 'position', anchor: next })}
@@ -514,7 +516,7 @@ export function ScenePanel({ edit }: { edit: EditValue }) {
         heading={
           <h2 className="edit-scope-title" aria-label={title}>
             {title}
-            <small>· {t(whole ? 'edit.settings.scope' : 'edit.scene.scope')}</small>
+            <small>{t(whole ? 'edit.settings.scope' : 'edit.scene.scope')}</small>
           </h2>
         }
       >

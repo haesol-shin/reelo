@@ -136,6 +136,16 @@ export class ConceptApiError extends Error {
   }
 }
 
+/** A login-only site cannot be downloaded, as the real server's download fails with `download_blocked`. */
+function blockLoginOnlyLinks(attachments: readonly Attachment[]): void {
+  const blocked = attachments.some((attachment) => {
+    if (attachment.kind !== 'link' || attachment.url === undefined) return false;
+    const checked = validateReferenceUrl(attachment.url);
+    return checked.ok && checked.platform === 'instagram';
+  });
+  if (blocked) throw new ConceptApiError('download_blocked', 0, 'The site blocks downloads');
+}
+
 export interface ConceptStartInput {
   /** An existing video to open; without it the API starts a new one. */
   videoId?: string;
@@ -538,9 +548,10 @@ export class MockConceptApi implements ConceptApi {
       payload: { text, attachments: normalized.map(serializeAttachment) },
     });
 
-    const job = this.createJob(videoId, kind, () =>
-      this.completeMessage(document, text, normalized),
-    );
+    const job = this.createJob(videoId, kind, () => {
+      blockLoginOnlyLinks(normalized);
+      return this.completeMessage(document, text, normalized);
+    });
     return cloneJob(job.job);
   }
 
@@ -601,6 +612,7 @@ export class MockConceptApi implements ConceptApi {
       payload: { attachment: serializeAttachment(checked) },
     });
     const job = this.createJob(videoId, 'reference', () => {
+      blockLoginOnlyLinks([checked]);
       const proposal = referenceProposal(document.settings, this.catalogValue());
       const language = document.settings.language;
       const unsupported = proposal.unsupported.map((key) => unsupportedText(language, key));
@@ -646,7 +658,9 @@ export class MockConceptApi implements ConceptApi {
       job.result = {
         plan: null,
         notes: [],
-        unsupported: [error instanceof Error ? error.message : 'Job failed'],
+        unsupported: [
+          error instanceof ConceptApiError ? `error.${error.code}` : error instanceof Error ? error.message : 'Job failed',
+        ],
       };
     }
     return Promise.resolve(cloneJob(job));

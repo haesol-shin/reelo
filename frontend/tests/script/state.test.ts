@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { MockScriptApi, ScriptApiError } from '@/features/script/api';
 import { configureScriptMockSettings } from '@/features/script/fixture';
 import {
+  acknowledgeLineFocus,
+  addLine,
   applyRewrite,
   applyTone,
   applyToneScene,
@@ -20,6 +22,7 @@ import {
   moveLineTo,
   moveScene,
   rewriteScene,
+  rewriteScript,
   setLength,
   setRegister,
   setSceneCount,
@@ -30,6 +33,7 @@ import { recommendedSceneCount } from '@/features/concept/model';
 import {
   configureScriptSceneCounts,
   DURATIONS,
+  requestedRegister,
   totalSeconds,
 } from '@/features/script/model';
 import type { ScriptDocument, ScriptSnapshot } from '@/features/script/types';
@@ -281,7 +285,7 @@ describe('script state', () => {
     await running;
 
     expect(snapshot().workingSceneId).toBeNull();
-    expect(snapshot().rewrite).toBeNull();
+    expect(snapshot().rewrites).toEqual([]);
     expect(snapshot().document.scenes[id]?.lines.map((line) => line.display_text)).toEqual(original);
     expect(api.count('cancel')).toBe(1);
     expect(snapshot().error).toBe('script.stopped');
@@ -292,8 +296,8 @@ describe('script state', () => {
     const original = snapshot().document.scenes[id]?.lines[0]?.display_text ?? '';
 
     await rewriteScene(id);
-    expect(snapshot().rewrite?.sceneId).toBe(id);
-    expect(snapshot().rewrite?.after[0]?.display_text).not.toBe(original);
+    expect(snapshot().rewrites[0]?.sceneId).toBe(id);
+    expect(snapshot().rewrites[0]?.after[0]?.display_text).not.toBe(original);
 
     applyRewrite();
     expect(snapshot().changedSceneIds).toContain(id);
@@ -526,7 +530,7 @@ describe('script state', () => {
 
     expect(snapshot().canUndo).toBe(false);
     undo();
-    expect(snapshot().rewrite).not.toBeNull();
+    expect(snapshot().rewrites).not.toHaveLength(0);
     expect(snapshot().document.register).toBe('neutral');
 
     dismissRewrite();
@@ -589,5 +593,103 @@ describe('script state', () => {
     dismissRewrite();
     clearTarget();
     expect(snapshot().targetSceneId).toBeNull();
+  });
+});
+
+describe('script chat', () => {
+  test('a sentence about the whole script asks each scene and keeps the changed ones for a decision', async () => {
+    await rewriteScript('더 짧게 해 줘');
+
+    expect(api.count('rewrite')).toBe(snapshot().document.scene_order.length);
+    const proposals = snapshot().rewrites;
+    expect(proposals.length).toBeGreaterThan(0);
+    expect(snapshot().messages.at(-1)).toMatchObject({ role: 'app', key: 'script.chat.proposed' });
+
+    const [first] = proposals;
+    applyRewrite(first!.sceneId);
+    expect(snapshot().changedSceneIds).toContain(first!.sceneId);
+    expect(snapshot().rewrites.map((entry) => entry.sceneId)).not.toContain(first!.sceneId);
+    expect(snapshot().rewrites).toHaveLength(proposals.length - 1);
+
+    dismissRewrite();
+    expect(snapshot().rewrites).toEqual([]);
+  });
+
+  test('a request no scene can take says so and changes nothing', async () => {
+    const before = snapshot().document;
+
+    await rewriteScript('분위기를 바꿔 줘');
+
+    expect(snapshot().rewrites).toEqual([]);
+    expect(snapshot().document).toBe(before);
+    expect(snapshot().unsupported).toHaveLength(1);
+    expect(snapshot().messages.at(-1)).toMatchObject({ role: 'app', key: 'script.chat.unsupported' });
+  });
+
+  test('stopping ends the whole loop and keeps every line', async () => {
+    await open(50);
+    const original = snapshot().document;
+
+    const running = rewriteScript('더 짧게 해 줘');
+    expect(snapshot().workingSceneId).toBe(original.scene_order[0]);
+    stopRewrite();
+    await running;
+
+    expect(api.count('rewrite')).toBe(1);
+    expect(snapshot().workingSceneId).toBeNull();
+    expect(snapshot().rewrites).toEqual([]);
+    expect(snapshot().document).toBe(original);
+    expect(snapshot().messages.at(-1)).toMatchObject({ role: 'app', key: 'script.stopped' });
+  });
+
+  test('every open rewrite is applied as one undo step', async () => {
+    const original = snapshot().document;
+    await rewriteScript('더 짧게 해 줘');
+    const count = snapshot().rewrites.length;
+    expect(count).toBeGreaterThan(1);
+
+    applyRewrite();
+
+    expect(snapshot().rewrites).toEqual([]);
+    expect(snapshot().changedSceneIds).toHaveLength(count);
+    undo();
+    expect(snapshot().document).toEqual(original);
+  });
+
+  test('a tone word names the speech level the script is asked for', () => {
+    expect(requestedRegister('말투를 반말로 바꿔 줘')).toBe('casual');
+    expect(requestedRegister('해요체로 써 줘')).toBe('friendly');
+    expect(requestedRegister('좀 더 격식 있게')).toBe('neutral');
+    expect(requestedRegister('더 짧게 해 줘')).toBeNull();
+  });
+
+  test('a new line hands the cursor to itself until the screen takes it', () => {
+    const id = firstSceneId();
+
+    addLine(id);
+
+    const lines = snapshot().document.scenes[id]?.lines ?? [];
+    expect(snapshot().focusLineId).toBe(lines.at(-1)?.id);
+    acknowledgeLineFocus();
+    expect(snapshot().focusLineId).toBeNull();
+  });
+
+  test('the mock length follows the chosen length and scene count', async () => {
+    const lengths: number[] = [];
+    try {
+      for (const [target, count] of [[30, 5], [60, 8], [120, 11]] as const) {
+        configureScriptMockSettings(() => ({ target_duration_s: target, scene_count: count }));
+        await ensureScript('ko', { id: `v_length_${target}`, topic: null, script: null });
+        expect(snapshot().document.scene_order).toHaveLength(count);
+        lengths.push(totalSeconds(snapshot().document));
+      }
+    } finally {
+      configureScriptMockSettings(() => null);
+    }
+    expect(lengths[1]).toBeGreaterThan(lengths[0]!);
+    expect(lengths[2]).toBeGreaterThan(lengths[1]!);
+    [30, 60, 120].forEach((target, index) => {
+      expect(Math.abs(lengths[index]! - target)).toBeLessThanOrEqual(target * 0.25);
+    });
   });
 });

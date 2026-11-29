@@ -186,6 +186,7 @@
   "status.making": "Making the video {done} / {total}",
   "status.progressLabel": "Scenes",
   "status.progressTitle": "Making the video",
+  "status.showResult": "View and save the video",
   "status.stopping": "Stopping",
   "status.title": "Making the video",
   "status.waiting": "Waiting",

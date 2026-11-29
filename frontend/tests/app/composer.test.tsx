@@ -522,3 +522,37 @@ test('test_10a_files_dropped_while_sending_stay_after_the_send_finishes', async 
   expect(attachmentCount()).toBe(1);
   expect(screen.getAllByText(/late\.md/)[0]).toBeTruthy();
 });
+
+test('test_10a_a_failed_link_chip_shows_why_and_retries_the_send', async () => {
+  let attempts = 0;
+  const sent: Attachment[][] = [];
+  const onSubmit = vi.fn((attachments: Attachment[]) => {
+    attempts += 1;
+    sent.push(attachments);
+    return attempts === 1
+      ? Promise.reject(new ConceptApiError('download_blocked', 422, 'refused'))
+      : Promise.resolve();
+  });
+  render(<Harness onSubmit={onSubmit} />);
+  fireEvent.click(screen.getByRole('button', { name: '파일이나 링크 더하기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '영상 링크 붙여넣기' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '참고 영상 링크' }), {
+    target: { value: 'https://www.youtube.com/watch?v=abc123' },
+  });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: '링크 첨부' }));
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+
+  const chip = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('[data-attachment-state="failed"]');
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(chip.textContent).toContain('로그인이 필요하거나');
+
+  fireEvent.click(screen.getByRole('button', { name: /다시 보내기/ }));
+
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(attachmentCount()).toBe(0));
+  expect(sent[1]).toMatchObject([{ kind: 'link', state: 'ready' }]);
+});

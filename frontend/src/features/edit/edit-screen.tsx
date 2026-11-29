@@ -30,7 +30,7 @@ export function EditScreen() {
         data-slot="preview"
         data-collapsed={collapsed ? 'true' : undefined}
         className={cn(
-          'edit-preview min-w-0 shrink-0 md:min-h-0 md:shrink md:px-[var(--layout-gutter)] md:pt-[26px] md:pb-[var(--layout-gutter)]',
+          'edit-preview min-w-0 shrink-0 md:min-h-0 md:shrink md:px-[var(--layout-gutter)] md:pt-[var(--layout-gutter)] md:pb-[var(--layout-gutter)]',
           keyboardOpen ? 'gap-0 p-2' : 'gap-2 p-3',
         )}
       >

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { configureExport, rearmAutoStart } from '@/features/export/store';
+import { configureExport, openResultCard, rearmAutoStart } from '@/features/export/store';
 import { ApiProblemError } from '@/shared/api/client';
 
 import { builtView, FINAL_ID, job, METRICS, REPORT, renderExport, stubApi, unbuiltView } from './fixtures';
@@ -228,6 +228,19 @@ test('test_10a_the_result_card_comes_back_for_a_new_video_only', async () => {
   next.build.final.artifact = { id: 'a_0final20000000000000000000', digest: '0'.repeat(64), cache_key: '0'.repeat(64) };
   renderExport(next, stubApi());
   expect(await screen.findByRole('dialog', { name: '영상을 다 만들었어요' })).toBeTruthy();
+});
+
+test('test_10a_a_seen_result_card_opens_again_when_the_edit_step_asks_for_it', async () => {
+  const seed = builtView();
+  renderExport(seed, stubApi());
+  await closeCard();
+  cleanup();
+  configureExport(null);
+
+  openResultCard(seed.video.id);
+  renderExport(builtView(), stubApi());
+  const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+  expect(within(card).getByRole('button', { name: 'mp4 저장' })).toBeTruthy();
 });
 
 test('test_10a_the_result_card_has_the_x_and_the_bottom_row_and_nothing_else_to_close', async () => {

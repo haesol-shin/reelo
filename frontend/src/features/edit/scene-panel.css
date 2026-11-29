@@ -70,17 +70,26 @@
   word-break: keep-all;
 }
 
+.edit-scope-title small::before {
+  content: "\00b7\00a0";
+}
+
 .edit-scope-title small {
+  white-space: nowrap;
   color: var(--sub);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-body);
 }
 
-@container (max-width: 25rem) {
+@container (max-width: 32rem) {
   .edit-scope-title {
     display: block;
     line-height: var(--size-control);
+  }
+
+  .edit-scope-title small::before {
+    content: none;
   }
 
   .edit-scope-title small {
@@ -253,6 +262,13 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-12);
+}
+
+/* Two named values need about 15rem each to show their value in full; a narrower panel stacks them. */
+@container (max-width: 30rem) {
+  .edit-field-group .settings-row__control {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .edit-field-button.button {

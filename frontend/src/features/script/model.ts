@@ -18,6 +18,19 @@ const SECONDS_PER_CHARACTER = 5;
 
 export const REGISTERS: readonly Register[] = ['friendly', 'neutral', 'casual'];
 
+/**
+ * The speech level a chat sentence asks for, or `null` when it names none.
+ * The script owns its tone, so a whole-script sentence about the tone goes to
+ * the tone preview instead of a line-by-line rewrite.
+ */
+export function requestedRegister(text: string): Register | null {
+  const value = text.toLowerCase();
+  if (/(반말|캐주얼|casual)/u.test(value)) return 'casual';
+  if (/(해요체|존댓말|친근|friendly|polite)/u.test(value)) return 'friendly';
+  if (/(설명체|격식|합니다체|중립|neutral|formal)/u.test(value)) return 'neutral';
+  return null;
+}
+
 export const DURATIONS: readonly TargetDuration[] = [30, 60, 120];
 
 /**

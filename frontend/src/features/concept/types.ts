@@ -30,6 +30,8 @@ export interface Attachment {
   url?: string;
   durationMs?: number;
   state: 'ready' | 'receiving' | 'failed';
+  /** The locale key of why a failed attachment did not go through. */
+  failure?: string;
 }
 
 export interface ConceptCatalog {

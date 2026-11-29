@@ -102,7 +102,7 @@ export function FirstScreen({
           <Composer
             face="first"
             label={t('shell.first.composerLabel')}
-            placeholder={t('shell.first.composerPlaceholder')}
+            placeholder={t('shell.first.composerPlaceholder', { length: t(`script.length.${duration}`) })}
             sendLabel={t('shell.first.send')}
             value={draft}
             onChange={onDraftChange}
@@ -158,7 +158,7 @@ export function FirstScreen({
                     {item.label[language]}
                   </span>
                   {topic === topicKey ? null : (
-                    <span className="mt-1 h-[18px] w-[200px] shrink-0 truncate text-[15px] leading-[18px] text-[var(--text-muted)]">
+                    <span className="mt-1 line-clamp-2 h-9 w-[200px] shrink-0 text-[15px] leading-[18px] text-[var(--text-muted)]">
                       {t('shell.first.cardExample', { topic })}
                     </span>
                   )}

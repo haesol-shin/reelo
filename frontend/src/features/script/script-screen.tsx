@@ -27,6 +27,7 @@ import { useLocale } from '@/shared/lib/i18n/locale';
 
 import {
   addLine,
+  acknowledgeLineFocus,
   applyRewrite,
   applyScriptSettings,
   applyToneScene,
@@ -77,12 +78,14 @@ function setCardDragImage(event: DragEvent<HTMLElement>, selector: string): void
 
 function LineBox({
   label,
+  lineId,
   placeholder,
   value,
   disabled,
   onChange,
 }: {
   label: string;
+  lineId: string;
   placeholder: string;
   value: string;
   disabled: boolean;
@@ -110,6 +113,7 @@ function LineBox({
       wrap="off"
       disabled={disabled}
       data-slot="script-line-input"
+      data-line-id={lineId}
       onChange={(event) => onChange(event.target.value)}
       className="script-line-input"
     />
@@ -188,6 +192,17 @@ export function ScriptScreen({
     cardRefs.current.get(highlighted)?.scrollIntoView?.({ block: 'nearest' });
   }, [highlighted, focusToken]);
 
+  // A just-added line takes the cursor, so the next keys land in it.
+  const focusLineId = snapshot?.focusLineId ?? null;
+  useEffect(() => {
+    if (focusLineId === null) {
+      return;
+    }
+    const inputs = document.querySelectorAll<HTMLTextAreaElement>('[data-slot="script-line-input"]');
+    Array.from(inputs).find((input) => input.dataset.lineId === focusLineId)?.focus();
+    acknowledgeLineFocus();
+  }, [focusLineId]);
+
   if (draftState !== 'ready' || snapshot === null ||
       (videoId !== null && snapshot.document.id !== videoId)) {
     return (
@@ -214,8 +229,8 @@ export function ScriptScreen({
   const confirmed = snapshot.confirmed;
   const confirming = snapshot.busy && snapshot.workingSceneId === null;
   const structureLocked =
-    snapshot.busy || snapshot.rewrite !== null || snapshot.tone !== null || snapshot.settings !== null;
-  const toneLocked = snapshot.busy || snapshot.rewrite !== null || snapshot.settings !== null;
+    snapshot.busy || snapshot.rewrites.length > 0 || snapshot.tone !== null || snapshot.settings !== null;
+  const toneLocked = snapshot.busy || snapshot.rewrites.length > 0 || snapshot.settings !== null;
   const toneValue = snapshot.tone?.to ?? script.register;
   const toneByScene = new Map<string, ToneSceneReview>(
     (snapshot.tone?.scenes ?? []).map((review) => [review.sceneId, review]),
@@ -242,11 +257,11 @@ export function ScriptScreen({
   }));
   const sceneItems = getScriptSceneCounts().map((count) => ({
     value: String(count),
-    label: String(count),
+    label: t('script.scenes.display', { count }),
   }));
   const toneItems = REGISTERS.map((register) => ({
     value: register,
-    label: t(`script.tone.${register}`),
+    label: t(`script.tone.name.${register}`),
   }));
 
   return (
@@ -334,7 +349,7 @@ export function ScriptScreen({
               }
               const number = index + 1;
               const working = snapshot.workingSceneId === sceneId;
-              const review = snapshot.rewrite?.sceneId === sceneId ? snapshot.rewrite : null;
+              const review = snapshot.rewrites.find((entry) => entry.sceneId === sceneId) ?? null;
               const toneReview = toneByScene.get(sceneId) ?? null;
               return (
                 <li
@@ -487,11 +502,11 @@ export function ScriptScreen({
                             size="36"
                             variant="ghost"
                             iconStart={<X aria-hidden size={16} />}
-                            onClick={dismissRewrite}
+                            onClick={() => dismissRewrite(sceneId)}
                           >
                             {t('script.review.keep')}
                           </Button>
-                          <Button size="36" iconStart={<Check aria-hidden size={16} />} onClick={applyRewrite}>
+                          <Button size="36" iconStart={<Check aria-hidden size={16} />} onClick={() => applyRewrite(sceneId)}>
                             {t('script.review.apply')}
                           </Button>
                         </div>
@@ -578,6 +593,7 @@ export function ScriptScreen({
                                   scene: number,
                                   line: lineIndex + 1,
                                 })}
+                                lineId={line.id}
                                 placeholder={t('script.line.placeholder')}
                                 value={line.display_text}
                                 disabled={confirming || working}

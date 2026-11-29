@@ -231,7 +231,7 @@ export function AppShell({
                   // 380 / 796 phone ratio of the layout tokens holds at every window size and engine.
                   style={{ width: 'calc(100cqh * 380 / 796)' }}
                 >
-                  <h2 className="mb-[14px] text-[22px] leading-[26px] font-bold text-[var(--text-strong)]">
+                  <h2 className="mb-[calc(14px-(var(--size-control)-26px)/2)] pt-[calc((var(--size-control)-26px)/2)] text-[22px] leading-[26px] font-bold text-[var(--text-strong)]">
                     {t('shell.conversation.title')}
                   </h2>
                   <div className="flex min-h-0 flex-1 flex-col gap-2">

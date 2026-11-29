@@ -49,9 +49,14 @@ export function SceneConfirm({
       }
     >
       <DialogClose
-        render={<CloseButton label={t('edit.preview.close')} className="absolute top-4 right-4" />}
+        render={<CloseButton label={t('edit.preview.close')} className="absolute -top-3 -right-3" />}
       />
       <div data-slot="scene-confirm" className="flex flex-col gap-3">
+        {missing === 0 ? null : (
+          <Notice>{t('edit.confirm.missing', { count: missing })}</Notice>
+        )}
+        {voiceNotice}
+        {edit.canStartVideo ? null : <Notice>{t('edit.error.notConfirmed')}</Notice>}
         <ol className="flex flex-col gap-1">
           {edit.scenes.map((scene, index) => (
             <li
@@ -71,11 +76,6 @@ export function SceneConfirm({
           <span className="font-bold">{t('edit.confirm.total')}</span>
           <span>{t('edit.confirm.totalValue', { seconds: edit.totalSeconds })}</span>
         </div>
-        {missing === 0 ? null : (
-          <Notice>{t('edit.confirm.missing', { count: missing })}</Notice>
-        )}
-        {voiceNotice}
-        {edit.canStartVideo ? null : <Notice>{t('edit.error.notConfirmed')}</Notice>}
       </div>
     </Dialog>
   );

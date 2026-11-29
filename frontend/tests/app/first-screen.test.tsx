@@ -159,3 +159,9 @@ test('test_10a_text_contents_reach_the_start_boundary_with_the_sentence', async 
     text: '원두는 신선도가 중요하다.',
   });
 });
+
+test('test_10a_the_example_in_the_box_follows_the_chosen_length', async () => {
+  await renderApp();
+
+  expect(await screen.findByPlaceholderText('예: 인터넷이 하루 멈춘다면? 1분 영상으로')).toBeTruthy();
+});

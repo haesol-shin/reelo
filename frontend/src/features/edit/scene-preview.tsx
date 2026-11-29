@@ -202,7 +202,7 @@ export function ScenePreview({ edit, collapsed }: { edit: EditValue; collapsed: 
               <CloseButton
                 label={t('edit.preview.close')}
                 data-slot="preview-close"
-                className="absolute top-4 right-4"
+                className="absolute -top-3 -right-3"
               />
             }
           />

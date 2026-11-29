@@ -350,7 +350,7 @@ test('test_26_the_tone_field_shows_the_old_and_new_line_and_blocks_the_step', as
   const screen = await openScript(page);
 
   await screen.getByRole('combobox', { name: '말투', exact: true }).click();
-  await page.getByRole('option', { name: '~합니다', exact: true }).click();
+  await page.getByRole('option', { name: '설명체', exact: true }).click();
 
   const previews = screen.locator('[data-slot="script-tone-preview"]');
   await expect(previews).toHaveCount(5);
@@ -364,7 +364,7 @@ test('test_26_the_tone_field_shows_the_old_and_new_line_and_blocks_the_step', as
   ).toContainText('말투를 바꿀지 먼저 정해 주세요.');
 
   await screen.getByRole('combobox', { name: '말투', exact: true }).click();
-  await page.getByRole('option', { name: '~해요', exact: true }).click();
+  await page.getByRole('option', { name: '해요체', exact: true }).click();
 
   await expect(previews).toHaveCount(0);
   await expect(screen.getByRole('button', { name: '이대로 영상 만들기', exact: true })).toBeEnabled();

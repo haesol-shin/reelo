@@ -113,6 +113,9 @@ export function rearmAutoStart(videoId: string): void {
 
 const SEEN_KEY = 's2s.export.cardSeen.';
 
+/** The video whose result card the user asked to see again from the edit step. */
+let cardRequested: string | null = null;
+
 function cardSeen(videoId: string): string | null {
   try {
     return window.sessionStorage.getItem(`${SEEN_KEY}${videoId}`);
@@ -218,7 +221,8 @@ async function settle(view: VideoView, mine: number, observed: Job | null): Prom
   }
   const artifactId = finalArtifactId(view);
   if (artifactId !== null) {
-    const open = state.cardOpen || cardSeen(videoId) !== artifactId;
+    const open = state.cardOpen || cardRequested === videoId || cardSeen(videoId) !== artifactId;
+    if (cardRequested === videoId) cardRequested = null;
     if (open) markCardSeen(videoId, artifactId);
     const runs = generation !== null && !history?.some((job) => job.id === generation.id)
       ? [generation, ...(history ?? [])]
@@ -285,6 +289,12 @@ export function reloadExport(): void {
 
 export function retryPrecheck(): void {
   if (state.view !== null && state.precheck.status !== 'running') runPrecheckFor(state.view, epoch);
+}
+
+/** Shows the result card again for a finished video, whichever screen asks. */
+export function openResultCard(videoId: string): void {
+  cardRequested = videoId;
+  if (state.videoId === videoId) patch({ cardOpen: true });
 }
 
 export function closeCard(): void {

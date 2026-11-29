@@ -97,7 +97,7 @@ export function SceneColumn({ edit }: { edit: EditValue }) {
   return (
     <aside
       data-slot="scene-column"
-      className="edit-scene-column hidden shrink-0 flex-col gap-3 rounded-l-[var(--radius-column)] bg-[var(--surface-muted)] pt-[26px] pr-0 pb-5 pl-[var(--layout-gutter)] md:flex"
+      className="edit-scene-column hidden shrink-0 flex-col gap-3 rounded-l-[var(--radius-column)] bg-[var(--surface-muted)] pt-[var(--layout-gutter)] pr-0 pb-5 pl-[var(--layout-gutter)] md:flex"
     >
       <h2 className="edit-column-title">
         <span>{t('edit.scene.list')}</span>

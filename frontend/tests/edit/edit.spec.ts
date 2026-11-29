@@ -348,12 +348,12 @@ test('test_10a_the_script_tone_is_decided_in_the_conversation', async ({ page })
   const tone = script.getByRole('combobox', { name: '말투' });
   const chat = page.locator('[data-slot="conversation"]');
   await tone.click();
-  await page.getByRole('option', { name: '~합니다', exact: true }).click();
+  await page.getByRole('option', { name: '설명체', exact: true }).click();
   await chat.getByRole('button', { name: '모두 취소' }).click();
   await expect(input).toHaveValue('커피 맛을 천천히 봐요.');
 
   await tone.click();
-  await page.getByRole('option', { name: '~합니다', exact: true }).click();
+  await page.getByRole('option', { name: '설명체', exact: true }).click();
   await chat.getByRole('button', { name: '모두 적용', exact: true }).click();
   await expect(script.locator('[data-slot="script-changed"]').first()).toHaveText('바뀜');
   await expect(input).toHaveValue('커피 맛을 천천히 봅니다.');

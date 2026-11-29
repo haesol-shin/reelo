@@ -23,12 +23,13 @@ function roParticle(value: string): string {
 /**
  * The first conversation reply on the concept step, naming the values the
  * draft settled. `settings` is the opening snapshot, so later edits do not
- * rewrite what the app said it picked.
+ * rewrite what the app said it picked; the story type is the one exception,
+ * read from `current` so the line never names a type the screen has left.
  */
-export function conceptGreeting(settings: Settings, t: Translate): string {
-  const cardId = cardIdForSettings(settings);
+export function conceptGreeting(settings: Settings, t: Translate, current: Settings = settings): string {
+  const cardId = cardIdForSettings(current);
   const story = cardId === null
-    ? valueLabel(settings.format.story_structure, t)
+    ? valueLabel(current.format.story_structure, t)
     : t(`concept.card.${cardId}`);
   const length = valueLabel(settings.target_duration_s, t);
   const scenes = t('concept.head.sceneCountValue', { count: settings.format.scene_count });

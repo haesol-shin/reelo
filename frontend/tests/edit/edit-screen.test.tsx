@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { HistoryButtons } from '@/app/shell/history-buttons';
 import { PlaceholderComposer } from '@/app/shell/composer';
@@ -62,7 +62,7 @@ function EditActions() {
           void edit.generateVideo(revision);
         }}>확인 후 생성</button>
       ) : null}
-      <EditTopBarStatus />
+      <EditTopBarStatus onShowResult={() => undefined} />
       <StillBuild edit={edit} />
     </>
   );
@@ -727,4 +727,112 @@ async function renderScreenWith(extra: ReactNode) {
   wrap(<><EditScreen />{extra}</>);
   await screen.findByRole('heading', { name: '장면 1' });
   return document.querySelector<HTMLElement>('[data-slot="scene-column"]') as HTMLElement;
+}
+
+test('test_ed2_an_audio_change_keeps_every_made_picture', async () => {
+  const api = createMockEditApi(view);
+  const first = view.video.scene_order[0] ?? '';
+  const before = await api.load('v_test');
+  expect(before.build.scenes[first]?.still.state).toBe('fresh');
+  await api.change('v_test', {
+    base_revision: before.video.revision,
+    source: 'direct',
+    target: { scene_id: null, pointer: null },
+    ops: [{ op: 'set', path: '/settings/audio/voice', value: { id: 'mock_voice_1', revision: 'r' }, origin: 'user' }],
+  });
+  const after = await api.load('v_test');
+  expect(after.video.revision).toBe(before.video.revision + 1);
+  expect(after.build.scenes[first]?.still.state).toBe('fresh');
+  expect(after.build.scenes[first]?.still.artifact).not.toBeNull();
+});
+
+test('test_ed2_a_scene_change_drops_only_that_scenes_picture', async () => {
+  const api = createMockEditApi(view);
+  const [first = '', second = ''] = view.video.scene_order;
+  const before = await api.load('v_test');
+  await api.change('v_test', {
+    base_revision: before.video.revision,
+    source: 'direct',
+    target: { scene_id: second, pointer: null },
+    ops: [{ op: 'set', path: `/scenes/${second}/visual/background_id`, value: 'bg_stars', origin: 'user' }],
+  });
+  const after = await api.load('v_test');
+  expect(after.build.scenes[first]?.still.state).toBe('fresh');
+  expect(after.build.scenes[second]?.still.state).toBe('missing');
+});
+
+test('test_ed2_chat_changes_the_expression_by_the_name_the_list_shows', async () => {
+  const api = createMockEditApi(view);
+  const first = view.video.scene_order[0] ?? '';
+  const before = await api.load('v_test');
+  const job = await api.sendMessage('v_test', {
+    base_revision: before.video.revision,
+    text: '표정을 놀란 얼굴로 바꿔 줘',
+    target: { scene_id: first, pointer: null },
+  });
+  await api.readJob(job.id);
+  const done = await api.readJob(job.id);
+  expect(done.state).toBe('succeeded');
+  expect((done.result as { change_id: string | null }).change_id).not.toBeNull();
+  const after = await api.load('v_test');
+  expect(after.video.scenes[first]?.visual?.characters[0]?.expression_id).toBe('expr_surprised');
+});
+
+test('test_ed2_chat_with_no_listed_value_still_says_nothing_to_change', async () => {
+  const api = createMockEditApi(view);
+  const first = view.video.scene_order[0] ?? '';
+  const before = await api.load('v_test');
+  const job = await api.sendMessage('v_test', {
+    base_revision: before.video.revision,
+    text: '이 장면을 더 짧게',
+    target: { scene_id: first, pointer: null },
+  });
+  await api.readJob(job.id);
+  const done = await api.readJob(job.id);
+  expect((done.result as { change_id: string | null }).change_id).toBeNull();
+});
+
+test('test_ed2_the_progress_window_opens_by_itself_when_making_starts_and_the_chip_reopens_it', async () => {
+  wrap(<EditActions />);
+  await startVideo();
+  fireEvent.click(await screen.findByRole('button', { name: '확인 후 생성' }));
+  const dialog = await screen.findByRole('dialog', { name: '영상을 만들고 있어요' }, { timeout: 5000 });
+  fireEvent.click(within(dialog).getByRole('button', { name: /닫기/ }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '영상을 만들고 있어요' })).toBeNull());
+  fireEvent.click(await screen.findByRole('button', { name: /영상 만드는 중/ }));
+  expect(await screen.findByRole('dialog', { name: '영상을 만들고 있어요' })).toBeTruthy();
+});
+
+test('test_ed2_a_finished_video_chip_window_offers_the_result_card_again', async () => {
+  const onShowResult = vi.fn();
+  wrap(
+    <>
+      <EditNextAction />
+      <EditActionsWith onShowResult={onShowResult} />
+    </>,
+  );
+  await startVideo();
+  fireEvent.click(await screen.findByRole('button', { name: '확인 후 생성' }));
+  const chip = await screen.findByRole('button', { name: '영상이 완성됐어요' }, { timeout: 12000 });
+  fireEvent.click(chip);
+  const dialog = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+  fireEvent.click(within(dialog).getByRole('button', { name: '영상을 보고 저장하기' }));
+  expect(onShowResult).toHaveBeenCalledTimes(1);
+}, 20000);
+
+function EditActionsWith({ onShowResult }: { onShowResult: () => void }) {
+  const edit = useEdit();
+  return (
+    <>
+      {edit.confirmedForOutput && edit.video !== null ? (
+        <button onClick={() => {
+          const revision = edit.video?.revision;
+          if (revision === undefined) return;
+          edit.acknowledgeOutput();
+          void edit.generateVideo(revision);
+        }}>확인 후 생성</button>
+      ) : null}
+      <EditTopBarStatus onShowResult={onShowResult} />
+    </>
+  );
 }

@@ -131,6 +131,29 @@
   display: none;
 }
 
+.field-menu[data-columns] {
+  width: max(var(--anchor-width), calc(var(--field-columns) * var(--space-48) * 2.5));
+}
+
+.field-menu[data-columns] .field-menu__list {
+  display: grid;
+  grid-template-columns: repeat(var(--field-columns), minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.field-menu[data-columns] .field-item + .field-item {
+  margin-top: 0;
+}
+
+.field-menu[data-columns] .field-item {
+  justify-content: center;
+  padding-inline: var(--space-8);
+}
+
+.field-menu[data-columns] .field-item__indicator {
+  display: none;
+}
+
 .field-menu[data-starting-style],
 .field-menu[data-ending-style] {
   opacity: 0;

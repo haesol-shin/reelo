@@ -9,10 +9,10 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
-import { AlertTriangle, Check, FileText, Film, Info, Link2, Music, Plus, X } from 'lucide-react';
+import { AlertTriangle, Check, FileText, Film, Info, Link2, Music, Plus, RotateCw, X } from 'lucide-react';
 
 import type { Language } from '@/shared/api/client';
-import { chatProposal } from '@/features/concept/model';
+import { chatProposal, isConceptLockedPath } from '@/features/concept/model';
 import {
   applyConceptPlan,
   getConceptSnapshot,
@@ -36,13 +36,25 @@ import {
   type Deployment,
 } from '@/features/concept/attachments';
 import type { Attachment, ConceptSnapshot } from '@/features/concept/types';
-import { sceneNumber as scriptSceneNumber } from '@/features/script/model';
-import { clearTarget as clearScriptTarget, rewriteScene, stopRewrite, syncScriptSettings, useScript } from '@/features/script/store';
+import { requestedRegister, sceneNumber as scriptSceneNumber } from '@/features/script/model';
+import {
+  clearTarget as clearScriptTarget,
+  getScriptSnapshot,
+  postScriptAppMessage,
+  postScriptUserMessage,
+  rewriteScene,
+  rewriteScript,
+  setRegister,
+  stopRewrite,
+  syncScriptSettings,
+  useScript,
+} from '@/features/script/store';
 import { LANGUAGES } from '@/shared/lib/i18n/catalog';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { useLoad } from '@/shared/lib/use-load';
 import { Button } from '@/components/Button/Button';
 import { Chip } from '@/components/Chip/Chip';
+import { FileChip } from '@/components/FileChip/FileChip';
 import { CloseButton } from '@/components/CloseButton/CloseButton';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { SendButton } from '@/components/SendButton/SendButton';
@@ -143,19 +155,52 @@ function AttachmentChip({
   attachment,
   disabled,
   onRemove,
+  onRetry,
 }: {
   attachment: Attachment;
   disabled: boolean;
   onRemove: () => void;
+  onRetry: () => void;
 }) {
   const { t } = useLocale();
   const showsDuration = attachment.kind === 'reference' || attachment.kind === 'bgm';
-  const status =
-    attachment.state === 'receiving'
-      ? t('concept.composer.linkReceiving')
-      : attachment.state === 'failed'
-        ? t('concept.composer.linkFailed')
-        : null;
+  const remove = (
+    <CloseButton
+      size="sm"
+      label={t('concept.composer.attachmentRemove', { name: attachment.name })}
+      disabled={disabled}
+      onClick={onRemove}
+    />
+  );
+
+  if (attachment.state === 'failed') {
+    return (
+      <span
+        data-slot="composer-attachment"
+        data-kind={attachment.kind}
+        data-attachment-state="failed"
+        className="inline-flex max-w-full"
+      >
+        <FileChip
+          name={attachment.name}
+          state="error"
+          lead={<AttachmentIcon kind={attachment.kind} />}
+          detail={t(attachment.failure ?? 'concept.composer.linkFailed')}
+          remove={remove}
+          retry={(
+            <IconButton
+              size="compact"
+              label={t('concept.composer.attachmentRetry', { name: attachment.name })}
+              disabled={disabled}
+              onClick={onRetry}
+            >
+              <RotateCw aria-hidden="true" />
+            </IconButton>
+          )}
+        />
+      </span>
+    );
+  }
 
   const detail = [
     t(KIND_LABEL_KEYS[attachment.kind]),
@@ -164,7 +209,7 @@ function AttachmentChip({
         ? t('concept.composer.durationUnknown')
         : formatDurationMs(attachment.durationMs)
       : null,
-    status,
+    attachment.state === 'receiving' ? t('concept.composer.linkReceiving') : null,
   ].filter((part) => part !== null);
 
   return (
@@ -175,18 +220,9 @@ function AttachmentChip({
       className="inline-flex max-w-full"
     >
       <Chip
-        state={
-          attachment.state === 'receiving' ? 'loading' : attachment.state === 'failed' ? 'error' : 'default'
-        }
+        state={attachment.state === 'receiving' ? 'loading' : 'default'}
         lead={<AttachmentIcon kind={attachment.kind} />}
-        remove={
-          <CloseButton
-            size="sm"
-            label={t('concept.composer.attachmentRemove', { name: attachment.name })}
-            disabled={disabled}
-            onClick={onRemove}
-          />
-        }
+        remove={remove}
       >
         {[attachment.name, ...detail].join(' · ')}
       </Chip>
@@ -549,19 +585,29 @@ function ComposerBox({
       updateAttachments(attachmentsRef.current.filter((attachment) => !sent.has(attachment.id)));
     } catch (failure) {
       const code = payload.some((attachment) => attachment.kind === 'link') ? errorCode(failure) : null;
-      setError(
-        code !== null && LINK_FAILURES.has(code) ? t(`concept.composer.link.${code}`) : t('concept.composer.sendFailed'),
-      );
+      const known = code !== null && LINK_FAILURES.has(code);
+      setError(t(known ? `concept.composer.link.${code}` : 'concept.composer.sendFailed'));
+      const reasonKey = known ? `concept.composer.link.${code}` : 'concept.composer.linkFailed';
       updateAttachments(
         attachmentsRef.current.map((attachment) =>
           attachment.kind === 'link' && attachment.state === 'receiving'
-            ? { ...attachment, state: 'failed' }
+            ? { ...attachment, state: 'failed', failure: reasonKey }
             : attachment,
         ),
       );
     } finally {
       setSubmitting(false);
     }
+  };
+
+  // A failed link goes out again with the same text and the other attachments.
+  const retryAttachment = (id: string) => {
+    updateAttachments(
+      attachmentsRef.current.map((attachment) =>
+        attachment.id === id ? { ...attachment, state: 'receiving', failure: undefined } : attachment,
+      ),
+    );
+    void submit();
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -688,6 +734,7 @@ function ComposerBox({
                   attachmentsRef.current.filter((item) => item.id !== attachment.id),
                 )
               }
+              onRetry={() => retryAttachment(attachment.id)}
             />
           ))}
         </div>
@@ -1104,6 +1151,12 @@ function EditComposer({
   );
 }
 
+/**
+ * The script conversation. A scene chip aims a sentence at that scene; with no
+ * chip the sentence is about the whole script: a tone goes to the tone
+ * preview, a concept value that is already locked is answered plainly, and
+ * anything else is asked of every scene in turn.
+ */
 function ScriptComposer({ rest }: {
   rest: Omit<ComposerBoxProps, 'value' | 'onChange' | 'onSubmit' | 'disabled'>;
 }) {
@@ -1114,36 +1167,56 @@ function ScriptComposer({ rest }: {
   const sceneId = script?.targetSceneId ?? null;
   const number = sceneId === null || script === null ? null : scriptSceneNumber(script.document, sceneId);
   const rewriting = script?.workingSceneId != null;
-  // Chat reaches the server by direct apply or by a confirmed plan; either moves the concept revision.
+  // Concept chat reaches the server by direct apply or by a confirmed plan; either moves the concept revision.
   const conceptRevision = concept?.document.revision ?? null;
-  const scriptIdle = script !== null && !script.busy && script.rewrite === null && script.tone === null && script.settings === null;
+  const scriptIdle = script !== null && !script.busy && script.rewrites.length === 0 && script.tone === null && script.settings === null;
   useEffect(() => {
     if (conceptRevision !== null) void syncScriptSettings(conceptRevision);
   }, [conceptRevision, scriptIdle]);
+  const send = (text: string) => {
+    if (script === null) return;
+    postScriptUserMessage(text, sceneId);
+    if (sceneId !== null) {
+      void rewriteScene(sceneId, text);
+      return;
+    }
+    const register = requestedRegister(text);
+    if (register !== null) {
+      if (register === script.document.register) {
+        postScriptAppMessage('script.chat.sameTone');
+        return;
+      }
+      setRegister(register);
+      if (getScriptSnapshot()?.tone == null) postScriptAppMessage('script.tone.none');
+      return;
+    }
+    const locksConcept = concept !== null && concept.document.confirmed &&
+      chatProposal(concept.document.settings, text, null).ops.some((op) => isConceptLockedPath(op.path));
+    if (locksConcept) {
+      postScriptAppMessage('script.chat.conceptLocked');
+      return;
+    }
+    void rewriteScript(text);
+  };
   return (
     <div className="flex w-full flex-col gap-2">
-      {concept === null ? null : <ValueChatResult snapshot={concept} />}
       {script?.unsupported.map((text, index) => <p key={index} role="status">{text}</p>)}
       <Composer
         {...rest}
         face="chat"
         value={value}
         onChange={setValue}
-        disabled={script === null || (!rewriting && (
-          script.busy || script.rewrite !== null || script.tone !== null || script.settings !== null ||
-          concept?.busy === true || concept?.pending != null || (sceneId === null && concept === null)
-        ))}
-        textOnly={sceneId !== null}
+        disabled={script === null || (!rewriting && !scriptIdle)}
+        textOnly
         cancelActive={rewriting}
         onCancel={rewriting ? stopRewrite : undefined}
-        onSubmit={async (attachments) => {
+        onSubmit={() => {
           const text = value.trim();
-          if (rewriting) return;
-          if (sceneId === null) await sendConcept(text, attachments);
-          else await rewriteScene(sceneId, text);
+          if (rewriting || text === '') return;
           setValue('');
+          send(text);
         }}
-        placeholder={t(number === null ? 'edit.composer.placeholder' : 'edit.composer.scenePlaceholder')}
+        placeholder={t(number === null ? 'script.composer.placeholder' : 'edit.composer.scenePlaceholder')}
         targetChip={number === null ? null : {
           label: t('edit.chat.target', { number }),
           removeLabel: t('edit.chat.targetRemove'),

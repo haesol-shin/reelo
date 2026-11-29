@@ -48,3 +48,16 @@ test('test_5_the_first_reply_identifies_an_unchanged_character', async () => {
   expect(conceptGreeting(value, t)).toContain('그림체는 픽셀로 골랐어요.');
   expect(conceptGreeting(value, t)).toContain('캐릭터는 그대로 두었어요.');
 });
+
+test('test_5_the_story_line_names_the_type_the_screen_shows_now', async () => {
+  const opening = await settings();
+  const current = structuredClone(opening);
+  current.format.story_structure = 'hypothetical';
+  current.format.card_id = 'what_if';
+
+  const greeting = conceptGreeting(opening, t, current);
+
+  expect(greeting).toContain('이야기 방식은 만약 ~라면?으로 골랐어요.');
+  expect(greeting).not.toContain('딱 3가지만');
+  expect(greeting).toContain('길이는');
+});

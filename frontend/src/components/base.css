@@ -50,7 +50,12 @@
   --icon-ink-mark: 0.0833;
 }
 
-.hit-area {
+/*
+ * A positioned utility such as `absolute` on the same element places the part
+ * itself, so the touch-target pseudo element only needs `relative` when nothing
+ * else positions it.
+ */
+.hit-area:not(:where(.absolute, .fixed, .sticky)) {
   position: relative;
 }
 
