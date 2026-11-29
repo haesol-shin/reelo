@@ -1385,7 +1385,10 @@ test('test_10a_result_card_follows_the_decided_layout', async ({ page }) => {
 
   await galleryReady(page, 'result-card', 3);
   const reopened = await frameOf(page, selector);
-  await reopened.getByRole('button', { name: '닫고 편집으로' }).press('Escape');
+  const reopenedClose = reopened.getByRole('button', { name: '닫고 편집으로' });
+  await reopenedClose.hover();
+  await expect(reopened.getByRole('tooltip', { name: '닫고 편집으로' })).toBeVisible();
+  await reopenedClose.press('Escape');
   await expect(reopened.locator('[role=dialog]')).toHaveCount(0);
 });
 

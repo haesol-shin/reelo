@@ -93,7 +93,7 @@ const DECIDED = {
   text: ['13px', '15px', '17px', '22px', '34px', '12px'],
   lineHeight: ['46px', '30px', '26px', '22px'],
   weight: ['400', '700'],
-  space: ['4px', '8px', '12px', '16px', '20px', '24px', '36px', '48px'],
+  space: ['4px', '8px', '12px', '16px', '20px', '24px', '28px', '36px', '48px'],
   control: ['44px', '480px'],
   radius: ['36px', '28px', '24px', '22px', '18px', '16px', '12px', '8px', '999px', '0px'],
   shadow: ['none', '0 12px 32px rgba(0, 0, 0, 0.16)', '-12px 0 32px rgba(0, 0, 0, 0.1)'],
