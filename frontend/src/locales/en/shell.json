@@ -13,6 +13,7 @@
   "conversation.conceptDefaultBoth": "I left the {first} and {second} unchanged.",
   "conversation.conceptDefaultOne": "I left {name} unchanged.",
   "conversation.conceptLength": "The length is {length} with {scenes} scenes.",
+  "conversation.conceptSaved": "I applied your saved settings.",
   "conversation.conceptStory": "I picked {value} for the story format.",
   "conversation.conceptStyle": "I picked {value} for the art style.",
   "conversation.conceptWaiting": "I am writing a concept draft from the sentence. The values may change when it is done.",

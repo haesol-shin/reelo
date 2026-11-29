@@ -205,7 +205,7 @@ test('test_6_style_jobs_review_values_without_confirming_concept', async ({ page
   const dialog = page.getByRole('dialog', { name: '말로 만들기' });
   await dialog.getByRole('textbox').fill('눈을 가늘게');
   await dialog.getByRole('button', { name: '작업 시작', exact: true }).click();
-  const review = concept.getByRole('region', { name: '바뀌는 값과 영향' });
+  const review = composer(page).getByRole('region', { name: '바뀌는 값과 영향' });
   await expect(review).toBeVisible();
   await expect(review).toContainText('그림체');
   await expect(review).toContainText('확정 상태는 바뀌지 않아요.');
@@ -235,7 +235,9 @@ test('test_7_unsupported_requests_remain_visible_without_a_change', async ({ pag
   const concept = await start(page);
   await composer(page).getByRole('textbox').fill('실제 사람 사진으로 춤추는 영상을 만들어 줘');
   await composer(page).getByRole('button', { name: '보내기', exact: true }).click();
-  await expect(concept.getByText('처리하지 못한 내용', { exact: true })).toBeVisible();
+  await expect(composer(page).getByText('처리하지 못한 내용', { exact: false })).toBeVisible();
+  // The card list leaves the result to the conversation.
+  await expect(concept.getByText('처리하지 못한 내용')).toHaveCount(0);
 });
 
 test('test_4_cards_have_fixed_height_selection_and_no_outline', async ({ page }) => {

@@ -155,7 +155,9 @@ export interface JobUsage {
 
 export function jobUsageMetrics(videoId: string, jobs: readonly Job[] | null): JobUsage {
   let durationMs: number | null = null;
+  // The scenes the latest run made: earlier runs made theirs for earlier versions of the video.
   let rebuilt: Set<string> | null = null;
+  let rebuiltAt = '';
   let input = 0;
   let output = 0;
   let hasUsage = false;
@@ -178,9 +180,9 @@ export function jobUsageMetrics(videoId: string, jobs: readonly Job[] | null): J
       if (Number.isFinite(elapsed) && elapsed >= 0) durationMs = (durationMs ?? 0) + elapsed;
     }
     const scenes = rebuiltScenes(job);
-    if (scenes !== null) {
-      rebuilt ??= new Set();
-      for (const id of scenes) rebuilt.add(id);
+    if (scenes !== null && job.created_at >= rebuiltAt) {
+      rebuilt = new Set(scenes);
+      rebuiltAt = job.created_at;
     }
   }
   return {

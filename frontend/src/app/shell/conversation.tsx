@@ -2,6 +2,7 @@ import { Check, X } from 'lucide-react';
 
 import { Button } from '@/components/Button/Button';
 import { conceptGreeting } from '@/features/concept/greeting';
+import { catalogStyleName } from '@/features/concept/labels';
 import { useConcept } from '@/features/concept/store';
 import { ChatAppLine, ChatLog, ChatUserLine, EditChatHistory } from '@/features/edit/chat-history';
 import { useEditOptional } from '@/features/edit/edit-context';
@@ -26,7 +27,7 @@ export function ConversationLog({
   sentence: string | null;
   draftWaiting: boolean;
 }) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const edit = useEditOptional();
   const script = useScript();
   const concept = useConcept();
@@ -57,7 +58,12 @@ export function ConversationLog({
       {ready ? (
         <ChatAppLine muted>
           {stage === 'concept'
-            ? concept === null ? null : conceptGreeting(concept.opening, t, concept.document.settings)
+            ? concept === null ? null : conceptGreeting(
+              concept.opening,
+              t,
+              concept.document.settings,
+              catalogStyleName(concept.catalog, concept.opening.visual.art_style, language) ?? undefined,
+            )
             : t(`shell.conversation.${stage}`)}
         </ChatAppLine>
       ) : null}

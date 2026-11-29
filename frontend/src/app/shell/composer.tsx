@@ -1167,6 +1167,19 @@ function ScriptComposer({ rest }: {
   const sceneId = script?.targetSceneId ?? null;
   const number = sceneId === null || script === null ? null : scriptSceneNumber(script.document, sceneId);
   const rewriting = script?.workingSceneId != null;
+  // Aiming a scene from its menu hands the cursor to the box. The menu returns its own
+  // focus when it closes, so the box takes it after that.
+  const box = useRef<HTMLDivElement>(null);
+  const targetToken = script?.targetToken ?? 0;
+  const seenToken = useRef(targetToken);
+  useEffect(() => {
+    if (targetToken === seenToken.current) return undefined;
+    seenToken.current = targetToken;
+    const timer = window.setTimeout(() => {
+      box.current?.querySelector<HTMLTextAreaElement>('[data-slot="composer-input"]')?.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [targetToken]);
   // Concept chat reaches the server by direct apply or by a confirmed plan; either moves the concept revision.
   const conceptRevision = concept?.document.revision ?? null;
   const scriptIdle = script !== null && !script.busy && script.rewrites.length === 0 && script.tone === null && script.settings === null;
@@ -1199,7 +1212,7 @@ function ScriptComposer({ rest }: {
     void rewriteScript(text);
   };
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div ref={box} className="flex w-full flex-col gap-2">
       {script?.unsupported.map((text, index) => <p key={index} role="status">{text}</p>)}
       <Composer
         {...rest}
@@ -1313,7 +1326,7 @@ function ValueChatResult({ snapshot }: { snapshot: ConceptSnapshot }) {
           {snapshot.notes.map((note, index) => <p key={`n${index}`}>{note}</p>)}
           {snapshot.unsupported.map((text, index) => <p key={`u${index}`}>{t('concept.unsupported')}: {text}</p>)}
           {snapshot.pending?.status === 'proposed' ? (
-            <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} />
+            <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} catalog={snapshot.catalog} />
           ) : null}
         </details>
       )}

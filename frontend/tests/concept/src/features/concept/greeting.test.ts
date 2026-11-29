@@ -61,3 +61,41 @@ test('test_5_the_story_line_names_the_type_the_screen_shows_now', async () => {
   expect(greeting).not.toContain('딱 3가지만');
   expect(greeting).toContain('길이는');
 });
+
+test('test_5_a_video_started_from_saved_settings_says_so_once_and_names_the_saved_style', async () => {
+  const api = createMockConceptApi();
+  const base = (await api.create({ topic: '저장 기준', language: 'ko', duration: 30 })).settings;
+  const flat = api.catalogValue().styles.find((item) => item.ref.id === 'flat')?.ref;
+  if (flat === undefined) throw new Error('The mock catalog has no flat style');
+  const { audio, caption, extra_instructions, format, locks, motion, visual } = base;
+  const saved = {
+    audio,
+    caption: {
+      font_id: caption.font_id,
+      highlight: caption.highlight,
+      mode: caption.mode,
+      position: caption.position,
+      typing_sound: caption.typing_sound,
+    },
+    extra_instructions,
+    format,
+    locks,
+    motion,
+    visual: { ...visual, art_style: flat },
+  };
+  const opened = (await createMockConceptApi().create({ topic: '다음 영상', language: 'ko', duration: 30, saved })).settings;
+  expect(opened.visual.art_style.id).toBe('flat');
+  expect(opened.origins['/visual/art_style']).toBe('preset');
+
+  const reply = conceptGreeting(opened, t);
+  expect(reply.split('저장해 둔 설정을 적용했어요.')).toHaveLength(2);
+  expect(reply).toContain('그림체는 플랫으로 골랐어요.');
+  // A video with no saved settings never claims them.
+  expect(conceptGreeting(base, t)).not.toContain('저장해 둔 설정');
+});
+
+test('test_5_a_style_the_locale_has_no_name_for_shows_the_name_of_its_card', async () => {
+  const value = await settings();
+  value.origins['/visual/art_style'] = 'user';
+  expect(conceptGreeting(value, t, value, '손그림')).toContain('그림체는 손그림으로 골랐어요.');
+});

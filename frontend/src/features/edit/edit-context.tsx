@@ -105,6 +105,8 @@ interface EditState {
   reorder: ReorderReview | null;
   job: Job | null;
   entryPreview: boolean;
+  /** Changed scenes are being drawn again while the user keeps editing. */
+  redrawing: boolean;
   jobReadFailed: boolean;
   confirmedForOutput: boolean;
   finishedGeneration: string | null;
@@ -139,6 +141,7 @@ const INITIAL: EditState = {
   reorder: null,
   job: null,
   entryPreview: false,
+  redrawing: false,
   jobReadFailed: false,
   confirmedForOutput: false,
   finishedGeneration: null,
@@ -173,6 +176,7 @@ type EditAction =
   | { type: 'reorder-review'; review: ReorderReview | null }
   | { type: 'busy'; value: boolean }
   | { type: 'job'; job: Job | null }
+  | { type: 'redrawing'; value: boolean }
   | { type: 'entry-preview-finished' }
   | { type: 'job-read-failed' }
   | { type: 'output-confirmed'; value: boolean }
@@ -301,6 +305,8 @@ function reducer(state: EditState, action: EditAction): EditState {
           ? state.finishedGeneration
           : null,
       };
+    case 'redrawing':
+      return { ...state, redrawing: action.value };
     case 'entry-preview-finished':
       return { ...state, job: null, entryPreview: false };
     case 'job-read-failed':
@@ -344,6 +350,8 @@ function reducer(state: EditState, action: EditAction): EditState {
 export interface SceneProgress {
   id: string;
   state: 'done' | 'running' | 'waiting';
+  /** A finished scene the run left as it was, so it is not counted as made again. */
+  kept: boolean;
 }
 
 /** One settings value the sound and caption tabs write, as a path under the video. */
@@ -403,6 +411,8 @@ export interface EditValue {
   reorder: ReorderReview | null;
   phase: EditPhase;
   entryPreview: boolean;
+  /** Changed scenes are being drawn again; the edit stays open. */
+  redrawing: boolean;
   canPreviewChange: boolean;
   actionError: string | null;
   /** The semantic checks the last rejected change failed, as the server lists them. */
@@ -637,6 +647,9 @@ export function EditProvider({
   const chatStopping = useRef(false);
   const scenePreview = useRef<string | null>(null);
   const previewEntryEnabled = useRef(previewOnEntry);
+  // The revision the screen opened on and the last picture set drawn again, so a failed draw is not tried over and over.
+  const openedRevision = useRef<number | null>(null);
+  const redrawKey = useRef('');
   const chatQueue = useRef<ChatRequest[]>([]);
   const revisionRef = useRef<number | null>(null);
   const generationSubmitting = useRef(false);
@@ -716,6 +729,7 @@ export function EditProvider({
         const pending = view.pending_change === null ? null : await api.readChange(view.pending_change);
         if (cancelled || epoch !== videoEpoch.current) return;
         const selected = selectedFor(view, readStorage(storageKey(videoId)));
+        openedRevision.current = view.video.revision;
         let resumed: Job | null = null;
         let resumeFailed = false;
         let entryPreview = false;
@@ -919,6 +933,42 @@ export function EditProvider({
     return undefined;
   }, [api, logChatResult, refresh, state.entryPreview, state.job, videoId]);
 
+  // A scene a change touched keeps its last picture while the new one is drawn,
+  // through the same preview the screen starts on entry. The edit stays open meanwhile.
+  useEffect(() => {
+    const view = state.view;
+    if (!active || videoId === null || view === null || !previewEntryEnabled.current) return;
+    if (view.video.id !== videoId || view.video.revision === openedRevision.current) return;
+    if (state.loading || state.entryPreview || state.redrawing || state.pending !== null ||
+      state.reorder !== null || scenePreview.current !== null || view.open_jobs.length > 0) return;
+    if (state.job !== null && (state.job.kind !== 'generate' || jobInFlight(state.job))) return;
+    if (!canPreviewStage(view)) return;
+    const missing = view.video.scene_order.filter(
+      (id) => !stillIsReady(view.build, id) && view.build.scenes[id]?.still.state !== 'failed',
+    );
+    const key = `${videoId}:${view.video.revision}:${missing.join(',')}`;
+    if (missing.length === 0 || redrawKey.current === key) return;
+    redrawKey.current = key;
+    const epoch = videoEpoch.current;
+    const live = () => epoch === videoEpoch.current;
+    dispatch({ type: 'redrawing', value: true });
+    void (async () => {
+      try {
+        let job = await api.previewScenes(videoId, view.video.revision, missing);
+        while (live() && jobInFlight(job)) {
+          await new Promise((resolve) => window.setTimeout(resolve, 300));
+          if (live()) job = await api.readJob(job.id);
+        }
+        if (live()) await refresh();
+      } catch {
+        // The stale picture stays; the next change tries again.
+      } finally {
+        if (live()) dispatch({ type: 'redrawing', value: false });
+      }
+    })();
+  }, [active, api, refresh, state.entryPreview, state.job, state.loading, state.pending, state.redrawing,
+    state.reorder, state.view, videoId]);
+
   useEffect(() => {
     const initial = state.chatJob;
     if (!active || initial === null) return undefined;
@@ -1075,6 +1125,11 @@ export function EditProvider({
   }, [active, api, layoutId, loadedVideoId, videoId]);
 
   const value = useMemo<Omit<EditValue, 'bgmWork'>>(() => {
+    // Once the run has reported what it made, a scene it did not make was kept.
+    const madeByRun = state.job?.kind === 'generate' &&
+      (state.job.state === 'succeeded' || state.job.stages.some((stage) => stage.stage === 'clip' && stage.state === 'done'))
+      ? new Set(state.job.stages.flatMap((stage) => stage.rebuilt_scene_ids))
+      : null;
     const progressScenes: SceneProgress[] = scenes.map((scene, index) => ({
       id: scene.id,
       state:
@@ -1083,6 +1138,7 @@ export function EditProvider({
           : index === done && clipRunning
             ? 'running'
             : 'waiting',
+      kept: index < done && madeByRun !== null && madeByRun.size > 0 && !madeByRun.has(scene.id),
     }));
 
     const selectScene = (id: string) => {
@@ -1509,6 +1565,7 @@ export function EditProvider({
       reorder: state.reorder,
       phase,
       entryPreview: state.entryPreview,
+      redrawing: state.redrawing,
       job: state.job,
       jobReadFailed: state.jobReadFailed,
       jobWaiting: (state.job !== null && jobInFlight(state.job)) ||
@@ -1637,6 +1694,7 @@ export const EMPTY_EDIT_VALUE: EditValue = {
   reorder: null,
   phase: 'idle',
   entryPreview: false,
+  redrawing: false,
   job: null,
   jobReadFailed: false,
   jobWaiting: false,

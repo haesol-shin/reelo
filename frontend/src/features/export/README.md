@@ -12,7 +12,7 @@ The workspace owns the current video and stage. Export checks that the edit snap
 
 ## Top bar seat
 
-`ExportNextAction` is the 「mp4 저장」 button. It stays dimmed with a reason until the current video's result is ready.
+`ExportNextAction` is the 「자막 저장」 and 「mp4 저장」 pair. It stays dimmed with a reason until the current video's result is ready. The edit step's top bar shows the same pair (`SaveActions`) while a finished video exists and nothing has changed since, and the make button returns with the first change.
 
 ## Time and usage
 

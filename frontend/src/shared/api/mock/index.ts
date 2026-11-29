@@ -11,7 +11,7 @@ import {
   type VideoView,
 } from '../client';
 import { confirmedMockScripts, withMockScript, withMockStory, withMockStoryStills } from './story';
-import { editedVideoSettings } from './video-settings';
+import { conceptSettings, editedVideoSettings } from './video-settings';
 
 interface Fixture {
   operationId: string;
@@ -118,6 +118,7 @@ export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()):
   const presets = new Map<string, Preset>();
   let sequence = 0;
   editedVideoSettings.clear();
+  conceptSettings.clear();
   confirmedMockScripts.clear();
   const nextId = (prefix: string) => `${prefix}_${(++sequence).toString(32).padStart(25, '0')}`;
   let groups: PrepareGroup[] | null = null;
@@ -172,7 +173,10 @@ export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()):
       const { video_id: videoId, name } = request.body as { video_id: string; name: string };
       const video = videos.get(videoId)?.created;
       if (video?.project_id !== id) return { status: 404, headers: {}, body: null };
-      const { audio, caption, extra_instructions, format, locks, motion, visual } = editedVideoSettings.get(videoId) ?? video.settings;
+      const picked = conceptSettings.get(videoId);
+      const edited = editedVideoSettings.get(videoId) ?? video.settings;
+      const { audio, caption, extra_instructions, locks, motion } = edited;
+      const { format, visual } = picked ?? edited;
       const { font_id, highlight, mode, position, typing_sound } = caption;
       const preset: Preset = {
         ...(fixture.body as Preset),

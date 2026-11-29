@@ -9,14 +9,14 @@ import { useLocale } from '@/shared/lib/i18n/locale';
 import { cn } from '@/shared/lib/utils';
 
 import { clampCardText, cardColumns, STORY_CARD_ORDER, visibleCardCount } from './cards';
-import { valueLabel } from './labels';
+import { catalogStyleName, valueLabel } from './labels';
 import { cardIdForSettings, originOf, SHORT_OPTIONS } from './model';
 import {
   acknowledgeConceptChanged, analyzeConceptReference, applyConceptPlan, chooseCardTune, chooseConcept,
   conceptPathTouches, confirmConcept, conceptApiIsMock, consumeConceptChanged, createConceptStyle, ensureConcept,
   rejectConceptPlan, reloadConcept, reloadConceptCatalog, undoConcept, useConcept, useConceptStyleEntry,
 } from './store';
-import type { Attachment, ConceptChange, Plan, Settings, Slot } from './types';
+import type { Attachment, ConceptCatalog, ConceptChange, Plan, Settings, Slot } from './types';
 import './concept.css';
 
 const STORIES = STORY_CARD_ORDER;
@@ -166,6 +166,11 @@ function TunedCard({ id, title, description, selected, disabled, open, onPick, o
   changed?: number; tile?: boolean;
 }) {
   const { t } = useLocale();
+  // An opened board comes into view with its values, so the card's own scroll area never cuts it off.
+  const board = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) board.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [open]);
   return (
     <div className={tile ? 'concept-card-slot concept-card-slot--tile' : 'concept-card-slot'}
       data-card={id} data-selected={!tile && selected ? '' : undefined}
@@ -176,7 +181,7 @@ function TunedCard({ id, title, description, selected, disabled, open, onPick, o
         disabled={disabled && !selected} onClick={onToggle}>
         <span>{t('concept.tune')}</span><ChevronDown aria-hidden size={20} />
       </button>
-      {open ? <section id={`concept-tune-${id}`} data-slot="concept-detail" className="concept-tune-panel" aria-label={`${title} ${t('concept.tune')}`}>
+      {open ? <section ref={board} id={`concept-tune-${id}`} data-slot="concept-detail" className="concept-tune-panel" aria-label={`${title} ${t('concept.tune')}`}>
         {panel}
       </section> : null}
     </div>
@@ -203,8 +208,12 @@ function TuneField({ name, label, path, options, value, disabled, changed, class
   );
 }
 
-export function ChangeReview({ plan, settings, busy }: { plan: Plan; settings: Settings; busy: boolean }) {
-  const { t } = useLocale();
+export function ChangeReview({ plan, settings, busy, catalog = null }: {
+  plan: Plan; settings: Settings; busy: boolean; catalog?: ConceptCatalog | null;
+}) {
+  const { t, language } = useLocale();
+  // A style shows the name its card shows, not its id.
+  const show = (value: unknown) => catalogStyleName(catalog, value, language) ?? valueLabel(value, t);
   // A fresh result opens in view, so its buttons are never left below the fold.
   const actions = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -221,7 +230,7 @@ export function ChangeReview({ plan, settings, busy }: { plan: Plan; settings: S
       <h3 className="font-bold">{t('concept.review.title')}</h3>
       <ul className="list-disc pl-5">
         {plan.ops.map((op, index) => <li key={index}>{op.op === 'set'
-          ? `${name(op.path)}: ${valueLabel(read(settings, op.path.replace(/^\/settings/u, '')), t)} → ${valueLabel(op.value, t)}`
+          ? `${name(op.path)}: ${show(read(settings, op.path.replace(/^\/settings/u, '')))} → ${show(op.value)}`
           : t(`concept.operation.${op.op}`)}</li>)}
       </ul>
       <p>{t('concept.review.locks')}: {plan.effects.locked_keys.length === 0 ? t('concept.value.none') : plan.effects.locked_keys.map((key) => t(`concept.field.${key}`)).join(', ')}</p>
@@ -287,8 +296,10 @@ function Entry({ mode, onClose, ComposerComponent }: {
  * The concept step. Confirming the concept hands the video to the script
  * step through `onConfirmed`, so the confirm button keeps its word.
  */
-export function ConceptScreen({ ComposerComponent, onConfirmed }: {
+export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConversation = false }: {
   ComposerComponent: ComponentType<EntryComposerProps>; onConfirmed?: () => void;
+  /** The conversation box shows a request's result and its proposal, so the card list does not repeat them. */
+  resultsInConversation?: boolean;
 }) {
   const { t, language } = useLocale();
   const snapshot = useConcept();
@@ -580,13 +591,14 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
           ? <p role="status">{t('concept.weakCombination')}</p> : null}
         {settings.extra_instructions.length ? <div><h3 className="font-bold">{t('concept.extra')}</h3>
           {settings.extra_instructions.map((instruction, index) => <Chip key={index}>{instruction}</Chip>)}</div> : null}
-        <section aria-live="polite" className="flex flex-col gap-2">
+        {resultsInConversation ? null : <section aria-live="polite" className="flex flex-col gap-2">
           {snapshot.job === null ? null : <p role="status">{t(`concept.job.${snapshot.job.kind}`)}: {t(`concept.job.${snapshot.job.state}`)}</p>}
           {snapshot.notes.map((note, index) => <p key={`n${index}`}>{note}</p>)}
           {snapshot.unsupported.length ? <div><h3 className="font-bold">{t('concept.unsupported')}</h3>
             {snapshot.unsupported.map((text, index) => <p key={index}>{text}</p>)}</div> : null}
-        </section>
-        {snapshot.pending?.status === 'proposed' ? <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} /> : null}
+        </section>}
+        {resultsInConversation || snapshot.pending?.status !== 'proposed' ? null
+          : <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} catalog={catalog} />}
       </ScrollPane>
       {doc.confirmed ? null : <footer className="concept-footer">
         {confirmBlocked === null ? null : <p id="concept-confirm-note" role="status" className="concept-footer-note">{t(confirmBlocked)}</p>}
@@ -604,7 +616,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
         <p className="concept-dialog__help">{t('concept.confirm.help')}</p>
         <dl className="concept-dialog__values">
           <div><dt>{t('concept.story')}</dt><dd>{activeCardId === '' ? valueLabel(settings.format.story_structure, t) : t(`concept.card.${activeCardId}`)}</dd></div>
-          <div><dt>{t('concept.style')}</dt><dd>{valueLabel(settings.visual.art_style, t)}</dd></div>
+          <div><dt>{t('concept.style')}</dt><dd>{catalogStyleName(catalog, settings.visual.art_style, language) ?? valueLabel(settings.visual.art_style, t)}</dd></div>
           <div><dt>{t('concept.character')}</dt><dd>{valueLabel(settings.visual.character?.slots.body, t)}</dd></div>
         </dl>
       </Modal> : null}

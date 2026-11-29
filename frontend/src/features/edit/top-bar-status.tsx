@@ -108,7 +108,7 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
                 className="mt-6"
                 value={done}
                 max={Math.max(1, edit.progress.total)}
-                label={t('edit.status.progressTitle')}
+                label={edit.phase === 'done' ? t('edit.status.progressDone') : t('edit.status.progressTitle')}
                 valueText={`${done} / ${edit.progress.total}`}
               />
               <ScrollPane label={t('edit.status.progressLabel')} jumpLabel={t('shell.scroll.jump')} className="mt-4 max-h-80">
@@ -140,7 +140,9 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
                           : 'shrink-0 text-[var(--foreground)]'
                       }
                     >
-                      {scene.state === 'done'
+                      {scene.kept
+                        ? t('edit.status.kept')
+                        : scene.state === 'done'
                         ? t('edit.status.finished')
                         : scene.state === 'running'
                           ? t('edit.status.working')

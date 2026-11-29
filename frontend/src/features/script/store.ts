@@ -57,6 +57,7 @@ interface SessionState {
   changedSceneIds: string[];
   highlightedSceneId: string | null;
   focusToken: number;
+  targetToken: number;
   undo: UndoEntry | null;
   sceneIdMax: number;
   lineIdMax: number;
@@ -121,6 +122,7 @@ function createSession(
     changedSceneIds: [],
     highlightedSceneId: null,
     focusToken: 0,
+    targetToken: 0,
     undo: null,
     sceneIdMax: maxEntityNumber(Object.keys(document.scenes), 's'),
     lineIdMax: maxEntityNumber(
@@ -181,6 +183,7 @@ function buildSnapshot(): ScriptSnapshot | null {
     changedSceneIds: state.changedSceneIds,
     highlightedSceneId: state.highlightedSceneId,
     focusToken: state.focusToken,
+    targetToken: state.targetToken,
     totalSeconds: totalSeconds(state.document),
     canUndo: state.undo !== null && !jobRunning(state) && state.rewrites.length === 0 && state.settings === null,
     confirmed: state.serverBacked ? state.confirmedDocument === state.document : isConfirmed(state.document),
@@ -847,6 +850,7 @@ export function targetScene(sceneId: string): void {
   const state = requireSession();
   if (state === null || state.document.scenes[sceneId] === undefined) return;
   state.targetSceneId = sceneId;
+  state.targetToken += 1;
   emit();
 }
 

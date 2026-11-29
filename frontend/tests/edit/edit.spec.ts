@@ -450,9 +450,9 @@ test('test_10a_the_scene_target_chip_can_be_cleared_and_sends', async ({ page })
   const input = composer.locator('textarea');
   await expect(composer.locator('[data-slot="composer-target"]')).toContainText('장면 1');
   await expect(input).toBeEnabled();
-  await input.fill('이 장면을 더 짧게');
+  await input.fill('신나는 BGM 만들어 줘');
   await composer.getByRole('button', { name: '보내기' }).click();
-  await expect(page.locator('[data-slot="edit-chat"]')).toContainText('바꿀 값이 없어요.', {
+  await expect(page.locator('[data-slot="edit-chat"]')).toContainText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」', {
     timeout: 5000,
   });
   await composer.getByRole('button', { name: '대상 지우기' }).click();

@@ -25,8 +25,14 @@ function roParticle(value: string): string {
  * draft settled. `settings` is the opening snapshot, so later edits do not
  * rewrite what the app said it picked; the story type is the one exception,
  * read from `current` so the line never names a type the screen has left.
+ * `styleName` is the name the style card shows, for a style the locale has no name for.
  */
-export function conceptGreeting(settings: Settings, t: Translate, current: Settings = settings): string {
+export function conceptGreeting(
+  settings: Settings,
+  t: Translate,
+  current: Settings = settings,
+  styleName?: string,
+): string {
   const cardId = cardIdForSettings(current);
   const story = cardId === null
     ? valueLabel(current.format.story_structure, t)
@@ -37,8 +43,12 @@ export function conceptGreeting(settings: Settings, t: Translate, current: Setti
     t('shell.conversation.conceptStory', { value: story, particle: roParticle(story) }),
     t('shell.conversation.conceptLength', { length, scenes }),
   ];
+  // Saved settings arrive with the preset origin; say so once, before the values they set.
+  if (originOf(settings, '/visual/art_style') === 'preset' || originOf(settings, '/format/layout') === 'preset') {
+    lines.push(t('shell.conversation.conceptSaved'));
+  }
 
-  const style = valueLabel(settings.visual.art_style, t);
+  const style = styleName ?? valueLabel(settings.visual.art_style, t);
   const character = valueLabel(settings.visual.character?.slots.body, t);
   const stylePicked = originOf(settings, '/visual/art_style') !== 'default';
   const characterPicked = originOf(settings, '/visual/character') !== 'default';
