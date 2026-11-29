@@ -14,6 +14,16 @@ async function openStage(page: Page, label: string): Promise<void> {
     return;
   }
   if (label === '내보내기') {
+    // A finished video keeps the save pair in the top bar, so the result opens from the finished chip.
+    if ((await page.locator('.top-bar-status__trigger').count()) > 0) {
+      await page.locator('.top-bar-status__trigger').click();
+      await page.getByRole('button', { name: '영상을 보고 저장하기' }).click();
+      // The usage view closes the card and keeps the result panel in place.
+      const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
+      await card.getByRole('button', { name: '사용량 보기' }).click();
+      await expect(card).toBeHidden();
+      return;
+    }
     await page.locator('[data-slot="top-bar"] [data-slot="next-action"]').click();
     await page.getByRole('dialog', { name: '장면 확인' }).getByRole('button', { name: '영상 만들기' }).click();
     return;
