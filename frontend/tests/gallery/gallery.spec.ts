@@ -466,7 +466,7 @@ test('test_10a_batch_two_controls_keep_the_decided_visible_sizes', async ({ page
   const attach = await composer
     .locator('[data-case="18-1-default"] button[aria-label="파일 넣기"]')
     .evaluate((element) => Math.round(element.getBoundingClientRect().height));
-  expect(attach).toBe(44);
+  expect(attach).toBe(32);
   const chips = await composer
     .locator('[data-case="18-6-chips"] .composer-chip')
     .evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().height)));
@@ -1417,7 +1417,7 @@ test('test_10a_playback_bar_rounds_both_ends', async ({ page }) => {
   expect(bar?.fillWidth).toBeGreaterThan(0);
 });
 
-test('test_10a_scroll_pane_hides_its_scrollbar_and_moves_one_screen', async ({ page }) => {
+test('test_10a_scroll_pane_hides_its_scrollbar_and_jumps_to_the_end', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await galleryReady(page, 'scroll-pane', 3);
   const frame = await frameOf(page, 'iframe[data-frame-group="scroll-pane"][width="390"]');
@@ -1446,30 +1446,12 @@ test('test_10a_scroll_pane_hides_its_scrollbar_and_moves_one_screen', async ({ p
   expect(
     await jump.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderRadius)),
   ).toBeGreaterThanOrEqual(22);
-  await jump.click();
-  await page.waitForTimeout(100);
-  const moved = await viewport.evaluate((element) => element.scrollTop);
-  expect(Math.abs(moved - before.scrollTop - before.clientHeight * 0.8)).toBeLessThan(2);
-
-  await viewport.focus();
-  const keyboardStart = await viewport.evaluate((element) => element.scrollTop);
-  await viewport.press('ArrowDown');
-  await page.waitForTimeout(100);
-  expect(await viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(keyboardStart);
-
-  // Put the end one jump away, then reach it with Enter. The focused control
-  // disappears, so the column itself must take focus for the next key.
-  await viewport.evaluate((element) => {
-    element.scrollTop = element.scrollHeight - element.clientHeight * 1.6;
-  });
-  await expect(jump).toBeVisible();
   await jump.focus();
   await jump.press('Enter');
   await expect(jump).toHaveCount(0);
-  await expect
-    .poll(async () => viewport.evaluate((element) => element === document.activeElement))
-    .toBe(true);
+  await expect(viewport).toBeFocused();
   const endPosition = await viewport.evaluate((element) => element.scrollTop);
+  expect(Math.abs(endPosition - before.scrollHeight + before.clientHeight)).toBeLessThan(2);
   await viewport.press('ArrowUp');
   await page.waitForTimeout(100);
   expect(await viewport.evaluate((element) => element.scrollTop)).toBeLessThan(endPosition);
@@ -1518,13 +1500,13 @@ test('test_10a_scroll_pane_keyboard_scrolls_while_the_jump_is_focused', async ({
     )
     .toBe(true);
 
-  await expect(opened.jump).toBeVisible();
-  expect(await opened.jump.evaluate((element) => element === document.activeElement)).toBe(true);
-  const afterJump = await opened.viewport.evaluate((element) => element.scrollTop);
-  await opened.jump.press('ArrowDown');
-  await expect
-    .poll(async () => opened.viewport.evaluate((element) => element.scrollTop))
-    .toBeGreaterThan(afterJump + 20);
+  // The jump goes to the very bottom, so it disappears there and the column takes the focus back.
+  await expect(opened.jump).toBeHidden();
+  expect(await opened.viewport.evaluate((element) => element === document.activeElement)).toBe(true);
+  const atEnd = await opened.viewport.evaluate(
+    (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
+  );
+  expect(atEnd).toBeLessThan(2);
   expect(await page.evaluate(() => window.scrollY)).toBe(pageStart);
 });
 

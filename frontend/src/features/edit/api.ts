@@ -61,6 +61,7 @@ export interface StyleOptions {
   backgrounds: string[];
   expressions: string[];
   fonts: readonly string[];
+  themeLabel?: CatalogItem['label'];
 }
 
 /** Trial values for the caption layout query; the server uses them without saving. */
@@ -227,7 +228,7 @@ class HttpEditApi implements EditApi {
   async styleOptions(styleId: string, themeId: string): Promise<StyleOptions> {
     const manifest = await request<{
       rig?: { expressions?: string[] };
-      themes?: Array<{ id: string; backgrounds?: string[] }>;
+      themes?: Array<{ id: string; label?: CatalogItem['label']; backgrounds?: string[] }>;
       fonts?: string[];
     }>('GET', `/catalog/art_style/${encodeURIComponent(styleId)}`);
     const theme = manifest.themes?.find((entry) => entry.id === themeId) ?? manifest.themes?.[0];
@@ -235,6 +236,7 @@ class HttpEditApi implements EditApi {
       backgrounds: theme?.backgrounds ?? [],
       expressions: manifest.rig?.expressions ?? [],
       fonts: manifest.fonts ?? [],
+      ...(theme?.label === undefined ? {} : { themeLabel: theme.label }),
     };
   }
 
@@ -937,6 +939,7 @@ class MockEditApi implements EditApi {
       backgrounds: ['bg_village', 'bg_stars', 'bg_park', 'bg_classroom'],
       expressions: ['expr_happy', 'expr_surprised'],
       fonts: ['galmuri11', 'galmuri14'],
+      themeLabel: { ko: '도시 하루', en: 'City day' },
     };
   }
 
