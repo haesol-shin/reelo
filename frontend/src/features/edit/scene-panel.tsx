@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { ChevronDown, Music, Pencil, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/Button/Button';
@@ -222,6 +222,12 @@ function LineEditor({
   const points = Array.from(line.display_text);
   const words = wordSpans(line.display_text);
 
+  // The editor stays open while a proposed change waits for review, so a refusal keeps the text and the focus.
+  useEffect(() => {
+    setDisplay(line.display_text);
+    setWriting(false);
+  }, [line.display_text]);
+
   return (
     <div data-slot="line-editor" className="edit-dialogue">
       <span className="edit-dialogue-number">{index + 1}</span>
@@ -249,10 +255,7 @@ function LineEditor({
             <Button
               size="sm"
               disabled={display.trim() === '' || display === line.display_text || edit.busy}
-              onClick={() => {
-                edit.applyLine(sceneId, line.id, display, display);
-                setWriting(false);
-              }}
+              onClick={() => edit.applyLine(sceneId, line.id, display, display)}
             >
               {t('edit.scene.saveLine')}
             </Button>
