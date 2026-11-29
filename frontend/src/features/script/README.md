@@ -20,11 +20,11 @@ The choices come from the concept screen's own rule. The app route reads `recomm
 
 ## Fade and scroll
 
-The document uses the merged ScrollPane, which owns the jump control and does not expose the scroll position for a position-based edge fade. The screen therefore has no fixed fade; that component gap stays a limitation rather than a second overflow calculation here.
+See the [design scroll rule](../../../../DESIGN.md#components). The document uses `ScrollPane` for the jump control; it does not expose scroll position for the fixed edge fade.
 
 ## Conversation contract
 
-The conversation pane is not part of this feature. It reads `useScript()` and calls these exports:
+The conversation pane is not part of this feature. See [SPEC §8a](../../../../docs/SPEC.md#8a-대화-chat) for the interaction. The pane reads `useScript()` and calls these exports:
 
 - `applyTone()` and `dismissTone()` for the tone decision (「✕ 모두 취소」, 「✓ 모두 적용」).
 - `snapshot.rewrites` lists every scene whose rewrite waits for a decision. `applyRewrite(sceneId)` and `dismissRewrite(sceneId)` decide one scene (「✕ 취소」, 「✓ 적용」); with no scene they decide all of them, and applying all is one undo step. The scene's own rewrite button repeats the request.
@@ -32,7 +32,7 @@ The conversation pane is not part of this feature. It reads `useScript()` and ca
 - `focusScene(id)` for a changed-scene jump; the screen scrolls to that scene and gives its card the grey element face.
 - `clearTarget()` for the 「장면 N ×」 chip. `targetSceneId` names the scene and `sceneNumber(document, id)` gives its number.
 - `targetScene(id)` selects a scene. `rewriteScene(id, instruction)` sends the current instruction, or uses the default rewrite when no instruction is given. `rewriteScript(instruction)` asks every scene in turn, one job per scene, and keeps only the scenes whose lines really change. `stopRewrite()` ends the whole run without applying anything.
-- `snapshot.messages` is the script conversation: `postScriptUserMessage(text, sceneId)` keeps the user's sentence, `postScriptAppMessage(key)` answers in plain words, and a rewrite run with an instruction adds its own outcome (previews waiting, nothing to change, cannot be applied, failed, stopped). The conversation pane renders them. `requestedRegister(text)` names the speech level a sentence asks for, so a whole-script tone sentence goes to `setRegister` and its preview.
+- `snapshot.messages` is the script conversation: `postScriptUserMessage(text, sceneId)` records the instruction, `postScriptAppMessage(key)` records an answer, and a rewrite run with an instruction records its outcome. `requestedRegister(text)` identifies tone requests for `setRegister` and its preview.
 - `undo()` for the one step back; the top bar's undo button calls it, and so does Ctrl or Cmd+Z outside a text box. The screen has no undo button of its own. `deleteLine(sceneId, lineId)` and `moveLineTo(sceneId, lineId, index)` each take one undo step.
 
 ## Server and mock paths

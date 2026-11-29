@@ -8,11 +8,11 @@ The workspace owns the current video and stage. Export checks that the edit snap
 - Not made yet: confirming the scenes opens the output check. It shows the opening promise, ending answer, claims with source excerpts, assumptions, and the fact-checking caveat. Pressing Make the video submits the checked revision and returns to edit for progress.
 - Making: one sentence and a way back to edit. The screen draws no progress and no cancel control.
 - Interrupted: show the stopped part and allow a retry when the existing job is retryable.
-- Made: the result card opens after the job finishes and the latest files have been read. Closing it with the x, Esc or the edit button lands on the edit step's finished video; only the usage view keeps this panel in place. The scene column targets the existing composer without changing stages; saving the settings explicitly applies a preset when starting the next video in this workspace.
+- Made: the result card opens after the job finishes and the latest files have been read. See the [result card spec](../../../../docs/components/dialog.md) for dismissal, [SPEC §8a](../../../../docs/SPEC.md#8a-대화-chat) for scene targeting, and [criterion 13](../../../../docs/SPEC.md#102-부분-수정과-재사용-1013) for carrying settings forward. Export writes those settings to the current workspace preset.
 
 ## Top bar seat
 
-`ExportNextAction` is the 「자막 저장」 and 「mp4 저장」 pair. It stays dimmed with a reason until the current video's result is ready. The edit step's top bar shows the same pair (`SaveActions`) while a finished video exists and nothing has changed since, and the make button returns with the first change.
+`ExportNextAction` and Edit's `SaveActions` supply the [save controls](../../../../docs/SPEC.md#10a2-기기와-배치) from the current video's job and edit snapshot. The export controls stay disabled with a reason until the result is ready.
 
 ## Time and usage
 

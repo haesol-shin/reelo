@@ -19,3 +19,5 @@ preset은 주 layer만 저장하고 적용한다. 영상의 두 번째 layer와 
 ## Consequences
 
 두 layer의 크기와 자리 판정은 한 모듈에서만 바뀐다. layer가 없는 영상의 still key는 그대로라 기존 cache를 다시 쓰고, 두 번째 layer가 있는 영상만 언어, 번역문, layer별 글꼴을 key에 더한다. SRT는 주 언어만 담는다. 새 언어는 catalog 행과 그 script를 지원하는 글꼴이 함께 필요하다.
+
+위 내용은 두 layer를 도입할 때의 결정이다. 기존 이중 layer 데이터는 보존하지만 현재 표시와 출력 범위는 주 언어만 사용하는 [SPEC 7](../SPEC.md#7-소리와-자막)을 따른다.
