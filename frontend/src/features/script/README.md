@@ -27,11 +27,12 @@ The document uses the merged ScrollPane, which owns the jump control and does no
 The conversation pane is not part of this feature. It reads `useScript()` and calls these exports:
 
 - `applyTone()` and `dismissTone()` for the tone decision (「✕ 모두 취소」, 「✓ 모두 적용」).
-- `applyRewrite()` and `dismissRewrite()` for the scene review (「✕ 취소」, 「✓ 적용」). The scene's own rewrite button repeats the request.
-- `addLine(id)` appends one empty line to a scene, up to the four-line cap the edit panel also uses.
+- `snapshot.rewrites` lists every scene whose rewrite waits for a decision. `applyRewrite(sceneId)` and `dismissRewrite(sceneId)` decide one scene (「✕ 취소」, 「✓ 적용」); with no scene they decide all of them, and applying all is one undo step. The scene's own rewrite button repeats the request.
+- `addLine(id)` appends one empty line to a scene, up to the four-line cap the edit panel also uses, and sets `focusLineId` so the screen moves the cursor into it; `acknowledgeLineFocus()` clears the request.
 - `focusScene(id)` for a changed-scene jump; the screen scrolls to that scene and gives its card the grey element face.
 - `clearTarget()` for the 「장면 N ×」 chip. `targetSceneId` names the scene and `sceneNumber(document, id)` gives its number.
-- `targetScene(id)` selects a scene. `rewriteScene(id, instruction)` sends the current instruction, or uses the default rewrite when no instruction is given. `stopRewrite()` cancels the work without applying the result.
+- `targetScene(id)` selects a scene. `rewriteScene(id, instruction)` sends the current instruction, or uses the default rewrite when no instruction is given. `rewriteScript(instruction)` asks every scene in turn, one job per scene, and keeps only the scenes whose lines really change. `stopRewrite()` ends the whole run without applying anything.
+- `snapshot.messages` is the script conversation: `postScriptUserMessage(text, sceneId)` keeps the user's sentence, `postScriptAppMessage(key)` answers in plain words, and a rewrite run with an instruction adds its own outcome (previews waiting, nothing to change, cannot be applied, failed, stopped). The conversation pane renders them. `requestedRegister(text)` names the speech level a sentence asks for, so a whole-script tone sentence goes to `setRegister` and its preview.
 - `undo()` for the one step back; the top bar's undo button calls it, and so does Ctrl or Cmd+Z outside a text box. The screen has no undo button of its own. `deleteLine(sceneId, lineId)` and `moveLineTo(sceneId, lineId, index)` each take one undo step.
 
 ## Server and mock paths

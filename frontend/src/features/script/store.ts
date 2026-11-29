@@ -25,6 +25,7 @@ import { openServerScript } from './server-script';
 import type {
   Register,
   RewriteProposal,
+  ScriptMessage,
   ScriptDocument,
   ScriptSnapshot,
   ScriptTarget,
@@ -47,10 +48,12 @@ interface SessionState {
   error: string | null;
   targetSceneId: string | null;
   workingSceneId: string | null;
-  rewrite: RewriteProposal | null;
+  rewrites: RewriteProposal[];
   tone: ToneProposal | null;
   settings: ScriptSnapshot['settings'];
   unsupported: string[];
+  messages: ScriptMessage[];
+  focusLineId: string | null;
   changedSceneIds: string[];
   highlightedSceneId: string | null;
   focusToken: number;
@@ -109,10 +112,12 @@ function createSession(
     error: null,
     targetSceneId: null,
     workingSceneId: null,
-    rewrite: null,
+    rewrites: [],
     tone: null,
     settings: null,
     unsupported: [],
+    messages: [],
+    focusLineId: null,
     changedSceneIds: [],
     highlightedSceneId: null,
     focusToken: 0,
@@ -130,14 +135,14 @@ function jobRunning(state: SessionState): boolean {
 }
 
 function structureLocked(state: SessionState): boolean {
-  return jobRunning(state) || state.rewrite !== null || state.tone !== null || state.settings !== null;
+  return jobRunning(state) || state.rewrites.length > 0 || state.tone !== null || state.settings !== null;
 }
 
 function blockedReason(state: SessionState): string | null {
   if (jobRunning(state)) {
     return 'script.reason.working';
   }
-  if (state.rewrite !== null) {
+  if (state.rewrites.length > 0) {
     return 'script.reason.rewrite';
   }
   if (state.tone !== null) {
@@ -167,15 +172,17 @@ function buildSnapshot(): ScriptSnapshot | null {
     error: state.error,
     targetSceneId: state.targetSceneId,
     workingSceneId: state.workingSceneId,
-    rewrite: state.rewrite,
+    rewrites: state.rewrites,
     tone: state.tone,
     settings: state.settings,
     unsupported: state.unsupported,
+    messages: state.messages,
+    focusLineId: state.focusLineId,
     changedSceneIds: state.changedSceneIds,
     highlightedSceneId: state.highlightedSceneId,
     focusToken: state.focusToken,
     totalSeconds: totalSeconds(state.document),
-    canUndo: state.undo !== null && !jobRunning(state) && state.rewrite === null && state.settings === null,
+    canUndo: state.undo !== null && !jobRunning(state) && state.rewrites.length === 0 && state.settings === null,
     confirmed: state.serverBacked ? state.confirmedDocument === state.document : isConfirmed(state.document),
     nextBlockedReason: blockedReason(state),
   };
@@ -398,7 +405,7 @@ export function setSceneCount(count: number): void {
 
 export function setRegister(register: Register): void {
   const state = requireSession();
-  if (state === null || jobRunning(state) || state.rewrite !== null || state.settings !== null) {
+  if (state === null || jobRunning(state) || state.rewrites.length > 0 || state.settings !== null) {
     return;
   }
   state.error = null;
@@ -431,9 +438,7 @@ export function editLine(sceneId: string, lineId: string, text: string): void {
   if (state.tone !== null) {
     state.tone = null;
   }
-  if (state.rewrite?.sceneId === sceneId) {
-    state.rewrite = null;
-  }
+  state.rewrites = state.rewrites.filter((entry) => entry.sceneId !== sceneId);
   markUndo(state, lineId);
   state.document = withLineText(state.document, sceneId, lineId, text);
   emit();
@@ -463,6 +468,15 @@ export function addLine(sceneId: string): void {
     ),
   );
   state.error = null;
+  state.focusLineId = next.scenes[sceneId]?.lines.at(-1)?.id ?? null;
+  emit();
+}
+
+/** The screen moved the cursor into the added line; the request is spent. */
+export function acknowledgeLineFocus(): void {
+  const state = requireSession();
+  if (state === null || state.focusLineId === null) return;
+  state.focusLineId = null;
   emit();
 }
 
@@ -554,52 +568,108 @@ export function moveSceneTo(sceneId: string, index: number): void {
   emit();
 }
 
-export async function rewriteScene(sceneId: string, instruction?: string): Promise<void> {
+function say(state: SessionState, message: Omit<ScriptMessage, 'id'>): void {
+  state.messages = [...state.messages, { ...message, id: `m${state.messages.length + 1}` }];
+}
+
+/** Keep the user's sentence in the script conversation. */
+export function postScriptUserMessage(text: string, sceneId: string | null): void {
   const state = requireSession();
-  if (
-    state === null ||
-    structureLocked(state) ||
-    state.document.scenes[sceneId] === undefined
-  ) {
-    return;
-  }
+  if (state === null) return;
+  say(state, { role: 'user', text, sceneId });
+  emit();
+}
+
+/** Answer in the script conversation with a locale key. */
+export function postScriptAppMessage(key: string): void {
+  const state = requireSession();
+  if (state === null) return;
+  say(state, { role: 'app', key });
+  emit();
+}
+
+/**
+ * Ask for a rewrite of each scene in turn, one server job per scene. A request
+ * with an instruction keeps only the scenes whose lines really change, and
+ * says in the conversation what came of it.
+ */
+async function runRewrite(state: SessionState, sceneIds: string[], instruction: string | undefined): Promise<void> {
   const token = ++rewriteToken;
   const controller = new AbortController();
   rewriteController = controller;
-  state.targetSceneId = sceneId;
-  state.workingSceneId = sceneId;
+  const chat = instruction !== undefined && instruction.trim() !== '';
+  const found: RewriteProposal[] = [];
+  const unsupported: string[] = [];
+  if (sceneIds.length === 1) state.targetSceneId = sceneIds[0] ?? null;
   state.error = null;
   state.unsupported = [];
-  emit();
   try {
-    const result = await state.requestRewrite(state.document, sceneId, {
-      signal: controller.signal, instruction,
-    });
-    if (token !== rewriteToken) {
-      return;
+    for (const sceneId of sceneIds) {
+      state.workingSceneId = sceneId;
+      emit();
+      const result = await state.requestRewrite(state.document, sceneId, {
+        signal: controller.signal, instruction,
+      });
+      if (token !== rewriteToken) {
+        return;
+      }
+      for (const text of result.unsupported) {
+        if (!unsupported.includes(text)) unsupported.push(text);
+      }
+      const scene = state.document.scenes[sceneId];
+      if (scene === undefined || result.lines === null) continue;
+      const before = scene.lines.map((line) => line.display_text);
+      const lines = result.lines;
+      if (chat && before.length === lines.length && before.every((text, index) => text === lines[index]?.display_text)) {
+        continue;
+      }
+      found.push({ sceneId, before, after: lines });
     }
-    const scene = state.document.scenes[sceneId];
-    state.workingSceneId = null;
-    rewriteController = null;
-    state.unsupported = result.unsupported;
-    if (scene !== undefined && result.lines !== null) {
-      state.rewrite = {
-        sceneId,
-        before: scene.lines.map((line) => line.display_text),
-        after: result.lines,
-      };
-    }
-    emit();
   } catch (error) {
     if (token !== rewriteToken) {
       return;
     }
     state.workingSceneId = null;
     rewriteController = null;
-    state.error = error instanceof ScriptApiError && error.code === 'cancelled'
-      ? 'script.stopped' : 'script.error.rewrite';
+    const stopped = error instanceof ScriptApiError && error.code === 'cancelled';
+    state.error = stopped ? 'script.stopped' : 'script.error.rewrite';
+    state.unsupported = unsupported;
+    state.rewrites = stopped ? [] : found;
+    if (chat) {
+      say(state, { role: 'app', key: stopped ? 'script.stopped' : 'script.chat.failed' });
+    }
     emit();
+    return;
   }
+  state.workingSceneId = null;
+  rewriteController = null;
+  state.unsupported = unsupported;
+  state.rewrites = found;
+  if (chat) {
+    if (found.length > 0) {
+      say(state, { role: 'app', key: 'script.chat.proposed', vars: { count: found.length } });
+    } else {
+      say(state, { role: 'app', key: unsupported.length > 0 ? 'script.chat.unsupported' : 'script.chat.unchanged' });
+    }
+  }
+  emit();
+}
+
+export async function rewriteScene(sceneId: string, instruction?: string): Promise<void> {
+  const state = requireSession();
+  if (state === null || structureLocked(state) || state.document.scenes[sceneId] === undefined) {
+    return;
+  }
+  await runRewrite(state, [sceneId], instruction);
+}
+
+/** A sentence about the whole script: every scene is asked in turn and each changed one waits for a decision. */
+export async function rewriteScript(instruction: string): Promise<void> {
+  const state = requireSession();
+  if (state === null || structureLocked(state) || state.document.scene_order.length === 0) {
+    return;
+  }
+  await runRewrite(state, [...state.document.scene_order], instruction);
 }
 
 export function stopRewrite(): void {
@@ -610,36 +680,38 @@ export function stopRewrite(): void {
   rewriteController?.abort();
 }
 
-export function dismissRewrite(): void {
+/** Drops one scene's rewrite, or every open one when no scene is named. */
+export function dismissRewrite(sceneId?: string): void {
   const state = requireSession();
   if (state === null) {
     return;
   }
-  state.rewrite = null;
+  state.rewrites = sceneId === undefined ? [] : state.rewrites.filter((entry) => entry.sceneId !== sceneId);
   emit();
 }
 
-export function applyRewrite(): void {
+/** Applies one scene's rewrite, or every open one as a single undo step when no scene is named. */
+export function applyRewrite(sceneId?: string): void {
   const state = requireSession();
-  const proposal = state?.rewrite ?? null;
-  if (state === null || proposal === null) {
+  if (state === null) {
     return;
   }
-  const scene = state.document.scenes[proposal.sceneId];
-  if (scene === undefined) {
-    state.rewrite = null;
-    emit();
+  const chosen = sceneId === undefined ? state.rewrites : state.rewrites.filter((entry) => entry.sceneId === sceneId);
+  if (chosen.length === 0) {
     return;
   }
-  markUndo(state);
   const next = cloneDocument(state.document);
-  const target = next.scenes[proposal.sceneId];
-  if (target !== undefined) {
-    target.lines = proposal.after;
+  const live = chosen.filter((proposal) => next.scenes[proposal.sceneId] !== undefined);
+  if (live.length > 0) {
+    markUndo(state);
+    for (const proposal of live) {
+      const target = next.scenes[proposal.sceneId];
+      if (target !== undefined) target.lines = proposal.after;
+      markChanged(state, proposal.sceneId);
+    }
+    state.document = next;
   }
-  state.document = next;
-  markChanged(state, proposal.sceneId);
-  state.rewrite = null;
+  state.rewrites = state.rewrites.filter((entry) => !chosen.includes(entry));
   state.error = null;
   emit();
 }
@@ -789,7 +861,7 @@ export function clearTarget(): void {
 
 export function undo(): void {
   const state = requireSession();
-  if (state === null || state.undo === null || jobRunning(state) || state.rewrite !== null || state.settings !== null) {
+  if (state === null || state.undo === null || jobRunning(state) || state.rewrites.length > 0 || state.settings !== null) {
     return;
   }
   state.tone = null;

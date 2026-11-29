@@ -5,6 +5,7 @@ import { useEditOptional } from '@/features/edit/edit-context';
 import { EditNextAction } from '@/features/edit/next-action';
 import { EditTopBarStatus } from '@/features/edit/top-bar-status';
 import { ExportNextAction } from '@/features/export/next-action';
+import { openResultCard } from '@/features/export/store';
 import { waitingPercent } from '@/features/runtime/prepare';
 import { useScript } from '@/features/script/store';
 import { useLocale } from '@/shared/lib/i18n/locale';
@@ -29,7 +30,7 @@ function EditAction() {
   const edit = useEditOptional();
   const script = useScript();
   const rewriting = script?.document.id.split('#')[0] === edit?.video?.id &&
-    (script?.busy || script?.rewrite != null || script?.settings != null || script?.tone != null);
+    (script?.busy || (script?.rewrites.length ?? 0) > 0 || script?.settings != null || script?.tone != null);
   const held = edit?.phase !== 'video' && (edit?.chatBusy || edit?.pending != null || rewriting);
   return (
     <fieldset disabled={held} className="contents">
@@ -138,7 +139,12 @@ export function TopBar({
       </div>
       {view === 'edit' || view === 'export' ? (
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2 md:min-h-[var(--size-control)]">
-          {view === 'edit' ? <EditTopBarStatus /> : status}
+          {view === 'edit' ? <EditTopBarStatus
+              onShowResult={() => {
+                if (videoId !== null) openResultCard(videoId);
+                onStage('export');
+              }}
+            /> : status}
         </div>
       ) : (
         <div className="flex min-w-0 flex-1 items-center md:min-h-[var(--size-control)]">{status}</div>

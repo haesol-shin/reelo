@@ -32,7 +32,7 @@
   "first.cardsHint": "Picking one adds it to the input",
   "first.cardsTitle": "Story style",
   "first.composerLabel": "Describe the video you want in one sentence",
-  "first.composerPlaceholder": "e.g. If the internet stopped for a day, in 30 seconds",
+  "first.composerPlaceholder": "e.g. If the internet stopped for a day, in {length}",
   "first.durationChip": "1 min",
   "first.heading": "Make a video from one sentence",
   "first.languageChip": "한국어",

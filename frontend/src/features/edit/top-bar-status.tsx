@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { Check, Clock } from 'lucide-react';
 
+import { Button } from '@/components/Button/Button';
 import { CloseButton } from '@/components/CloseButton/CloseButton';
 import { Progress } from '@/components/Progress/Progress';
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
@@ -14,11 +15,19 @@ import { useEdit } from './edit-context';
  * The 480 progress window is non-modal: its scrim starts under the top bar, so
  * the same top bar can still stop the job while the window stays open.
  */
-export function EditTopBarStatus() {
+export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void }) {
   const { t } = useLocale();
   const edit = useEdit();
   const [open, setOpen] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
+
+  const phase = edit.phase;
+  const previous = useRef(phase);
+  // The window opens by itself once when making starts; the chip reopens it after the user closes it.
+  useEffect(() => {
+    if (phase === 'video' && previous.current !== 'video') setOpen(true);
+    previous.current = phase;
+  }, [phase]);
 
   if (edit.phase !== 'video' && edit.phase !== 'done') return null;
 
@@ -83,6 +92,18 @@ export function EditTopBarStatus() {
               <DialogPrimitive.Description className="mt-[10px] text-[length:var(--font-size-body)] leading-[var(--line-height-body)] text-[var(--text-muted)]">
                 {t('edit.status.description')}
               </DialogPrimitive.Description>
+              {edit.phase === 'done' && edit.video !== null ? (
+                <Button
+                  data-slot="progress-show-result"
+                  className="mt-4 self-start"
+                  onClick={() => {
+                    setOpen(false);
+                    onShowResult();
+                  }}
+                >
+                  {t('edit.status.showResult')}
+                </Button>
+              ) : null}
               <Progress
                 className="mt-6"
                 value={done}

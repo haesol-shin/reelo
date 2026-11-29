@@ -32,7 +32,7 @@
   "first.cardsHint": "고르면 입력창에 붙어요",
   "first.cardsTitle": "이야기 방식",
   "first.composerLabel": "만들고 싶은 영상을 한 문장으로 적어 주세요",
-  "first.composerPlaceholder": "예: 인터넷이 하루 멈춘다면? 30초 영상으로",
+  "first.composerPlaceholder": "예: 인터넷이 하루 멈춘다면? {length} 영상으로",
   "first.durationChip": "1분",
   "first.heading": "한 문장으로 영상을 만들어요",
   "first.languageChip": "한국어",

@@ -13,6 +13,9 @@
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-bold);
   line-height: 18px;
+  display: flex;
+  align-items: center;
+  min-height: var(--size-control);
 }
 
 .edit-scene-column {
@@ -39,7 +42,7 @@
 
 .edit-preview-head .edit-preview-expand.icon-button {
   position: absolute;
-  top: calc((18px - var(--size-control)) / 2);
+  top: 0;
   right: 0;
 }
 
@@ -69,7 +72,7 @@
   }
 
   .edit-preview-column {
-    width: min(100%, 318px, calc((100cqh - var(--line-height-small) - 28px - var(--size-control)) * 9 / 16));
+    width: min(100%, 318px, calc((100cqh - var(--size-control) - 28px - var(--size-control)) * 9 / 16));
   }
 
   .edit-preview-column > .video-preview {
@@ -122,8 +125,8 @@
 }
 
 .field-trigger.edit-scene-field {
-  width: 226px;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
 }
 
 .edit-scene-field .field-trigger__value {

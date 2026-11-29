@@ -6,8 +6,9 @@ import { Chip } from '@/components/Chip/Chip';
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { ValueField } from '@/components/ValueField/ValueField';
 import { useLocale } from '@/shared/lib/i18n/locale';
+import { cn } from '@/shared/lib/utils';
 
-import { CARD_DESCRIPTION_LIMIT, clampCardText, cardColumns, STORY_CARD_ORDER, visibleCardCount } from './cards';
+import { clampCardText, cardColumns, STORY_CARD_ORDER, visibleCardCount } from './cards';
 import { valueLabel } from './labels';
 import { cardIdForSettings, originOf, SHORT_OPTIONS } from './model';
 import {
@@ -114,12 +115,12 @@ function PictureCard({ title, description, selected, disabled, onClick, changed,
   changed?: number; tile?: boolean;
 }) {
   return (
-    <button type="button" className={tile ? 'concept-card concept-card--tile' : 'concept-card'} aria-label={title} title={title}
+    <button type="button" className={cn('concept-card', tile && 'concept-card--tile', tile && (description ?? '').trim() !== '' && 'concept-card--described')} aria-label={title} title={title}
       aria-pressed={selected} data-changed={changed === undefined ? undefined : String(changed % 2)}
       disabled={disabled} onClick={onClick}>
       <span className="concept-card__picture"><Image aria-hidden size={32} /></span>
       <span className="concept-card__title">{clampCardText(title)}</span>
-      <span className="concept-card__description">{clampCardText(description ?? '', CARD_DESCRIPTION_LIMIT)}</span>
+      <span className="concept-card__description">{(description ?? '').trim()}</span>
     </button>
   );
 }
@@ -204,6 +205,11 @@ function TuneField({ name, label, path, options, value, disabled, changed, class
 
 export function ChangeReview({ plan, settings, busy }: { plan: Plan; settings: Settings; busy: boolean }) {
   const { t } = useLocale();
+  // A fresh result opens in view, so its buttons are never left below the fold.
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    actions.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [plan.id]);
   const name = (path: string) => {
     const normalized = path.replace(/^\/settings/u, '');
     if (normalized === '/format/story_structure' || normalized === '/format/card_id') return t('concept.story');
@@ -231,7 +237,7 @@ export function ChangeReview({ plan, settings, busy }: { plan: Plan; settings: S
       <p>{t('concept.review.stageUnchanged')}</p>
       {plan.confirmation_reasons.map((reason) => <p key={reason}>{t(`concept.reason.${reason}`)}</p>)}
       {plan.warnings.map((warning, index) => <p key={index}>{t(`concept.warning.${warning.code}`)}</p>)}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div ref={actions} className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" disabled={busy} iconStart={<X aria-hidden size={16} />} onClick={rejectConceptPlan}>{t('concept.keep')}</Button>
         <Button disabled={busy} iconStart={<Check aria-hidden size={16} />} onClick={() => void applyConceptPlan()}>{t('concept.apply')}</Button>
       </div>
@@ -289,6 +295,19 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
   const [entry, setEntry] = useState<'reference' | 'style' | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [openTune, setOpenTune] = useState<string | null>(null);
+  // A fine-tune board closes when a press lands outside its own card; a menu its fields opened is part of it.
+  useEffect(() => {
+    if (openTune === null) return undefined;
+    const close = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('[role="listbox"], [role="menu"], [data-radix-popper-content-wrapper]') !== null) return;
+      if (target.closest('[data-card]')?.getAttribute('data-card') === openTune) return;
+      setOpenTune(null);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [openTune]);
   const styleEntry = useConceptStyleEntry();
   // A stale count from an earlier visit must not open the window; only a new ask does.
   const seenStyleEntry = useRef(styleEntry);
@@ -377,14 +396,14 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
     if (characterFrozen || `character-${body}` === activeCharacterId) return;
     chooseConcept('/visual/character/slots/body', body);
   };
-  // An open board follows the picked card of its own row.
+  // Picking another card closes the open board.
   const onCard = (id: string) => {
     pickCard(id);
-    if (openTune !== null && !openTune.startsWith('character-')) setOpenTune(id);
+    if (openTune !== id) setOpenTune(null);
   };
   const onCharacter = (body: string) => {
     pickCharacter(body);
-    if (openTune?.startsWith('character-')) setOpenTune(`character-${body}`);
+    if (openTune !== `character-${body}`) setOpenTune(null);
   };
   const toggleTune = (id: string) => {
     if (openTune === id) {
@@ -455,6 +474,9 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
       </div>
     </>
   );
+  const confirmBlocked = snapshot.pending !== null
+    ? 'concept.confirmBlocked.pending'
+    : readingDraft ? 'concept.confirmBlocked.reading' : frozen ? 'concept.confirmBlocked.working' : null;
   return (
     <section data-slot="concept-screen" className="concept-screen" aria-label={t('concept.title')}>
       <ScrollPane label={t('concept.document')} jumpLabel={t('shell.scroll.jump')} className="concept-content"
@@ -567,8 +589,11 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
         {snapshot.pending?.status === 'proposed' ? <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} /> : null}
       </ScrollPane>
       {doc.confirmed ? null : <footer className="concept-footer">
+        {confirmBlocked === null ? null : <p id="concept-confirm-note" role="status" className="concept-footer-note">{t(confirmBlocked)}</p>}
         {snapshot.canUndo ? <Button variant="ghost" disabled={snapshot.busy} onClick={undoConcept}>{t('concept.undo')}</Button> : null}
-        <Button disabled={frozen || readingDraft || snapshot.pending !== null} onClick={() => setConfirming(true)}>{t('concept.confirm')}</Button>
+        <Button disabled={frozen || readingDraft || snapshot.pending !== null}
+          aria-describedby={confirmBlocked === null ? undefined : 'concept-confirm-note'}
+          onClick={() => setConfirming(true)}>{t('concept.confirm')}</Button>
       </footer>}
       {entry === null ? null : <Entry mode={entry} onClose={() => setEntry(null)} ComposerComponent={ComposerComponent} />}
       {confirming ? <Modal title={t('concept.confirm.title')} onClose={() => setConfirming(false)}

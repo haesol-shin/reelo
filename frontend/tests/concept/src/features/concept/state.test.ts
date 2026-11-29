@@ -870,3 +870,20 @@ test('test_5_a_unfit_hat_pick_keeps_the_draft_role_and_length', async () => {
   expect(settings.target_duration_s).toBe(120);
   expect(current().readNotice).toBe('concept.reason.user_value_overwrite');
 });
+
+test('test_8_a_login_only_link_fails_with_the_download_blocked_code', async () => {
+  await beginConcept({ topic: '링크 시험' });
+  const link: Attachment = {
+    id: 'a_link',
+    kind: 'link',
+    name: 'instagram.com',
+    url: 'https://www.instagram.com/reel/abc123',
+    state: 'ready',
+  };
+
+  await expect(sendConcept('', [link])).rejects.toMatchObject({ code: 'download_blocked' });
+  await expect(analyzeConceptReference(link)).rejects.toMatchObject({ code: 'download_blocked' });
+
+  const youtube: Attachment = { ...link, id: 'a_yt', name: 'youtube.com', url: 'https://www.youtube.com/watch?v=abc123' };
+  await expect(sendConcept('', [youtube])).resolves.toBeUndefined();
+});

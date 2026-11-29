@@ -2,7 +2,6 @@ export const CARD_WIDTH = 216;
 export const CARD_GAP = 12;
 export const CARD_ROWS = 2;
 export const CARD_TITLE_LIMIT = 24;
-export const CARD_DESCRIPTION_LIMIT = 36;
 
 /** The cards a row can hold at this width. Each card keeps its 216px width. */
 export function cardColumns(width: number): number {

@@ -1,5 +1,6 @@
 import type { components } from '@/shared/api/generated/openapi';
 import { API_BASE, getCsrfToken, newIdempotencyKey, readVideo } from '@/shared/api/client';
+import { translate } from '@/shared/lib/i18n/catalog';
 
 import {
   MOCK_CAPTION_LANGUAGES,
@@ -12,6 +13,8 @@ import { fixtureWavUrl } from './sound/fixture-wav';
 import {
   breaksFlow,
   insertScene,
+  POSITION_CHOICES,
+  type PlacementAnchor,
   removeScene,
   type ArtifactStatus,
   type Scene,
@@ -442,6 +445,27 @@ function buildFor(video: Video): VideoBuild {
   } as VideoBuild;
 }
 
+/**
+ * The build after a change: a scene whose own content and the picture-bearing
+ * settings did not change keeps its made pieces; the sound settings and the
+ * final video are not part of any picture.
+ */
+function carryBuild(before: VideoView, next: Video): VideoBuild {
+  const fresh = buildFor(next);
+  const { audio: beforeAudio, ...beforeSettings } = before.video.settings;
+  const { audio: nextAudio, ...nextSettings } = next.settings;
+  void beforeAudio;
+  void nextAudio;
+  if (JSON.stringify(beforeSettings) !== JSON.stringify(nextSettings)) return fresh;
+  for (const id of next.scene_order) {
+    const kept = before.build.scenes[id];
+    if (kept !== undefined && JSON.stringify(before.video.scenes[id]) === JSON.stringify(next.scenes[id])) {
+      fresh.scenes[id] = clone(kept);
+    }
+  }
+  return fresh;
+}
+
 function clone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -489,6 +513,50 @@ function rejectNewCaptionIssues(before: Video, after: Video): void {
   if (added.length > 0) {
     throw new EditApiError('invalid_combination', 422, 'error.invalid_combination', added);
   }
+}
+
+const MOCK_EXPRESSIONS = ['expr_happy', 'expr_surprised', 'expr_neutral', 'expr_sad'];
+const MOCK_BACKGROUNDS = ['bg_village', 'bg_stars', 'bg_park', 'bg_classroom'];
+
+/** The id whose name, in either language, the sentence says; the longest name wins, as the lists show them. */
+function namedIn(text: string, ids: readonly string[], key: (id: string) => string): string | null {
+  const squashed = text.replace(/\s+/gu, '').toLowerCase();
+  let found: { id: string; length: number } | null = null;
+  for (const id of ids) {
+    for (const language of ['ko', 'en'] as const) {
+      const name = translate(language, key(id)).replace(/\s+/gu, '').toLowerCase();
+      if (name !== key(id).replace(/\s+/gu, '').toLowerCase() && squashed.includes(name) &&
+          (found === null || name.length > found.length)) {
+        found = { id, length: name.length };
+      }
+    }
+  }
+  return found === null ? null : found.id;
+}
+
+/** Reads a chat sentence the way the server's chat route does for the values the scene form lists. */
+function interpretChat(scene: Scene | undefined, text: string): ChangeOp[] {
+  if (scene?.visual === undefined || scene.visual === null) return [];
+  const hasCharacter = scene.visual.characters.length > 0;
+  const expressionId = hasCharacter ? namedIn(text, MOCK_EXPRESSIONS, (id) => `edit.expression.${id}`) : null;
+  const anchor = hasCharacter
+    ? namedIn(
+      text,
+      POSITION_CHOICES.map((choice) => choice.anchor),
+      (id) => POSITION_CHOICES.find((choice) => choice.anchor === id)?.labelKey ?? id,
+    )
+    : null;
+  const background = namedIn(text, MOCK_BACKGROUNDS, (id) => `edit.background.${id}`);
+  const ops: ChangeOp[] = [];
+  if (expressionId !== null || anchor !== null) {
+    ops.push(...sceneFieldOps(scene, {
+      kind: 'expression',
+      ...(expressionId === null ? {} : { expressionId }),
+      ...(anchor === null ? {} : { anchor: anchor as PlacementAnchor }),
+    }));
+  }
+  if (background !== null) ops.push(...sceneFieldOps(scene, { kind: 'background', value: background }));
+  return ops;
 }
 
 function planFor(
@@ -613,6 +681,7 @@ class MockEditApi implements EditApi {
   private views = new Map<string, VideoView>();
   private plans = new Map<string, ChangePlan>();
   private jobs = new Map<string, Job>();
+  private chatChanges = new Map<string, { ops: ChangeOp[]; target: ChangeTarget }>();
   private polls = new Map<string, number>();
   private history = new Map<string, Video[]>();
   private uploadedBgm: BgmChoice[] = [];
@@ -744,8 +813,8 @@ class MockEditApi implements EditApi {
     next.created_by = 'change';
     next.change_id = plan.id;
     this.history.set(videoId, [...(this.history.get(videoId) ?? []), previous]);
+    view.build = carryBuild(view, next);
     view.video = next;
-    view.build = buildFor(next);
     view.build.revision = next.revision;
     this.plans.set(plan.id, { ...plan, status: 'applied', applied_revision: next.revision });
     return clone(this.plans.get(plan.id)!);
@@ -764,8 +833,8 @@ class MockEditApi implements EditApi {
     next.created_by = 'change';
     next.change_id = plan.id;
     this.history.set(plan.video_id, [...(this.history.get(plan.video_id) ?? []), previous]);
+    view.build = carryBuild(view, next);
     view.video = next;
-    view.build = buildFor(next);
     view.build.revision = next.revision;
     this.plans.set(changeId, { ...plan, status: 'applied', applied_revision: next.revision });
     return clone(next);
@@ -807,8 +876,8 @@ class MockEditApi implements EditApi {
     if (restored === undefined) throw new EditApiError('nothing_to_undo', 409, 'nothing_to_undo');
     this.history.set(videoId, stack);
     const next = { ...restored, revision: view.video.revision + 1, created_by: 'undo' as const, change_id: null, parent_revision: view.video.revision };
+    view.build = carryBuild(view, next);
     view.video = next;
-    view.build = buildFor(next);
     return clone(next);
   }
 
@@ -819,6 +888,9 @@ class MockEditApi implements EditApi {
     const view = this.seed(videoId);
     if (body.base_revision !== view.video.revision) throw new EditApiError('revision_conflict', 409, 'revision_conflict');
     const job = jobFor('chat', view.video, 'running');
+    const sceneId = body.target.scene_id;
+    const ops = sceneId === null ? [] : interpretChat(view.video.scenes[sceneId], body.text);
+    if (ops.length > 0) this.chatChanges.set(job.id, { ops, target: body.target });
     this.jobs.set(job.id, job);
     return clone(job);
   }
@@ -901,7 +973,19 @@ class MockEditApi implements EditApi {
       if (count >= 2) {
         next.state = 'succeeded';
         next.ended_at = MOCK_TIME;
-        next.result = { change_id: null, notes: ['합성 대화 결과'], unsupported: [], status: null, applied_revision: null };
+        const wanted = this.chatChanges.get(jobId);
+        this.chatChanges.delete(jobId);
+        const plan = wanted === undefined
+          ? null
+          : await this.change(job.video_id ?? '', {
+            base_revision: this.seed(job.video_id ?? '').video.revision,
+            source: 'direct',
+            target: wanted.target,
+            ops: wanted.ops,
+          });
+        next.result = plan === null
+          ? { change_id: null, notes: ['합성 대화 결과'], unsupported: [], status: null, applied_revision: null }
+          : { change_id: plan.id, notes: [], unsupported: [], status: plan.status, applied_revision: plan.applied_revision };
       }
       this.jobs.set(jobId, next);
       return clone(next);

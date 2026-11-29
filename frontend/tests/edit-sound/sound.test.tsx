@@ -121,7 +121,7 @@ test('test_fx8_a_picked_voice_says_it_applies_when_the_video_is_made', async () 
   fireEvent.click(within(dialog).getByRole('button', { name: '소희 (한국어)', pressed: false }));
   fireEvent.click(within(dialog).getByRole('button', { name: '적용' }));
 
-  expect(await screen.findByText('목소리를 소희 (한국어)(으)로 바꿨어요. 영상을 만들 때 적용돼요.')).toBeTruthy();
+  expect(await screen.findByText('목소리를 바꿨어요: 소희 (한국어). 영상을 만들 때 적용돼요.')).toBeTruthy();
 });
 
 test('test_fx8_a_bgm_change_says_it_applies_when_the_video_is_made', async () => {

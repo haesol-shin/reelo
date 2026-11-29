@@ -132,12 +132,12 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   }
 }
 
-/* A story card is a 216 x 266 face: the 200 x 200 body (150 picture, name, example) and the fine-tune toggle. */
+/* A story card is a 216 x 266 face: the 200 x 210 body (150 picture, name, two-line example) and the fine-tune toggle. */
 .concept-card-slot {
   box-sizing: border-box;
   width: 216px;
   height: 266px;
-  padding: 8px;
+  padding: 8px 8px 4px;
   border-radius: var(--radius-content);
   background: transparent;
   transition: background-color var(--motion-state-duration) var(--motion-ease);
@@ -290,6 +290,44 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A tile with an example grows by the second line so the example is never cut. */
+.concept-card--tile.concept-card--described {
+  height: 234px;
+}
+
+.concept-card--tile .concept-card__description {
+  display: -webkit-box;
+  height: 36px;
+  margin-top: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+}
+
+/* A story card's example takes two lines. */
+.concept-card:not(.concept-card--tile) {
+  height: 210px;
+}
+
+.concept-card:not(.concept-card--tile) .concept-card__title {
+  margin-top: 4px;
+}
+
+.concept-card:not(.concept-card--tile) .concept-card__description {
+  display: -webkit-box;
+  height: 36px;
+  margin-top: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+}
+
+.concept-card-slot:not(.concept-card-slot--tile) .concept-tune-toggle {
+  margin-top: 0;
 }
 
 .concept-tune-toggle {
@@ -489,6 +527,14 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 /* The canon floats the step action on 18% black; the shared rule owns it. */
 .concept-footer > * {
   pointer-events: auto;
+}
+
+.concept-footer-note {
+  min-width: 0;
+  margin: 0 auto 0 0;
+  color: var(--sub);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
 }
 
 .concept-dialog {

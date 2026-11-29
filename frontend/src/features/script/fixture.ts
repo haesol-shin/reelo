@@ -1,6 +1,7 @@
 import type { Language } from '@/shared/api/client';
 import { MOCK_STORY_LINES } from '@/shared/api/mock/story';
 
+import { estimateLineSeconds, MAX_SCENE_LINES } from './model';
 import type { ScriptDocument, ScriptScene, ScriptTarget, TargetDuration } from './types';
 
 /** Synthetic material only: the mock screen never reads user files. */
@@ -47,30 +48,53 @@ const OPENING_LEAD = '하나씩 살펴봐요.';
 /** The synthetic scenes after the user's first lines: the shared mock story from its second scene. */
 const SYNTHETIC_TAIL = MOCK_STORY_LINES.slice(1);
 
+/** Short synthetic lines that lengthen a scene until the chosen length fits the scene count. */
+const PADDING_LINES = [
+  '핵심만 짚어서 말해요.',
+  '예시 하나를 같이 봐요.',
+  '차근차근 따라와 주세요.',
+  '여기서 잠깐 정리해 봐요.',
+] as const;
+
+function sceneLength(texts: readonly string[]): number {
+  return texts.reduce((sum, text) => sum + estimateLineSeconds(text), 0);
+}
+
 /**
  * The user's lines open unchanged; the synthetic draft fills only the rest. A
  * one-line opening, such as the sentence the user sent, gets a second line.
+ * With a chosen length and scene count, each scene is padded toward its share
+ * of the length, so the screen's estimate follows what the concept settled.
  */
 function seedTexts(
   topic: string,
   script: string | null,
-  sceneCount: number | null,
+  settings: MockScriptSettings | null,
 ): readonly (readonly string[])[] {
   const opening = script !== null && script.trim() !== '' ? script.split(/\r?\n/u) : [topicLine(topic)];
   const texts = [opening.length < 2 ? [...opening, OPENING_LEAD] : opening, ...SYNTHETIC_TAIL];
-  if (sceneCount === null) return texts;
-  const sized = texts.slice(0, sceneCount);
+  if (settings === null) return texts;
+  const sceneCount = settings.scene_count;
+  const sized = texts.slice(0, sceneCount).map((scene) => [...scene]);
   for (let index = sized.length; index < sceneCount; index += 1) {
     sized.push([`${index + 1}번째 장면을 이어가요.`]);
   }
-  return sized;
+  const share = Math.round(settings.target_duration_s / Math.max(1, sceneCount));
+  return sized.map((scene, index) => {
+    const padded = [...scene];
+    if (index === 0 && script !== null && script.trim() !== '') return padded;
+    for (let pad = 0; pad < PADDING_LINES.length && padded.length < MAX_SCENE_LINES && sceneLength(padded) < share; pad += 1) {
+      padded.push(PADDING_LINES[(index + pad) % PADDING_LINES.length]);
+    }
+    return padded;
+  });
 }
 
 const BEATS = ['훅', '첫 번째', '두 번째', '세 번째', '마무리'] as const;
 
-function seedScenes(topic: string, script: string | null, sceneCount: number | null): ScriptScene[] {
+function seedScenes(topic: string, script: string | null, settings: MockScriptSettings | null): ScriptScene[] {
   let lineNumber = 0;
-  return seedTexts(topic, script, sceneCount).map((texts, index) => {
+  return seedTexts(topic, script, settings).map((texts, index) => {
     const scene: ScriptScene = {
       id: sceneEntityId(index + 1),
       beat_id: `beat_${index + 1}`,
@@ -104,7 +128,7 @@ export function createSyntheticDocument(
   const topic = (target.topic ?? '').trim() || DEFAULT_TOPIC;
   const script = target.script !== null && target.script.trim() !== '' ? target.script : null;
   const settings = settingsSource();
-  const scenes = seedScenes(topic, script, settings?.scene_count ?? null);
+  const scenes = seedScenes(topic, script, settings);
   return {
     id: target.id ?? `v_${String(1).padStart(26, '0')}`,
     revision: 1,

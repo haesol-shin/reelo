@@ -75,7 +75,7 @@ for (const [width, height] of [[1280, 800], [1920, 1080]] as const) {
     expect(Math.round(column.width)).toBe(168);
     expect(Math.round(card.x - column.x)).toBe(24);
     expect(Math.round(title.x - column.x)).toBe(28);
-    expect(Math.round(title.y - column.y)).toBe(26);
+    expect(Math.round(title.y - column.y)).toBe(28);
     expect(preview).toEqual(['28px', '28px']);
   });
 
@@ -242,6 +242,8 @@ test('test_10a_the_edit_screen_stays_usable_while_the_video_is_made', async ({ p
   await openEdit(page);
   await startVideo(page);
   await expect(page.locator('.top-bar-status__trigger')).toBeVisible({ timeout: 5000 });
+  // The progress window opens by itself; the user closes it to keep editing.
+  await page.locator('[data-slot="progress-close"]').click();
 
   await choosePosition(page, '왼쪽 위');
 
@@ -265,6 +267,8 @@ test('test_10a_the_edit_composer_accepts_a_request_while_the_video_is_made', asy
   await openEdit(page);
   await startVideo(page);
   await expect(page.locator('.top-bar-status__trigger')).toBeVisible({ timeout: 5000 });
+  // The progress window opens by itself; the user closes it to keep editing.
+  await page.locator('[data-slot="progress-close"]').click();
   const composer = page.locator('[data-slot="conversation"] [data-slot="composer"]');
   const input = composer.locator('textarea');
   await expect(input).toBeEnabled();
@@ -348,12 +352,12 @@ test('test_10a_the_script_tone_is_decided_in_the_conversation', async ({ page })
   const tone = script.getByRole('combobox', { name: '말투' });
   const chat = page.locator('[data-slot="conversation"]');
   await tone.click();
-  await page.getByRole('option', { name: '~합니다', exact: true }).click();
+  await page.getByRole('option', { name: '설명체', exact: true }).click();
   await chat.getByRole('button', { name: '모두 취소' }).click();
   await expect(input).toHaveValue('커피 맛을 천천히 봐요.');
 
   await tone.click();
-  await page.getByRole('option', { name: '~합니다', exact: true }).click();
+  await page.getByRole('option', { name: '설명체', exact: true }).click();
   await chat.getByRole('button', { name: '모두 적용', exact: true }).click();
   await expect(script.locator('[data-slot="script-changed"]').first()).toHaveText('바뀜');
   await expect(input).toHaveValue('커피 맛을 천천히 봅니다.');

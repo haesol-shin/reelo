@@ -5,7 +5,8 @@ import { conceptGreeting } from '@/features/concept/greeting';
 import { useConcept } from '@/features/concept/store';
 import { ChatAppLine, ChatLog, ChatUserLine, EditChatHistory } from '@/features/edit/chat-history';
 import { useEditOptional } from '@/features/edit/edit-context';
-import { applyTone, dismissTone, useScript } from '@/features/script/store';
+import { sceneNumber } from '@/features/script/model';
+import { applyRewrite, applyTone, dismissRewrite, dismissTone, useScript } from '@/features/script/store';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
 import type { Stage } from './shell-config';
@@ -56,7 +57,7 @@ export function ConversationLog({
       {ready ? (
         <ChatAppLine muted>
           {stage === 'concept'
-            ? concept === null ? null : conceptGreeting(concept.opening, t)
+            ? concept === null ? null : conceptGreeting(concept.opening, t, concept.document.settings)
             : t(`shell.conversation.${stage}`)}
         </ChatAppLine>
       ) : null}
@@ -65,6 +66,35 @@ export function ConversationLog({
           <span role="status" className="flex items-start gap-2">
             <span className="spinner shrink-0" aria-hidden="true" />
             {t('shell.conversation.conceptWaiting')}
+          </span>
+        </ChatAppLine>
+      ) : null}
+      {stage === 'script' ? script?.messages.map((message) => {
+        if (message.role === 'app') {
+          return <ChatAppLine key={message.id}>{t(message.key ?? '', message.vars)}</ChatAppLine>;
+        }
+        const number = message.sceneId == null || script === null ? null : sceneNumber(script.document, message.sceneId);
+        return (
+          <ChatUserLine key={message.id}>
+            <span className="flex flex-col items-start gap-1">
+              {number === null ? null : (
+                <span className="text-[13px] text-[var(--text-muted)]">{t('edit.chat.target', { number })}</span>
+              )}
+              <span>{message.text}</span>
+            </span>
+          </ChatUserLine>
+        );
+      }) : null}
+      {stage === 'script' && script !== null && script.rewrites.length > 1 ? (
+        <ChatAppLine>
+          <span className="leading-[22px]">{t('script.review.all', { count: script.rewrites.length })}</span>
+          <span className="flex flex-wrap gap-2">
+            <Button size="36" variant="ghost" iconStart={<X aria-hidden size={16} />} onClick={() => dismissRewrite()}>
+              {t('edit.tone.keepAll')}
+            </Button>
+            <Button size="36" iconStart={<Check aria-hidden size={16} />} onClick={() => applyRewrite()}>
+              {t('edit.tone.applyAll')}
+            </Button>
           </span>
         </ChatAppLine>
       ) : null}

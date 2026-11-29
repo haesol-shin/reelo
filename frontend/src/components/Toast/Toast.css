@@ -5,7 +5,7 @@
   position: fixed;
   bottom: calc(var(--space-48) + var(--space-8));
   inset-inline-start: 50%;
-  z-index: var(--z-toast);
+  z-index: calc(var(--z-file-drop) + 1);
   max-width: calc(100vw - var(--space-48));
   height: var(--size-control);
   padding-inline: var(--space-20);

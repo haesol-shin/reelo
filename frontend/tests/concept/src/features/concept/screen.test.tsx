@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ConceptScreen, type EntryComposerProps } from '@/features/concept/concept-screen';
 import { createMockConceptApi, type MockConceptApi } from '@/features/concept/api';
 import {
+  analyzeConceptReference,
   applyConceptPlan,
   beginConcept,
   chooseConcept,
@@ -422,4 +423,59 @@ test('test_8_the_reference_entry_asks_for_a_video_file_or_a_link', async () => {
   expect(field.getAttribute('data-placeholder')).toBe('참고 영상 파일이나 링크를 넣어 주세요');
   fireEvent.click(field);
   expect((await screen.findByRole('alert', { hidden: true })).textContent).toBe('참고 영상 파일이나 링크를 넣어 주세요.');
+});
+
+test('test_6_a_press_outside_the_card_closes_the_open_board', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
+  expect(document.querySelector('[data-slot="concept-detail"]')).not.toBeNull();
+
+  fireEvent.pointerDown(screen.getByRole('heading', { name: '컨셉' }));
+
+  expect(document.querySelector('[data-slot="concept-detail"]')).toBeNull();
+});
+
+test('test_6_a_press_inside_the_open_board_keeps_it_open', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
+
+  fireEvent.pointerDown(document.querySelector('[data-slot="concept-detail"]')!);
+
+  expect(document.querySelector('[data-slot="concept-detail"]')).not.toBeNull();
+});
+
+test('test_6_picking_another_story_card_closes_the_open_board', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  fireEvent.click(screen.getByRole('button', { name: '딱 3가지만 세부 조정' }));
+
+  fireEvent.click(screen.getByRole('button', { name: '만약 ~라면?' }));
+
+  await waitFor(() => expect(document.querySelector('[data-slot="concept-detail"]')).toBeNull());
+  expect(getConceptSnapshot()?.document.settings.format.card_id).toBe('what_if');
+});
+
+test('test_9_a_blocked_confirm_button_says_why_beside_it', async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  const footer = () => document.querySelector<HTMLElement>('footer.concept-footer')!;
+  expect(within(footer()).queryByRole('status')).toBeNull();
+
+  await act(async () => {
+    await analyzeConceptReference({ id: 'a_ref', kind: 'link', name: 'youtube.com', url: 'https://www.youtube.com/watch?v=abc123', state: 'ready' });
+  });
+
+  const note = await within(footer()).findByRole('status');
+  expect(note.textContent).toBe('참고 영상에서 찾은 값을 적용하거나 취소한 뒤에 정할 수 있어요.');
+  const confirm = within(footer()).getByRole('button', { name: '정하고 대본 만들기' });
+  expect((confirm as HTMLButtonElement).disabled).toBe(true);
+  expect(confirm.getAttribute('aria-describedby')).toBe(note.id);
+  // The result card scrolls itself into view so its buttons are not left below the fold.
+  expect(scroll).toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: '적용' })).toBeTruthy();
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 });

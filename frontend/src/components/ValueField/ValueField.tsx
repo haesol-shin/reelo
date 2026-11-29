@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { Check, ChevronDown } from 'lucide-react';
 
@@ -46,6 +46,8 @@ export type ValueFieldProps<Value = string> = {
   /** Forces a trigger state for the gallery. */
   forceState?: ForceState;
   className?: string;
+  /** Lays the menu rows out in this many columns, like the other choice lists. Default one column. */
+  columns?: number;
 };
 
 
@@ -77,6 +79,7 @@ export function ValueField<Value = string>({
   onOpenChange,
   forceState,
   className,
+  columns = 1,
 }: ValueFieldProps<Value>) {
   const noteId = useId();
   const container = usePopupContainer();
@@ -142,7 +145,11 @@ export function ValueField<Value = string>({
           collisionPadding={8}
           className="field-positioner"
         >
-          <SelectPrimitive.Popup className="field-menu">
+          <SelectPrimitive.Popup
+            className="field-menu"
+            data-columns={columns > 1 ? columns : undefined}
+            style={columns > 1 ? ({ '--field-columns': columns } as CSSProperties) : undefined}
+          >
             <div className="scroll-fade" data-fade={fade === 'none' ? undefined : fade}>
               <SelectPrimitive.List className="field-menu__list" ref={setList}>
                 {items.map((item, index) => {

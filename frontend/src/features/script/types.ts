@@ -72,6 +72,19 @@ export interface RewriteProposal {
   after: ScriptLine[];
 }
 
+/** One line of the script conversation: what the user sent, or the app's plain answer. */
+export interface ScriptMessage {
+  id: string;
+  role: 'user' | 'app';
+  /** The user's own words. */
+  text?: string;
+  /** The app's answer as a locale key. */
+  key?: string;
+  vars?: Record<string, number>;
+  /** The scene a user message was aimed at. */
+  sceneId?: string | null;
+}
+
 export interface RewriteResult {
   lines: ScriptLine[] | null;
   unsupported: string[];
@@ -95,10 +108,14 @@ export interface ScriptSnapshot {
   error: string | null;
   targetSceneId: string | null;
   workingSceneId: string | null;
-  rewrite: RewriteProposal | null;
+  /** Every scene whose rewrite waits for a decision, in scene order. */
+  rewrites: RewriteProposal[];
   tone: ToneProposal | null;
   settings: ScriptSettingsProposal | null;
   unsupported: string[];
+  messages: ScriptMessage[];
+  /** The line a just-added row hands the cursor to. */
+  focusLineId: string | null;
   changedSceneIds: string[];
   highlightedSceneId: string | null;
   /** Bumped on every jump request so the same scene scrolls again. */

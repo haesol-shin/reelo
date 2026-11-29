@@ -524,3 +524,27 @@ describe('script screen', () => {
     });
   });
 });
+
+describe('script screen fields and lines', () => {
+  test('test_10a_a_new_line_takes_the_cursor', async () => {
+    await open();
+    const card = document.querySelector('[data-slot="script-scene"]') as HTMLElement;
+    const before = within(card).getAllByRole('textbox').length;
+
+    fireEvent.click(within(card).getByRole('button', { name: '대사 줄 추가' }));
+
+    const boxes = within(card).getAllByRole('textbox');
+    expect(boxes).toHaveLength(before + 1);
+    await waitFor(() => expect(document.activeElement).toBe(boxes.at(-1)));
+  });
+
+  test('test_10a_the_tone_and_scene_count_lists_use_the_names_the_fields_show', async () => {
+    await open();
+
+    fireEvent.click(screen.getByRole('combobox', { name: '말투' }));
+    for (const name of ['해요체', '설명체', '반말']) {
+      expect(await screen.findByRole('option', { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole('option', { name: '~해요' })).toBeNull();
+  });
+});

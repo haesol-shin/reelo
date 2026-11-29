@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { CARD_DESCRIPTION_LIMIT, CARD_TITLE_LIMIT } from '../../src/features/concept/cards';
+import { CARD_TITLE_LIMIT } from '../../src/features/concept/cards';
 import { capture } from '../support/capture';
 
 async function start(page: Page): Promise<Locator> {
@@ -100,7 +100,8 @@ test('test_4_fine_tune_panel_attached_to_selected_card_and_values_stay_separate'
   await expect(panel.getByRole('combobox', { name: '유머', exact: true })).toContainText('없음');
 
   await whatIf.click();
-  const switched = concept.getByRole('region', { name: '만약 ~라면? 세부 조정', exact: true });
+  await expect(panel).toBeHidden();
+  const switched = await openTune(concept, '만약 ~라면?');
   await expect(switched.getByRole('combobox', { name: '유머', exact: true })).toContainText('가볍게');
 
   await move(page, '편집');
@@ -110,7 +111,7 @@ test('test_4_fine_tune_panel_attached_to_selected_card_and_values_stay_separate'
   await expect(back.getByRole('combobox', { name: '유머', exact: true })).toContainText('없음');
 
   await concept.getByRole('button', { name: '딱 3가지만', exact: true }).click();
-  const first = concept.getByRole('region', { name: '딱 3가지만 세부 조정', exact: true });
+  const first = await openTune(concept, '딱 3가지만');
   await expect(first.getByRole('combobox', { name: '유머', exact: true })).toContainText('없음');
 });
 
@@ -255,7 +256,7 @@ test('test_4_cards_have_fixed_height_selection_and_no_outline', async ({ page })
   const titleBox = await selected.locator('.concept-card__title').boundingBox();
   const descriptionBox = await selected.locator('.concept-card__description').boundingBox();
   expect(Math.round(titleBox!.height)).toBe(20);
-  expect(Math.round(descriptionBox!.height)).toBe(18);
+  expect(Math.round(descriptionBox!.height)).toBe(36);
   expect(await selected.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe('0px');
   expect(await selectedFace.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(229, 232, 235)');
   await expect(otherFace).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -264,9 +265,7 @@ test('test_4_cards_have_fixed_height_selection_and_no_outline', async ({ page })
   await expect(selected).toHaveAttribute('title', '딱 3가지만');
   expect(await selected.locator('svg.lucide-check').count()).toBe(0);
   const title = await other.locator('.concept-card__title').innerText();
-  const description = await other.locator('.concept-card__description').innerText();
   expect(Array.from(title).length).toBeLessThanOrEqual(CARD_TITLE_LIMIT);
-  expect(Array.from(description).length).toBeLessThanOrEqual(CARD_DESCRIPTION_LIMIT);
 });
 
 test('test_5_concept_and_reference_documents_use_the_scroll_pane', async ({ page }) => {
