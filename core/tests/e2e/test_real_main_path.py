@@ -248,6 +248,49 @@ def test_1_real_main_path_records_mp4_digest_and_usage(live_run: LiveRun, langua
         _render(live_run, video, f"{language}.mp4")
 
 
+def _stage_report(job: dict[str, Any]) -> dict[str, Any]:
+    elapsed = {item["stage"]: item["ended_ms"] - item["started_ms"] for item in job["stages"]}
+    rebuilt = {item["stage"]: item["rebuilt_scene_ids"] for item in job["result"]["stages"]}
+    return {"elapsed_ms": elapsed, "rebuilt_scene_ids": rebuilt}
+
+
+def test_1_real_partial_rerender_rebuilds_only_the_edited_scene(live_run: LiveRun) -> None:
+    with live_run.evidence.case("partial-rerender-ko"):
+        video = _new(live_run, "ko")
+        video = _draft(live_run, video, "문리프 온실을 소개해 줘.", None)
+        video = live_run.studio.confirm(video, "concept/confirm")
+        video = live_run.studio.confirm(video, "script/confirm")
+        video = live_run.studio.preview(video)
+        video = live_run.studio.confirm(video, "scenes/confirm")
+        first = live_run.studio.generate(video)
+        _, first_digest = live_run.evidence.artifact(
+            "partial-first.mp4", live_run.api.download(f"/videos/{video['id']}/download/mp4")
+        )
+
+        target = video["scene_order"][1]
+        lines = deepcopy(video["scenes"][target]["lines"])
+        lines[0]["speech_text"] = f"{lines[0]['speech_text']} 다시 읽어요."
+        video = live_run.studio.apply_change(video, [{
+            "op": "set", "path": f"/scenes/{target}/lines", "value": lines, "origin": "user",
+        }])
+        second = live_run.studio.generate(video)
+        _, second_digest = live_run.evidence.artifact(
+            "partial-second.mp4", live_run.api.download(f"/videos/{video['id']}/download/mp4")
+        )
+
+        report = _stage_report(second)
+        live_run.evidence.record({
+            "kind": "partial_rerender", "edited_scene_id": target,
+            "first": _stage_report(first)["elapsed_ms"],
+            "second": report["elapsed_ms"],
+            "second_rebuilt_scene_ids": report["rebuilt_scene_ids"],
+            "first_digest": first_digest, "second_digest": second_digest,
+        })
+        assert report["rebuilt_scene_ids"]["tts"] == [target]
+        assert report["rebuilt_scene_ids"]["clip"] == [target]
+        assert second_digest != first_digest
+
+
 def test_3_format_cards_produce_distinct_story_flows(live_run: LiveRun) -> None:
     with live_run.evidence.case("card-flows"):
         texts = []
