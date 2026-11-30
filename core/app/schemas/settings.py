@@ -249,7 +249,7 @@ def protects_story_beats(
 ) -> bool:
     """An automatic plan cannot edit either half of a user-authored story."""
     return (
-        plan_origin in (Origin.card, Origin.reference)
+        plan_origin in (Origin.card, Origin.reference, Origin.preset)
         and any(
             pointer == path or path.startswith(pointer + "/") or pointer.startswith(path + "/")
             for path in (STORY_STRUCTURE, STORY_BEATS)

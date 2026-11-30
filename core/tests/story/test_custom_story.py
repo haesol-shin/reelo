@@ -146,6 +146,38 @@ def test_4_automatic_plans_keep_both_story_values(service: ProjectService, ceili
     assert kept.settings == video.settings
 
 
+@pytest.mark.parametrize("include_beats", [True, False])
+def test_4_card_format_write_keeps_story_and_other_higher_origins(
+    service: ProjectService, include_beats: bool,
+) -> None:
+    video = _video(service)
+    video = _commit(
+        service, video, *_chat(service, video, LABELS).ops,
+        set_op(COUNT_PATH, 7, Origin.reference),
+        set_op("/settings/format/register", "neutral", Origin.preset),
+    )
+    proposed = video.settings.format.model_dump(mode="json", by_alias=True)
+    proposed.update(
+        story_structure="hypothetical", story_beats=None, scene_count=5,
+        register="casual", humor="light",
+    )
+    if not include_beats:
+        del proposed["story_beats"]
+    applied = state.apply(
+        video, [set_op("/settings/format", proposed, Origin.card)], Origin.card
+    )
+    kept = applied.video.settings
+    assert kept.format.story_structure == video.settings.format.story_structure
+    assert kept.format.story_beats == video.settings.format.story_beats
+    assert kept.format.scene_count == 7
+    assert kept.format.register_value.value == "neutral"
+    assert kept.format.humor.value == "light"
+    assert kept.origins[STORY_BEATS] is Origin.user
+    assert kept.origins["/format/scene_count"] is Origin.reference
+    assert kept.origins["/format/register"] is Origin.preset
+    assert set(applied.overwrites_user_values) == {COUNT_PATH, "/settings/format/register"}
+
+
 @pytest.mark.parametrize("structure", ["numbered_three", "hypothetical"])
 def test_4_picking_a_card_clears_the_story_and_origin(
     service: ProjectService, structure: str

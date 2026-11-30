@@ -461,6 +461,10 @@ class _Guard:
         """Keep higher origins and the user-authored story pair."""
         rel = path[len(SETTINGS) :]
         origins: dict[str, str] = self.before["settings"]["origins"]
+        # A whole-format write may omit the nullable field. Restore it without
+        # rolling back unrelated fields in the submitted format.
+        if rel == "/format" and isinstance(self.after["settings"]["format"], dict):
+            self.after["settings"]["format"].setdefault("story_beats", None)
         if protects_story_beats(origins, rel, plan_origin):
             for member in (STORY_STRUCTURE, STORY_BEATS):
                 pointer = SETTINGS + member
@@ -468,7 +472,6 @@ class _Guard:
                     self.restore(pointer)
                 elif rel == member:
                     self.kept.append(pointer)
-            return
         higher = higher_origin_pointers(origins, rel, origin)
         for key in higher:
             pointer = SETTINGS + key
@@ -599,7 +602,11 @@ def apply(
             if op.path.startswith("/scenes/"):
                 _scene_index(step.after, _parts(op.path)[1])
             _put(step.after, op.path, copy.deepcopy(op.value))
-            if origin_default is Origin.user and op.path == SETTINGS + STORY_STRUCTURE:
+            if (
+                origin_default is Origin.user
+                and op.origin is not Origin.preset
+                and op.path == SETTINGS + STORY_STRUCTURE
+            ):
                 _put(step.after, SETTINGS + STORY_BEATS, None)
             if op.path.startswith(f"{SETTINGS}/caption/place"):
                 _clamp_caption_place(step.after, result)
