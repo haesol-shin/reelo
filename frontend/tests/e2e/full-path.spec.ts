@@ -237,6 +237,7 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
     const review = page.getByRole('dialog', { name: '장면을 바꿀까요?' });
     await expect(review).toBeVisible({ timeout: 60_000 });
     await expect(review.getByText('둘째, 로스팅 정도')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '장면 확인' })).toBeHidden();
     await expect(review.getByText(REWRITTEN_LINE)).toBeVisible();
     await shot(page, 'compare');
     await page.getByRole('dialog', { name: '장면을 바꿀까요?' }).getByRole('button', { name: '적용' }).click();
@@ -281,10 +282,13 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
   });
 
   await test.step('the next video starts from the same settings with nothing carried over', async () => {
-    // A finished video opens the result panel through the usage view, with the card already closed.
-    await openStage(page, '내보내기');
-    await page.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }).click();
+    await page.locator('.top-bar-status__trigger').click();
+    await page.getByRole('button', { name: '완성된 영상 보기' }).click();
+    const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
+    await card.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }).click();
     await expect(page.getByText('다음 영상도 이 설정으로 시작해요.')).toBeVisible();
+    await card.getByRole('button', { name: '닫고 편집으로' }).click();
+    await expect(card).toBeHidden();
     const previous = await readVideo(page, session.videoId);
     const created = page.waitForRequest(
       (request) => request.method() === 'POST' && request.url().endsWith(`/projects/${previous.video.project_id}/videos`),
@@ -380,4 +384,47 @@ test('test_10a_keyboard_and_reduced_motion_on_the_first_screen', async ({ page }
     expect(overlaps).toBe(false);
   }
   await shot(page, 'first');
+});
+
+test('test_10_restoring_a_finished_video_and_reconfirming_its_script_updates_edit', async ({ page }) => {
+  test.setTimeout(480_000);
+  const session = follow(page);
+  await sendSentence(page);
+  await confirmConcept(page);
+  await confirmScript(page);
+  await waitForJob(page, await confirmScenes(page, { opened: true }));
+  const result = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
+  const player = result.locator('video');
+  await expect(player).toBeVisible({ timeout: 60_000 });
+  const source = await player.getAttribute('src');
+  expect(source).toBeTruthy();
+  await result.getByRole('button', { name: '닫고 편집으로' }).click();
+  await expect(page.getByRole('region', { name: '장면 설정' })).toBeVisible();
+  await page.getByRole('button', { name: '새 영상 만들기' }).click();
+
+  await page.getByRole('button', { name: '내 영상', exact: true }).click();
+  const library = page.getByRole('region', { name: '내 영상' });
+  const saved = library.getByRole('button').filter({ hasText: SENTENCE }).first();
+  await expect(saved).toBeVisible();
+  await shot(page, 'my-videos');
+  await saved.click();
+  await expect(library).toBeHidden();
+  await expect(player).toHaveAttribute('src', source!, { timeout: 60_000 });
+  await shot(page, 'my-videos-resumed');
+  await result.getByRole('button', { name: '편집으로', exact: true }).click();
+  await openStage(page, '대본');
+  const line = page.getByRole('textbox', { name: '장면 1 대사 1' });
+  await expect(line).toHaveValue(SCRIPT_LINES[0]);
+  await line.fill(REWRITTEN_LINE);
+  await page.getByRole('button', { name: '대본 확인하고 편집으로' }).click();
+  const confirmation = page.getByRole('dialog', { name: '장면 확인' });
+  await expect(confirmation).toBeVisible();
+
+  const stored = await readVideo(page, session.videoId);
+  const scene = stored.video.scenes[stored.video.scene_order[0]];
+  expect(scene.lines[0].display_text).toBe(REWRITTEN_LINE);
+  await confirmation.getByRole('button', { name: '취소', exact: true }).click();
+  const settings = page.getByRole('region', { name: '장면 설정' });
+  await expect(settings.getByText(REWRITTEN_LINE, { exact: true })).toBeVisible();
+  await shot(page, 'reconfirmed-script');
 });

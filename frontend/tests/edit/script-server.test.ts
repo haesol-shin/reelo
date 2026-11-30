@@ -86,7 +86,7 @@ test('real Script waits for draft, saves edits, and enters Edit only after serve
   expect(conceptConfirm?.disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '단계 열기' }));
   fireEvent.click(screen.getByRole('menuitem', { name: '대본' }));
-  expect(screen.getByText('대본을 불러오는 중이에요.')).toBeTruthy();
+  expect(screen.getByText('대본을 쓰고 있어요.').querySelector('.spinner')).toBeTruthy();
   expect(api.count('GET', DRAFT_VIDEO_PATH)).toBe(0);
 
   await act(async () => finishDraft({ status: 200, body: {

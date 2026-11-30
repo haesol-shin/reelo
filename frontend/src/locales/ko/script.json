@@ -28,6 +28,7 @@
   "line.seconds": "약 {seconds}초",
   "line.tooLong": "대사는 300자까지 쓸 수 있어요.",
   "loading": "대본을 불러오는 중이에요.",
+  "writing": "대본을 쓰고 있어요.",
   "next": "대본 확인하고 편집으로",
   "reason.duplicateOrder": "장면 순서에 같은 장면이 두 번 들어 있어요.",
   "reason.empty": "빈 대사가 있어요. 모든 대사에 글을 적어 주세요.",

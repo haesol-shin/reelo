@@ -5,14 +5,16 @@ import {
   createProject,
   createVideo,
   messageKeyOf,
+  readJob,
   submitDraft,
   type Language,
   type Preset,
 } from '@/shared/api/client';
-import { attachConceptExtras, beginConcept, reloadConcept, setConceptDraftQueued } from '@/features/concept/store';
+import { attachConceptExtras, beginConcept, reloadConcept, resumeConcept, setConceptDraftQueued } from '@/features/concept/store';
 import type { Attachment } from '@/features/concept/types';
 import { resetRememberedScene } from '@/features/edit/edit-context';
 import { clearSceneConfirmRequest, requestSceneConfirm } from '@/features/edit/scene-confirm-request';
+import { openResultCard } from '@/features/export/store';
 import { useRuntimeHead } from '@/features/runtime/use-runtime-head';
 import { LocaleProvider, useLocale } from '@/shared/lib/i18n/locale';
 import { useSession, type SessionResult } from '@/shared/lib/session';
@@ -29,6 +31,7 @@ import { ScriptRoute } from './routes/script';
 import { AppShell } from './shell/app-shell';
 import { PlaceholderComposer } from './shell/composer';
 import { JobAnnouncer, JobBanner, JobStatusShort } from './shell/job-banner';
+import { readLatestProjectVideo, savedStage } from './shell/saved-project';
 import { DEFAULT_LANGUAGE, type CardPick, type View } from './shell/shell-config';
 
 /** The language the pair answer asked for, until the user picks one. */
@@ -83,10 +86,12 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
     id: string;
     scriptSessionId: string;
     topic: string;
-    script: string;
+    script: string | null;
     language: Language;
   } | null>(null);
   const sessionSeq = useRef(0);
+  const resumeRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => resumeRequest.current?.abort(), []);
   const pendingExtras = useRef<Attachment[]>([]);
   const [jobId, setJobId] = useState<string | null>(null);
   // The concept reload after a finished draft lands after the job state; the
@@ -101,7 +106,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
   const job = useJob(jobId);
   const draftJob = job.job?.id === jobId ? job.job : null;
   const serverScriptVideoId = import.meta.env.VITE_API_MODE === 'mock' ? null : video?.id ?? null;
-  const draftState = serverScriptVideoId === null
+  const draftState = serverScriptVideoId === null || jobId === null
     ? 'ready'
     : draftJob?.state === 'succeeded'
       ? draftJob.result?.status === 'applied' ? 'ready' : 'failed'
@@ -119,12 +124,13 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
     if (message === '' || submitting) {
       return;
     }
+    resumeRequest.current?.abort();
     setSubmitting(true);
     setActionErrorKey(null);
     setAuthFailureKey(null);
     try {
       const preset = nextPreset.current;
-      const projectId = preset?.projectId ?? (await createProject({ language: options.language })).id;
+      const projectId = preset?.projectId ?? (await createProject({ language: options.language, title: message })).id;
       const created = await createVideo(projectId, preset?.presetId);
       // The concept screen opens the video that exists now, with the texts the
       // draft should read; files and links wait until the draft has been written.
@@ -220,6 +226,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
   }, [authFailed, typedSentence]);
 
   const openNewVideo = () => {
+    resumeRequest.current?.abort();
     setView('first');
     setVideo(null);
     setJobId(null);
@@ -228,6 +235,52 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
     setCard(null);
     setActionErrorKey(null);
     setAuthFailureKey(null);
+  };
+
+  const openSavedProject = async (projectId: string) => {
+    if (submitting) return;
+    resumeRequest.current?.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    resumeRequest.current = controller;
+    setActionErrorKey(null);
+    try {
+      const saved = await readLatestProjectVideo(projectId, signal);
+      if (signal.aborted) return;
+      if (saved === null) {
+        setActionErrorKey('error.not_found');
+        return;
+      }
+      const head = saved.video;
+      const stage = savedStage(saved);
+      const openDraft = stage === 'concept' && saved.open_jobs.length > 0
+        ? (await Promise.all(saved.open_jobs.map((id) => readJob(id, null, signal))))
+          .find(({ job }) => job?.kind === 'draft')?.job ?? null
+        : null;
+      if (signal.aborted) return;
+      await resumeConcept(head.id, signal);
+      if (signal.aborted) return;
+      clearSceneConfirmRequest();
+      if (openDraft !== null) setConceptDraftQueued(head.id, true);
+      setJobId(openDraft?.id ?? null);
+      setDraftRead(openDraft === null ? 'idle' : 'waiting');
+      pendingExtras.current = [];
+      setAuthFailureKey(null);
+      sessionSeq.current += 1;
+      setVideo({
+        id: head.id,
+        scriptSessionId: `${head.id}#${sessionSeq.current}`,
+        topic: head.topic,
+        script: null,
+        language: head.settings.language,
+      });
+      if (stage === 'export') openResultCard(head.id);
+      setView(stage);
+    } catch (error) {
+      if (!signal.aborted) setActionErrorKey(messageKeyOf(error));
+    } finally {
+      if (resumeRequest.current === controller) resumeRequest.current = null;
+    }
   };
 
   // Confirming the script leads to the scene check, the one confirmation that starts the video.
@@ -285,6 +338,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
             : runtimeHead.brand.display_name_en
       }
       onNewVideo={openNewVideo}
+      onOpenProject={(projectId) => void openSavedProject(projectId)}
       onStage={setView}
       draftWaiting={draftJob === null ? jobId !== null : (
         draftJob.state === 'queued' || draftJob.state === 'running' || draftJob.state === 'cancelling' ||
@@ -325,6 +379,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
           videoId={video?.scriptSessionId ?? null}
           serverVideoId={serverScriptVideoId}
           draftState={draftState}
+          writing={jobId !== null && video?.script != null}
           topic={video?.topic ?? null}
           userScript={video?.script ?? null}
           language={video?.language ?? language}

@@ -21,7 +21,7 @@ export interface Attachment {
   text?: string;
   url?: string;
   durationMs?: number;
-  state: 'ready' | 'receiving' | 'failed';
+  state: 'ready' | 'failed';
   /** The locale key of why a failed attachment did not go through. */
   failure?: string;
 }
@@ -57,6 +57,8 @@ export interface ConceptJob {
   id: string;
   kind: 'style' | 'reference' | 'bgm_upload' | 'chat';
   state: 'queued' | 'running' | 'succeeded' | 'failed';
+  /** The current phase of an active reference job, reported by the server. */
+  referencePhase?: 'receiving' | 'analyzing';
   result?: ConceptResult;
 }
 

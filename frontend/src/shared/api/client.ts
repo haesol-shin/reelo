@@ -291,9 +291,37 @@ export async function listRecentProjects(signal?: AbortSignal): Promise<ProjectS
   return list.items;
 }
 
-export async function createProject(input: { language: Language }): Promise<Project> {
+export async function listProjects(signal?: AbortSignal): Promise<ProjectSummary[]> {
+  const items: ProjectSummary[] = [];
+  let cursor: string | null = null;
+  do {
+    signal?.throwIfAborted();
+    const page: ListEnvelope<ProjectSummary> = await send({
+      method: 'GET',
+      path: '/projects',
+      query: { limit: 50, cursor: cursor ?? undefined },
+      signal,
+    });
+    items.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor !== null);
+  return items.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+}
+
+export function readProject(projectId: string, signal?: AbortSignal): Promise<Project> {
+  return getJson(`/projects/${encodeURIComponent(projectId)}`, signal);
+}
+
+export async function createProject(input: { language: Language; title?: string }): Promise<Project> {
   return send<Project>(
-    { method: 'POST', path: '/projects', body: { title: null, language: input.language } },
+    {
+      method: 'POST',
+      path: '/projects',
+      body: {
+        title: input.title === undefined ? null : Array.from(input.title).slice(0, 80).join('').trim() || null,
+        language: input.language,
+      },
+    },
     { idempotencyKey: newIdempotencyKey() },
   );
 }

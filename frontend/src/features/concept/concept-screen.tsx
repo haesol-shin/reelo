@@ -8,9 +8,10 @@ import { Skeleton } from '@/components/Skeleton/Skeleton';
 import { ValueField } from '@/components/ValueField/ValueField';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { cn } from '@/shared/lib/utils';
+import { WaitStatus } from '@/shared/lib/wait-status';
 
 import { CARD_GAP, CARD_WIDTH, clampCardText, cardColumns, STORY_CARD_ORDER } from './cards';
-import { catalogStyleName, valueLabel } from './labels';
+import { catalogStyleName, referenceWaitKey, valueLabel } from './labels';
 import { cardIdForSettings, SHORT_OPTIONS } from './model';
 import { storyPicture, storyPictureSrcSet, stylePicture, stylePictureSrcSet } from './pictures';
 import {
@@ -18,7 +19,7 @@ import {
   conceptPathTouches, confirmConcept, conceptApiIsMock, createConceptStyle, ensureConcept,
   rejectConceptPlan, reloadConcept, reloadConceptCatalog, setConceptTarget, undoConcept, useConcept, useConceptStyleEntry,
 } from './store';
-import type { Attachment, ConceptCatalog, ConceptChange, ConceptGroup, Plan, Settings, Slot } from './types';
+import type { Attachment, ConceptCatalog, ConceptChange, ConceptGroup, ConceptJob, Plan, Settings, Slot } from './types';
 import './concept.css';
 
 const STORIES = STORY_CARD_ORDER;
@@ -36,6 +37,7 @@ export interface EntryComposerProps {
   onChange: (value: string) => void;
   onSubmit: (attachments: Attachment[]) => Promise<void>;
   disabled: boolean;
+  referencePhase?: ConceptJob['referencePhase'];
 }
 
 function read(settings: Settings, path: string): unknown {
@@ -291,6 +293,7 @@ function Entry({ mode, onClose, ComposerComponent }: {
   const [prompt, setPrompt] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const snapshot = useConcept();
   const title = t(`concept.entry.${mode}`);
   const submit = async (attachments: Attachment[]) => {
     const references = attachments.filter((attachment) => attachment.kind === 'reference' || attachment.kind === 'link');
@@ -316,7 +319,7 @@ function Entry({ mode, onClose, ComposerComponent }: {
       {error === null ? null : <p role="alert">{t(error)}</p>}
       <ComposerComponent label={title} placeholder={t(mode === 'reference' ? 'concept.entry.placeholderReference' : 'concept.entry.placeholder')}
         sendLabel={t(mode === 'reference' ? 'concept.entry.startReference' : 'concept.entry.startStyle')} value={prompt} onChange={setPrompt}
-        onSubmit={submit} disabled={submitting} />
+        onSubmit={submit} disabled={submitting} referencePhase={submitting ? snapshot?.job?.referencePhase : undefined} />
     </Modal>
   );
 }
@@ -427,7 +430,8 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
   );
   const confirmBlocked = snapshot.pending !== null
     ? 'concept.confirmBlocked.pending'
-    : readingDraft ? 'concept.confirmBlocked.reading' : frozen ? 'concept.confirmBlocked.working' : null;
+    : readingDraft ? 'shell.conversation.conceptWaiting' : null;
+  const referenceWait = referenceWaitKey(snapshot.job?.referencePhase);
   return (
     <section data-slot="concept-screen" className="concept-screen" aria-label={t('concept.title')}>
       <ScrollPane label={t('concept.document')} jumpLabel={t('shell.scroll.jump')} className="concept-content"
@@ -471,14 +475,11 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
           </span>
           <ChevronRight aria-hidden size={20} className="concept-reference-band__icon" />
         </button>
-        {cardsWaiting ? (
-          <p role="status" className="concept-wait">
-            <span className="spinner shrink-0" aria-hidden="true" />
-            <span>{t('shell.conversation.conceptWaiting')}</span>
-          </p>
-        ) : null}
         <section aria-labelledby="concept-story-title" className="concept-group" data-group="story">
-          <GroupTitle id="concept-story-title" name={t('concept.story')} targeted={target === 'story'} />
+          <div className="concept-group__head">
+            <GroupTitle id="concept-story-title" name={t('concept.story')} targeted={target === 'story'} />
+            {cardsWaiting ? <span data-slot="concept-draft-wait"><WaitStatus>{t('shell.conversation.conceptWaiting')}</WaitStatus></span> : null}
+          </div>
           <CardRail>
             {STORIES.map((id) => (
               <PictureCard key={id} id={id} title={t(`concept.card.${id}`)}
@@ -553,7 +554,8 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
         {settings.extra_instructions.length ? <div><h3 className="font-bold">{t('concept.extra')}</h3>
           {settings.extra_instructions.map((instruction, index) => <Chip key={index}>{instruction}</Chip>)}</div> : null}
         {resultsInConversation ? null : <section aria-live="polite" className="flex flex-col gap-2">
-          {snapshot.job === null ? null : <p role="status">{t(`concept.job.${snapshot.job.kind}`)}: {t(`concept.job.${snapshot.job.state}`)}</p>}
+          {referenceWait !== undefined ? <WaitStatus>{t(referenceWait)}</WaitStatus>
+            : snapshot.job === null ? null : <p role="status">{t(`concept.job.${snapshot.job.kind}`)}: {t(`concept.job.${snapshot.job.state}`)}</p>}
           {snapshot.notes.map((note, index) => <p key={`n${index}`}>{note}</p>)}
           {snapshot.unsupported.length ? <div><h3 className="font-bold">{t('concept.unsupported')}</h3>
             {snapshot.unsupported.map((text, index) => <p key={index}>{text}</p>)}</div> : null}

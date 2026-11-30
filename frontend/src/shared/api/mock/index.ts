@@ -6,12 +6,14 @@ import {
   type Job,
   type PrepareGroup,
   type Preset,
+  type Project,
+  type ProjectSummary,
   type RuntimeStatus,
   type Video,
   type VideoView,
 } from '../client';
 import { confirmedMockScripts, withMockScript, withMockStory, withMockStoryStills } from './story';
-import { conceptSettings, editedVideoSettings } from './video-settings';
+import { conceptSettings, editedVideoSettings, markMockVideoEdited, mockEditHeads, mockVideoEditedAt } from './video-settings';
 
 interface Fixture {
   operationId: string;
@@ -114,15 +116,27 @@ function prepareGroups(recorded: readonly PrepareGroup[], mode: MockPrepare): Pr
 /** Uses recorded answers for static resources and isolates each video started in the app. */
 export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()): void {
   const videos = new Map<string, { created: Video; draftMessage: string | null }>();
+  const projects = new Map<string, Project>();
   const draftJobs = new Map<string, QueuedDraft>();
   const presets = new Map<string, Preset>();
   let sequence = 0;
   editedVideoSettings.clear();
   conceptSettings.clear();
   confirmedMockScripts.clear();
+  mockEditHeads.clear();
+  mockVideoEditedAt.clear();
   const nextId = (prefix: string) => `${prefix}_${(++sequence).toString(32).padStart(25, '0')}`;
   let groups: PrepareGroup[] | null = null;
   let llmMissing = mockLlmMissingFromAddress();
+
+  const withUpdatedTime = (project: Project): Project => {
+    let latest = project.updated_at;
+    for (const id of project.video_ids) {
+      const editedAt = mockVideoEditedAt.get(id);
+      if (editedAt !== undefined && editedAt > latest) latest = editedAt;
+    }
+    return { ...project, updated_at: latest };
+  };
 
   setTransport(async (request) => {
     const fixture = mockResponse(request);
@@ -147,7 +161,43 @@ export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()):
       ) ?? null;
       return fixture;
     }
+    if (area === 'projects' && id === undefined && request.method === 'POST') {
+      const { title, language } = request.body as { title: string | null; language: Project['defaults']['language'] };
+      const template = fixture.body as Project;
+      const now = new Date().toISOString();
+      const project: Project = {
+        ...template,
+        id: nextId('p'),
+        title: title ?? (language === 'ko' ? '새 프로젝트' : 'New project'),
+        created_at: now,
+        updated_at: now,
+        defaults: { ...template.defaults, language },
+        video_ids: [],
+      };
+      projects.set(project.id, project);
+      return { ...fixture, body: project };
+    }
+    if (area === 'projects' && request.method === 'GET' && resource === undefined) {
+      if (id !== undefined) {
+        const project = projects.get(id);
+        return project === undefined
+          ? { status: 404, headers: {}, body: null }
+          : { ...fixture, body: withUpdatedTime(project) };
+      }
+      const all: ProjectSummary[] = [...projects.values()].map((saved) => {
+        const { id, title, updated_at, video_ids } = withUpdatedTime(saved);
+        return { id, title, updated_at, video_count: video_ids.length };
+      });
+      const start = Number(request.query?.cursor ?? 0);
+      const end = start + Number(request.query?.limit ?? 20);
+      return {
+        ...fixture,
+        body: { items: all.slice(start, end), next_cursor: end < all.length ? String(end) : null },
+      };
+    }
     if (request.method === 'POST' && area === 'projects' && id !== undefined && resource === 'videos') {
+      const project = projects.get(id);
+      if (project === undefined) return { status: 404, headers: {}, body: null };
       const { preset_id: presetId } = request.body as { preset_id: string | null };
       const preset = presetId === null ? null : presets.get(presetId);
       if (presetId !== null && preset?.project_id !== id) return { status: 404, headers: {}, body: null };
@@ -157,6 +207,7 @@ export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()):
         id: nextId('v'),
         project_id: id,
         created_by: preset === null ? 'create' : 'next_video',
+        created_at: new Date().toISOString(),
         topic: '',
         material: [],
         reference: null,
@@ -164,9 +215,10 @@ export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()):
         stage: 'draft',
         scene_order: [],
         scenes: {},
-        settings: preset === null ? template.settings : { ...template.settings, ...preset?.settings },
+        settings: preset === null ? project.defaults : { ...project.defaults, ...preset?.settings },
       };
       videos.set(created.id, { created, draftMessage: null });
+      projects.set(id, { ...project, updated_at: created.created_at, video_ids: [...project.video_ids, created.id] });
       return { ...fixture, body: created };
     }
     if (request.method === 'POST' && area === 'projects' && id !== undefined && resource === 'presets') {
@@ -192,6 +244,7 @@ export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()):
     if (video !== undefined && request.method === 'POST' && resource === 'draft') {
       const { message } = request.body as { message: string };
       video.draftMessage = message;
+      markMockVideoEdited(video.created.id);
       const job: Job = {
         ...(fixture.body as Job),
         id: nextId('j'),
@@ -203,27 +256,39 @@ export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()):
     }
     if (video !== undefined && request.method === 'GET' && resource === undefined) {
       const template = fixture.body as VideoView;
+      const videoId = video.created.id;
+      const edit = mockEditHeads.get(videoId);
+      const lastEdited = mockVideoEditedAt.get(videoId) ?? video.created.created_at;
+      const openDrafts = [...draftJobs.values()]
+        .filter((draft) => draft.job.video_id === videoId && settled(draft).state === 'queued')
+        .map(({ job }) => job.id);
+      const concept = conceptSettings.get(videoId);
       let shown = { video: video.created, build: template.build };
       if (video.draftMessage !== null) {
         shown = {
           video: {
             ...withMockStory(template.video),
-            id: video.created.id,
+            id: videoId,
             project_id: video.created.project_id,
             topic: video.draftMessage,
-            settings: video.created.settings,
+            settings: concept ?? video.created.settings,
           },
           build: withMockStoryStills(template.build, template.video),
         };
-        const script = confirmedMockScripts.get(video.created.id);
+        const script = confirmedMockScripts.get(videoId);
         if (script !== undefined) shown = withMockScript(shown.video, shown.build, script);
       }
       return {
         ...fixture,
         body: {
           ...template,
-          video: shown.video,
-          build: { ...shown.build, video_id: video.created.id },
+          open_jobs: [...openDrafts, ...(edit?.open_jobs ?? [])],
+          video: {
+            ...shown.video,
+            created_at: lastEdited,
+            stage: edit?.video.stage ?? shown.video.stage,
+          },
+          build: { ...shown.build, final: edit?.build.final ?? shown.build.final, video_id: videoId },
         } satisfies VideoView,
       };
     }

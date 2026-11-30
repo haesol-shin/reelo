@@ -157,11 +157,10 @@ test('test_4_write_your_own_card_attaches_the_group_chip_and_puts_the_caret_in_t
   await expect(input.locator('[data-slot="composer-target"]')).toHaveCount(0);
 });
 
-test('test_4_a_card_group_scrolls_sideways_with_an_arrow_on_the_side_that_has_more', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+test('test_4_the_story_rail_shows_its_cut_edge_and_scroll_arrow_without_scrolling_the_page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   const concept = await start(page);
-  const group = concept.getByRole('region', { name: '그림체', exact: true });
-  await group.scrollIntoViewIfNeeded();
+  const group = concept.getByRole('region', { name: '이야기 방식', exact: true });
   const rail = group.locator('.concept-rail__cards');
   expect(await rail.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
   // The card row stays one row: every card shares one top.
@@ -171,6 +170,19 @@ test('test_4_a_card_group_scrolls_sideways_with_an_arrow_on_the_side_that_has_mo
   const back = group.locator('.concept-rail__arrow[data-direction="back"]');
   await expect(next).toBeVisible();
   await expect(back).toBeHidden();
+  const edge = await rail.evaluate((node) => {
+    const rail = node.getBoundingClientRect();
+    const fourth = node.children[3].getBoundingClientRect();
+    const viewport = node.closest('.scroll-pane__viewport')!.getBoundingClientRect();
+    const arrow = node.parentElement!.querySelector('[data-direction="next"]')!.getBoundingClientRect();
+    return {
+      partialFourth: fourth.left < rail.right && fourth.right > rail.right,
+      railEdgeInView: rail.right <= viewport.right && rail.top >= viewport.top && rail.bottom <= viewport.bottom,
+      arrowAtEdge: arrow.right <= rail.right && arrow.top >= viewport.top && arrow.bottom <= viewport.bottom,
+      scrollTop: node.closest('.scroll-pane__viewport')!.scrollTop,
+    };
+  });
+  expect(edge).toEqual({ partialFourth: true, railEdgeInView: true, arrowAtEdge: true, scrollTop: 0 });
   await next.click();
   await expect.poll(() => rail.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
   await expect(back).toBeVisible();

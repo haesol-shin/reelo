@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { Tooltip } from '@/components/Tooltip/Tooltip';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { cn } from '@/shared/lib/utils';
+import { WaitStatus } from '@/shared/lib/wait-status';
 
 import { useEdit } from './edit-context';
 import { sceneNumber } from './model';
@@ -104,7 +105,12 @@ export function EditChatHistory({ lead }: { lead?: ReactNode }) {
             </Tooltip>
           );
         return message.role === 'user' ? (
-          <ChatUserLine key={message.id}>{content}</ChatUserLine>
+          <Fragment key={message.id}>
+            <ChatUserLine>{content}</ChatUserLine>
+            {edit.activeChatMessageId === message.id ? (
+              <ChatAppLine><WaitStatus>{t('edit.chat.waiting')}</WaitStatus></ChatAppLine>
+            ) : null}
+          </Fragment>
         ) : (
           <ChatAppLine key={message.id}>{content}</ChatAppLine>
         );

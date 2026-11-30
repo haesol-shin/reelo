@@ -509,6 +509,20 @@ test('test_10a_the_document_scrolls_by_the_jump_control_without_a_scrollbar', as
   }
 });
 
+test('test_fx13_the_second_scene_lines_clear_the_bottom_dock_at_1280', async ({ page }) => {
+  const screen = await openScript(page, { width: WIDTHS[0].width, height: 800 });
+  const lines = await sceneCards(screen).nth(1).locator('[data-slot="script-line-input"]').evaluateAll((nodes) =>
+    nodes.map((line) => {
+      const viewport = line.closest('.scroll-pane__viewport')!;
+      const clip = viewport.getBoundingClientRect();
+      const box = line.getBoundingClientRect();
+      return viewport.scrollTop === 0 && box.top >= clip.top && box.bottom <= clip.bottom;
+    }),
+  );
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines.every(Boolean)).toBe(true);
+});
+
 test('test_23_the_last_row_clears_the_floating_step_button_and_the_page_does_not_overflow', async ({
   page,
 }) => {

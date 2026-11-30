@@ -1,0 +1,116 @@
+[data-screen='app'] {
+  --my-videos-rail: var(--layout-sidebar-w-sm);
+}
+
+@media (min-width: 768px) {
+  [data-screen='app'] {
+    --my-videos-rail: var(--layout-sidebar-w);
+  }
+}
+
+[data-slot='sidebar'] .sidebar-item[aria-expanded='true'] {
+  background: var(--state-selected);
+  border-color: var(--state-selected);
+  color: var(--foreground);
+}
+
+.my-videos {
+  position: absolute;
+  inset-block-start: var(--space-24);
+  inset-inline-start: calc(var(--my-videos-rail) + var(--space-8));
+  z-index: var(--z-panel);
+  display: flex;
+  flex-direction: column;
+  width: 252px;
+  max-width: calc(100% - var(--my-videos-rail) - var(--space-16));
+  max-height: calc(100% - var(--space-24) * 2);
+  padding: var(--space-24);
+  border-radius: var(--radius-surface);
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: var(--shadow-slide);
+}
+
+/* Give the centred first-screen group its full gutter without shifting it. */
+@media (min-width: 1280px) {
+  [data-screen='app']:has([data-slot='first-screen']) .my-videos {
+    width: clamp(244px, calc((100% - var(--my-videos-rail) - var(--layout-first-w)) / 2 - var(--space-8) - var(--space-16)), 252px);
+  }
+}
+
+.my-videos-dismiss {
+  position: absolute;
+  inset: 0 0 0 var(--my-videos-rail);
+  z-index: var(--z-menu);
+}
+
+.my-videos__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin-bottom: var(--space-16);
+}
+
+.my-videos__heading h1 {
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-title);
+  font-weight: var(--font-weight-bold);
+}
+
+.my-videos__rows {
+  display: grid;
+  min-height: 0;
+  overflow-y: auto;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu-item.my-videos__row {
+  display: grid;
+  width: 100%;
+  height: auto;
+  min-height: var(--size-control);
+  gap: var(--space-4);
+  padding-block: var(--space-8);
+  text-align: start;
+  cursor: pointer;
+}
+
+.menu-item.my-videos__row:disabled {
+  cursor: not-allowed;
+}
+
+.my-videos__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.my-videos__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+}
+
+.my-videos__empty,
+.my-videos__message {
+  padding: var(--space-24) 0;
+}
+
+.my-videos__empty .empty-state__title {
+  display: none;
+}
+
+.my-videos__empty .empty-state__body {
+  margin: 0;
+}
+
+.my-videos__message {
+  color: var(--muted-foreground);
+  font-size: var(--font-size-small);
+}

@@ -132,21 +132,22 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   white-space: nowrap;
 }
 
-/* The wait for the first draft: the chat's own spinner and phrase, over the cards. */
-.concept-wait {
+.concept-group__head {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-8);
-  margin: 0;
-  color: var(--sub);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-small);
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-12);
 }
 
+.concept-group__head [data-slot='concept-draft-wait'] {
+  margin-bottom: var(--space-8);
+}
 /* A card group is one row that scrolls sideways. The edge with more cards is cut
    and faded; the arrow sits on that edge, centred on the pictures. */
 .concept-rail {
   position: relative;
+  min-width: 0;
 }
 
 .concept-rail__cards {

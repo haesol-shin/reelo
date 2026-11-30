@@ -242,6 +242,20 @@ export function ExportScreen({
   })();
 
   const name = Array.from(view?.video.topic.trim() ?? '').slice(0, NAME_LIMIT).join('') || t('export.next.name');
+  const nextVideoAction = (
+    <>
+      <div className="export-actions export-actions--start">
+        <Button
+          variant="secondary"
+          disabled={state.preset === 'saving'}
+          onClick={() => saveForNextVideo(name, onSavePreset)}
+        >
+          {state.preset === 'saving' ? t('export.next.saving') : t('export.next.save')}
+        </Button>
+      </div>
+      {state.preset === 'failed' ? <Notice tone="error">{t('export.next.failed')}</Notice> : null}
+    </>
+  );
 
   return (
     <section
@@ -276,22 +290,12 @@ export function ExportScreen({
             </div>
             <UsageSection ref={usage} videoId={view.video.id} metrics={state.metrics} measured={measured} tokens={tokens} />
             <Attribution view={view} />
-            <section data-slot="export-next" className="export-section">
-              <h3 className="export-section__title">{t('export.next.title')}</h3>
-              <div className="export-actions export-actions--start">
-                <Button
-                  variant="secondary"
-                  disabled={state.preset === 'saving'}
-                  onClick={() => saveForNextVideo(name, onSavePreset)}
-                >
-                  {state.preset === 'saving' ? t('export.next.saving') : t('export.next.save')}
-                </Button>
-              </div>
-              <Toast open={state.preset === 'saved'} durationMs={3000}>{t('export.next.saved')}</Toast>
-              {state.preset === 'failed' ? (
-                <Notice tone="error">{t('export.next.failed')}</Notice>
-              ) : null}
-            </section>
+            {state.cardOpen ? null : (
+              <section data-slot="export-next" className="export-section">
+                <h3 className="export-section__title">{t('export.next.title')}</h3>
+                {nextVideoAction}
+              </section>
+            )}
           </div>
           <ResultCard
             open={state.cardOpen}
@@ -304,7 +308,11 @@ export function ExportScreen({
             onClose={returnToEdit}
             onEdit={returnToEdit}
             onShowUsage={showUsage}
+            nextVideoAction={state.cardOpen ? nextVideoAction : null}
           />
+          <Toast open={state.preset === 'saved'} durationMs={3000} className="export-save-toast">
+            {t('export.next.saved')}
+          </Toast>
         </>
       ) : (
         <div data-slot="export-main" className="export-main export-main--wide">

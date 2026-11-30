@@ -86,6 +86,6 @@ test('test_23_a_sentence_starts_a_video_from_the_mock_answers', async ({ page })
   const waiting = '문장으로 컨셉 초안을 쓰고 있어요. 다 쓰면 값이 바뀔 수 있어요.';
   await Promise.all([
     expect(page.locator('[data-slot="chat-log"]').getByRole('status').filter({ hasText: waiting })).toBeVisible(),
-    expect(page.getByRole('region', { name: '컨셉', exact: true }).getByRole('status').filter({ hasText: waiting })).toBeVisible(),
+    expect(page.getByRole('region', { name: '이야기 방식', exact: true }).getByRole('status').filter({ hasText: waiting })).toBeVisible(),
   ]);
 });

@@ -25,8 +25,7 @@ function Actions() {
       {edit.confirmedForOutput && edit.video !== null ? (
         <button
           onClick={() => {
-            edit.acknowledgeOutput();
-            void edit.generateVideo(edit.video?.revision ?? 0);
+            void edit.generateVideo(edit.video?.revision ?? 0).finally(edit.acknowledgeOutput);
           }}
         >
           start
@@ -62,6 +61,10 @@ test('a finished video keeps the save actions in the top bar until something cha
   expect(screen.queryByRole('button', { name: '영상 만들기' })).toBeNull();
 
   // The window says the video is done, not that it is being made, and every scene of this first run was made.
+  // The harness button outside the window closed it, so the finished chip opens it again.
+  if (screen.queryByRole('dialog', { name: '영상을 다 만들었어요', hidden: true }) === null) {
+    fireEvent.click(await screen.findByRole('button', { name: '영상이 완성됐어요' }));
+  }
   const progress = await screen.findByRole('dialog', { name: '영상을 다 만들었어요', hidden: true });
   expect(within(progress).getByText('영상을 다 만들었어요')).toBeTruthy();
   expect(within(progress).getByText('장면이 모두 준비됐어요')).toBeTruthy();
@@ -79,6 +82,9 @@ test('a finished video keeps the save actions in the top bar until something cha
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '영상 만들기' }));
   fireEvent.click(await screen.findByRole('button', { name: 'start' }));
   await screen.findByRole('button', { name: 'mp4 내려받기' }, { timeout: 10_000 });
+  if (screen.queryByRole('dialog', { name: '영상을 다 만들었어요', hidden: true }) === null) {
+    fireEvent.click(await screen.findByRole('button', { name: '영상이 완성됐어요' }));
+  }
   const second = await screen.findByRole('dialog', { name: '영상을 다 만들었어요', hidden: true });
   expect(within(second).getAllByText('그대로 두었어요')).toHaveLength(2);
   expect(within(second).getAllByText('완료')).toHaveLength(1);

@@ -1,4 +1,4 @@
-import { conceptSettings } from '@/shared/api/mock/video-settings';
+import { conceptSettings, markMockVideoEdited } from '@/shared/api/mock/video-settings';
 import type { Preset } from '@/shared/api/client';
 
 import {
@@ -174,7 +174,9 @@ export interface ConceptApi {
   save(videoId: string, settings: Settings): Promise<ConceptDocument>;
   confirm(videoId: string, baseRevision: number): Promise<ConceptDocument>;
   message(videoId: string, text: string, attachments: Attachment[]): Promise<ConceptJob>;
-  submitStyle(videoId: string, prompt: string, attachment?: Attachment): Promise<ConceptJob>;
+  submitStyle(
+    videoId: string, prompt: string, attachment?: Attachment, onReferenceJob?: (job: ConceptJob) => void,
+  ): Promise<ConceptJob>;
   submitReference(videoId: string, attachment: Attachment): Promise<ConceptJob>;
   getJob(jobId: string): Promise<ConceptJob>;
   applyPlan(videoId: string, planId: string, baseRevision: number): Promise<ConceptApplyResult>;
@@ -508,6 +510,7 @@ export class MockConceptApi implements ConceptApi {
     }
     document.settings = cloneSettings(settings);
     document.revision += 1;
+    markMockVideoEdited(videoId);
     return Promise.resolve(cloneDocument(document));
   }
 
@@ -527,6 +530,7 @@ export class MockConceptApi implements ConceptApi {
     document.confirmed = true;
     document.revision += 1;
     conceptSettings.set(videoId, cloneSettings(document.settings));
+    markMockVideoEdited(videoId);
     return Promise.resolve(cloneDocument(document));
   }
 
@@ -672,8 +676,10 @@ export class MockConceptApi implements ConceptApi {
     stored.polls += 1;
     if (stored.polls < this.jobPolls) {
       job.state = 'running';
+      if (job.kind === 'reference') job.referencePhase = 'analyzing';
       return Promise.resolve(cloneJob(job));
     }
+    delete job.referencePhase;
     try {
       job.state = 'succeeded';
       job.result = stored.complete();
@@ -723,6 +729,7 @@ export class MockConceptApi implements ConceptApi {
     }
     document.settings = candidate;
     document.revision += 1;
+    markMockVideoEdited(videoId);
     stored.plan.status = 'applied';
     stored.plan.applied_revision = document.revision;
     stored.appliedDocument = cloneDocument(document);
@@ -867,6 +874,7 @@ export class MockConceptApi implements ConceptApi {
     if (!impact.requiresConfirmation) {
       document.settings = applySettingsOps(document.settings, ops);
       document.revision += 1;
+      markMockVideoEdited(document.id);
       plan.applied_revision = document.revision;
     }
     this.plans.set(id, { plan, appliedDocument: null });

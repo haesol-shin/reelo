@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { Button } from '@/components/Button/Button';
 import { CloseButton } from '@/components/CloseButton/CloseButton';
 import { Dialog, DialogClose } from '@/components/Dialog/Dialog';
@@ -31,6 +33,7 @@ export function ResultCard({
   onClose,
   onEdit,
   onShowUsage,
+  nextVideoAction,
 }: {
   open: boolean;
   view: VideoView;
@@ -42,6 +45,7 @@ export function ResultCard({
   onClose: () => void;
   onEdit: () => void;
   onShowUsage: () => void;
+  nextVideoAction?: ReactNode;
 }) {
   const { t } = useLocale();
   return (
@@ -73,6 +77,9 @@ export function ResultCard({
             onShowUsage={onShowUsage}
             captionSave
           />
+          {nextVideoAction == null ? null : (
+            <div className="export-result__next">{nextVideoAction}</div>
+          )}
           <div className="export-result__actions">
             <Button variant="secondary" onClick={onEdit}>
               {t('export.toEdit')}

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -9,10 +9,16 @@ import {
   type Deployment,
 } from '@/features/concept/attachments';
 import { ConceptApiError } from '@/features/concept/api';
-import type { Attachment } from '@/features/concept/types';
+import { createHttpConceptApi } from '@/features/concept/http-api';
+import type { Attachment, ConceptJob } from '@/features/concept/types';
 import { LocaleProvider } from '@/shared/lib/i18n/locale';
 
-afterEach(cleanup);
+import { stubApi } from '../support/api';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 type Submit = (attachments: Attachment[]) => void | Promise<void>;
 
@@ -38,6 +44,7 @@ function Harness({
   onLanguageChange?: (language: 'ko' | 'en') => void;
   onDurationChange?: (duration: number) => void;
   card?: { label: string } | null;
+  referencePhase?: ConceptJob['referencePhase'];
 }) {
   const [value, setValue] = useState(initial);
   return (
@@ -253,7 +260,54 @@ test('test_10a_a_local_link_needs_the_warning_consent_before_it_is_attached', as
 
   expect(attachmentCount()).toBe(1);
   expect(screen.getAllByText(/youtube\.com/)[0]).toBeTruthy();
-  expect(screen.getAllByText(/받는 중/)[0]).toBeTruthy();
+  expect(screen.queryByText(/받는 중|분석하는 중/)).toBeNull();
+});
+
+test('test_fx13_reference_link_switches_from_download_to_analysis_after_fetch_ends', async () => {
+  const id = 'j_reference';
+  let state = 'queued';
+  let stages: { stage: string; state: string }[] = [];
+  stubApi({
+    [`GET /api/v1/jobs/${id}`]: () => ({
+      status: 200,
+      body: { id, kind: 'reference', state, stages, progress: { waiting_on: 'download' }, error: null, video_id: null },
+    }),
+  });
+  const api = createHttpConceptApi();
+  let finish!: () => void;
+  const request = new Promise<void>((resolve) => { finish = resolve; });
+  const onSubmit = () => request;
+  const { rerender } = render(<Harness onSubmit={onSubmit} />);
+  fireEvent.click(screen.getByRole('button', { name: '더하기 메뉴 열기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '링크 주소 입력' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '참고 영상 링크' }), {
+    target: { value: 'https://www.youtube.com/watch?v=abc123' },
+  });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: '링크 첨부' }));
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+
+  const readPhase = async () => {
+    const job = await api.getJob(id);
+    rerender(<Harness onSubmit={onSubmit} referencePhase={job.referencePhase} />);
+  };
+  await readPhase();
+  expect(screen.queryByText(/받는 중|분석하는 중/)).toBeNull();
+  state = 'running';
+  stages = [{ stage: 'ref_fetch', state: 'running' }];
+  await readPhase();
+  expect(screen.getByRole('status').textContent).toContain('받는 중');
+  expect(screen.queryByText(/분석하는 중/)).toBeNull();
+
+  stages = [{ stage: 'ref_fetch', state: 'done' }];
+  await readPhase();
+  expect(screen.getByRole('status').textContent).toContain('분석하는 중');
+  expect(screen.queryByText(/받는 중/)).toBeNull();
+  state = 'succeeded';
+  await readPhase();
+  expect(screen.queryByText(/받는 중|분석하는 중/)).toBeNull();
+  await act(async () => { finish(); });
+  expect(attachmentCount()).toBe(0);
 });
 
 test('test_10a_a_failed_link_send_ends_receiving_and_keeps_the_chip', async () => {

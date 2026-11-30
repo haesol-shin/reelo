@@ -45,6 +45,9 @@ test('test_10a_the_first_concept_reply_waits_for_the_post_draft_read', async () 
   await screen.findByRole('heading', { name: '컨셉' });
   const confirm = () => document.querySelector<HTMLButtonElement>('footer.concept-footer button:last-child')!;
   expect(conversation().querySelector('[role="status"]')?.textContent).toContain('컨셉 초안을 쓰고 있어요.');
+  expect(document.querySelector('#concept-confirm-note')?.textContent).toBe(
+    conversation().querySelector('[role="status"]')?.textContent,
+  );
   expect(conversation().textContent).toContain('문장으로 컨셉 초안을 쓰고 있어요.');
 
   state = 'succeeded';

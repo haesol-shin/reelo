@@ -23,6 +23,7 @@ import { IconButton } from '@/components/IconButton/IconButton';
 import { MenuButton } from '@/components/MenuButton/MenuButton';
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { ValueField } from '@/components/ValueField/ValueField';
+import { WaitStatus } from '@/shared/lib/wait-status';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
 import {
@@ -126,6 +127,7 @@ function LineBox({
  * target chip and the tone decision buttons (exported from the store).
  */
 export function ScriptScreen({
+  writing = false,
   videoId = null,
   serverVideoId = null,
   draftState = 'ready',
@@ -134,6 +136,7 @@ export function ScriptScreen({
   language = 'ko',
   onNext,
 }: {
+  writing?: boolean;
   videoId?: string | null;
   serverVideoId?: string | null;
   draftState?: ScriptDraftState;
@@ -224,16 +227,16 @@ export function ScriptScreen({
         data-slot="stage-panel"
         data-stage="script"
         aria-label={t('script.title')}
-        className="script-screen script-screen--empty"
+        className="script-screen"
       >
         {draftState === 'failed' || (draftState === 'ready' && loadFailed) ? (
           <p role="alert" className="script-message">
             {t('script.error.load')}
           </p>
         ) : (
-          <p role="status" className="script-message">
-            {t('script.loading')}
-          </p>
+          <div className="script-opening">
+            <WaitStatus>{t(writing || draftState === 'pending' ? 'script.writing' : 'script.loading')}</WaitStatus>
+          </div>
         )}
       </section>
     );

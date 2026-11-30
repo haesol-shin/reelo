@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { Check, Clock } from 'lucide-react';
 
@@ -36,24 +36,29 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
   const clock = edit.buildClock;
   const now = useNow(clock !== null);
 
-  const phase = edit.phase;
-  const previous = useRef(phase);
-  // The window opens by itself once when making starts; the chip reopens it after the user closes it.
-  useEffect(() => {
-    if (phase === 'video' && previous.current !== 'video') setOpen(true);
-    previous.current = phase;
-  }, [phase]);
+  const running = edit.phase === 'video' || edit.startingOutput;
+  const finished = !running && edit.phase === 'done';
+  const previous = useRef(false);
+  // The same window opens for the check and stays put when the generation job starts.
+  useLayoutEffect(() => {
+    if (running && !previous.current) setOpen(true);
+    previous.current = running;
+  }, [running, finished]);
 
-  if (edit.phase !== 'video' && edit.phase !== 'done') return null;
+  if (!running && !finished) return null;
 
-  const done = edit.phase === 'done' ? edit.progress.total : edit.progress.done;
-  const label =
-    edit.phase === 'done'
-      ? t('edit.status.done')
-      : t('edit.status.making', { done, total: edit.progress.total });
-  const etaText = clock === null
+  const { done, total } = edit.progress;
+  const eta = clock === null
     ? null
-    : buildEtaText(buildEta({ ...clock, elapsedMs: Number.isNaN(clock.startedAtMs) ? null : now - clock.startedAtMs }));
+    : buildEta({ ...clock, elapsedMs: Number.isNaN(clock.startedAtMs) ? null : now - clock.startedAtMs });
+  const etaText = eta === null ? null : buildEtaText(eta);
+  const shortEta = eta?.kind === 'minutes' || eta?.kind === 'seconds'
+    ? t(eta.kind === 'minutes' ? 'edit.status.shortMinutes' : 'edit.status.shortSeconds', { count: eta.value })
+    : null;
+  const progressLabel = t('edit.status.making', { done, total });
+  const label = finished ? t('edit.status.done') : shortEta === null
+    ? progressLabel
+    : t('edit.status.makingWithEta', { progress: progressLabel, eta: shortEta });
   const close = () => {
     setOpen(false);
     window.requestAnimationFrame(() => {
@@ -65,14 +70,14 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
     <div ref={frame} className="contents">
       <TopBarStatus
         label={label}
-        tone={edit.phase === 'done' ? 'saved' : 'working'}
+        tone={finished ? 'saved' : 'working'}
         title={t('edit.status.title')}
         description={t('edit.status.description')}
         open={false}
         onOpenChange={(next) => {
           if (next) setOpen(true);
         }}
-        className={open ? 'max-w-64 top-bar-status__trigger--open' : 'max-w-64'}
+        className={`min-w-0 [&_.top-bar-status__label]:block [&_.top-bar-status__label]:truncate ${open ? 'top-bar-status__trigger--open' : ''}`}
       />
       <DialogPrimitive.Root open={open} onOpenChange={setOpen} modal={false}>
         <DialogPrimitive.Portal>
@@ -90,12 +95,12 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
               {/* Inside the window progress is drawn in the foreground; only the top bar item is blue. */}
               <div className="flex h-[var(--size-control)] items-center justify-between gap-3">
                 <DialogPrimitive.Title className="flex items-center gap-[10px] text-[length:var(--font-size-title)] leading-[var(--line-height-body)] font-bold text-[var(--text-strong)]">
-                  {edit.phase === 'done' ? (
+                  {finished ? (
                     <Check aria-hidden className="size-[var(--icon-title)] text-[var(--foreground)]" />
                   ) : (
                     <span className="spinner text-[var(--foreground)] [--icon-inline:var(--icon-title)]" aria-hidden="true" />
                   )}
-                  {edit.phase === 'done' ? t('edit.status.doneTitle') : t('edit.status.title')}
+                  {finished ? t('edit.status.doneTitle') : t('edit.status.title')}
                 </DialogPrimitive.Title>
                 <DialogPrimitive.Close
                   render={
@@ -110,7 +115,7 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
               <DialogPrimitive.Description className="mt-[10px] text-[length:var(--font-size-body)] leading-[var(--line-height-body)] text-[var(--text-muted)]">
                 {t('edit.status.description')}
               </DialogPrimitive.Description>
-              {edit.phase === 'done' && edit.video !== null ? (
+              {finished && edit.video !== null ? (
                 <Button
                   data-slot="progress-show-result"
                   className="mt-4 self-start"
@@ -125,9 +130,9 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
               <Progress
                 className="mt-6"
                 value={done}
-                max={Math.max(1, edit.progress.total)}
-                label={edit.phase === 'done' ? t('edit.status.progressDone') : t('edit.status.progressTitle')}
-                valueText={`${done} / ${edit.progress.total}`}
+                max={Math.max(1, total)}
+                label={finished ? t('edit.status.progressDone') : t('edit.status.progressTitle')}
+                valueText={`${done}/${total}`}
               />
               {etaText === null ? null : (
                 <p

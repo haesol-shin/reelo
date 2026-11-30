@@ -129,9 +129,9 @@ for (const [width, height] of [[1280, 800], [1920, 1080]] as const) {
     await openEdit(page);
     await startVideo(page);
     const status = page.locator('.top-bar-status__trigger');
-    await expect(status).toContainText(/영상 만드는 중 \d+ \/ 5/);
-    await status.click();
+    await expect(status).toContainText(/영상 만드는 중 \d+\/5/);
     const dialog = page.getByRole('dialog', { name: '영상을 만들고 있어요' });
+    await expect(dialog).toBeVisible();
     await expect(dialog.locator('[data-slot="progress-scene"]')).toHaveCount(5);
     await expect(dialog.locator('.progress__track')).toBeVisible();
     await dialog.locator('[data-slot="progress-close"]').click();
@@ -191,7 +191,6 @@ test('test_10a_the_progress_window_is_480_and_closes_by_x_escape_and_outside', a
   await startVideo(page);
   const status = page.locator('.top-bar-status__trigger');
   await expect(status).toBeVisible({ timeout: 5000 });
-  await status.click();
   const dialog = page.getByRole('dialog', { name: '영상을 만들고 있어요' });
   await expect(dialog).toBeVisible();
   await page.waitForTimeout(250);
@@ -244,6 +243,7 @@ test('test_10a_the_edit_screen_stays_usable_while_the_video_is_made', async ({ p
   await expect(page.locator('.top-bar-status__trigger')).toBeVisible({ timeout: 5000 });
   // The progress window opens by itself; the user closes it to keep editing.
   await page.locator('[data-slot="progress-close"]').click();
+  await expect(page.locator('[data-slot="next-action"]')).toContainText('만들기 멈추기');
 
   await choosePosition(page, '왼쪽 위');
 

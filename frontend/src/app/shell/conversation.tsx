@@ -9,6 +9,7 @@ import { useEditOptional } from '@/features/edit/edit-context';
 import { sceneNumber } from '@/features/script/model';
 import { applyRewrite, applyTone, dismissRewrite, dismissTone, useScript } from '@/features/script/store';
 import { useLocale } from '@/shared/lib/i18n/locale';
+import { WaitStatus } from '@/shared/lib/wait-status';
 
 import type { Stage } from './shell-config';
 
@@ -69,10 +70,7 @@ export function ConversationLog({
       ) : null}
       {writingConcept ? (
         <ChatAppLine muted>
-          <span role="status" className="flex items-start gap-2">
-            <span className="spinner shrink-0" aria-hidden="true" />
-            {t('shell.conversation.conceptWaiting')}
-          </span>
+          <WaitStatus>{t('shell.conversation.conceptWaiting')}</WaitStatus>
         </ChatAppLine>
       ) : null}
       {stage === 'script' ? script?.messages.map((message) => {

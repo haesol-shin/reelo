@@ -59,6 +59,20 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('script screen', () => {
+  test.each([
+    { writing: true, label: '대본을 쓰고 있어요.' },
+    { writing: false, label: '대본을 불러오는 중이에요.' },
+  ])('test_fx13_the_opening_wait_names_writing_$writing', async ({ writing, label }) => {
+    render(
+      <LocaleProvider language="ko" setLanguage={() => undefined}>
+        <ScriptScreen videoId="script-opening" writing={writing} />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText(label).querySelector('.spinner')).toBeTruthy();
+    await screen.findByRole('heading', { name: '대본' });
+    expect(screen.queryByText(label)).toBeNull();
+  });
+
   test('test_fx8_the_head_row_stays_outside_the_scrolling_column', async () => {
     await open();
 

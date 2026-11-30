@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -49,6 +49,13 @@ async function renderScreen() {
   return document.querySelector<HTMLElement>('[data-slot="scene-column"]') as HTMLElement;
 }
 
+/** The window closes when the harness button outside it is pressed; the chip opens it again. */
+async function progressWindow(): Promise<HTMLElement> {
+  const chip = await screen.findByRole('button', { name: /영상 만드는 중/ }, { timeout: 5000 });
+  if (screen.queryByRole('dialog', { name: '영상을 만들고 있어요' }) === null) fireEvent.click(chip);
+  return screen.findByRole('dialog', { name: '영상을 만들고 있어요' });
+}
+
 function EditActions() {
   const edit = useEdit();
   return (
@@ -58,8 +65,7 @@ function EditActions() {
         <button onClick={() => {
           const revision = edit.video?.revision;
           if (revision === undefined) return;
-          edit.acknowledgeOutput();
-          void edit.generateVideo(revision);
+          void edit.generateVideo(revision).finally(edit.acknowledgeOutput);
         }}>확인 후 생성</button>
       ) : null}
       <EditTopBarStatus onShowResult={() => undefined} />
@@ -202,7 +208,7 @@ test('test_23_the_position_change_keeps_the_last_picture_until_the_new_one_exist
   await waitFor(() => expect(screen.getByRole('img', { name: '장면 1 정지 그림, 훅' }).getAttribute('data-state')).toBe('stale'));
   const picture = screen.getByRole('img', { name: '장면 1 정지 그림, 훅' });
   expect(picture.querySelector('[data-slot="preview-still"]')).not.toBeNull();
-  expect(within(picture).getByText('바뀐 점이 있어요.', { selector: '[role="status"]' })).toBeTruthy();
+  expect(screen.getByText('바뀐 점이 있어요.', { selector: '[data-slot="preview-stale"]' })).toBeTruthy();
   expect(screen.queryByText('장면 그림이 아직 없어요.')).toBeNull();
   expect(document.querySelector('[data-slot="scene-column"] [data-slot="scene-still"][data-state="stale"]')).not.toBeNull();
 });
@@ -221,10 +227,14 @@ test('test_23_a_changed_scene_draws_its_picture_again_without_locking_the_edit',
   await choosePosition('왼쪽 위');
   const picture = () => screen.getByRole('img', { name: '장면 1 정지 그림, 훅' });
   await waitFor(() => expect(picture().getAttribute('data-state')).toBe('stale'));
-  await waitFor(() => expect(within(picture()).getByText('바뀐 그림을 그리는 중이에요.')).toBeTruthy());
+  const wait = await screen.findByText('바뀐 그림을 그리는 중이에요.');
+  expect(wait.closest('[data-slot="preview-wait"]')?.querySelector('.spinner')).not.toBeNull();
+  expect(screen.queryByText('방금 바뀜')).toBeNull();
   // A second change while the picture is drawn is taken, not dropped.
   await choosePosition('오른쪽 위');
   await waitFor(() => expect(picture().getAttribute('data-state')).toBe('fresh'), { timeout: 8000 });
+  expect(await screen.findByText('방금 바뀜', { selector: '[data-slot="preview-redrawn"]' })).toBeTruthy();
+  expect(screen.queryByText('바뀐 그림을 그리는 중이에요.')).toBeNull();
   expect(screen.queryByText('장면 그림이 아직 없어요.')).toBeNull();
 });
 
@@ -374,9 +384,9 @@ test('test_10a_script_confirmed_previews_and_waits_for_output_confirmation_to_ge
   expect(await screen.findByRole('dialog', { name: '장면 그림을 만들고 있어요' })).toBeTruthy();
   expect(await within(screen.getByRole('dialog', { name: '장면 그림을 만들고 있어요' })).findByText('1 / 3')).toBeTruthy();
   const confirmed = await screen.findByRole('button', { name: '확인 후 생성' });
-  expect(screen.queryByRole('button', { name: /영상 만드는 중/u })).toBeNull();
+  expect(await screen.findByRole('dialog', { name: '영상을 만들고 있어요' })).toBeTruthy();
   fireEvent.click(confirmed);
-  expect(await screen.findByRole('button', { name: '영상 만드는 중 1 / 3' }, { timeout: 6000 })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: /^영상 만드는 중 1\/3/u }, { timeout: 6000 })).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: '장면 그림을 만들고 있어요' })).toBeNull();
 });
 
@@ -431,11 +441,12 @@ test('test_10a_the_progress_window_has_no_stop_control', async () => {
   await startVideo();
   fireEvent.click(await screen.findByRole('button', { name: '확인 후 생성' }));
   const status = await screen.findByRole('button', { name: /영상 만드는 중/ }, { timeout: 5000 });
-  fireEvent.click(status);
-  const dialog = await screen.findByRole('dialog', { name: '영상을 만들고 있어요' });
-  expect(status.textContent).toContain('0 / 3');
-  const scenes = dialog.querySelectorAll('[data-slot="progress-scene"]');
-  expect([...scenes].map((scene) => scene.getAttribute('data-state'))).toEqual(['running', 'waiting', 'waiting']);
+  const dialog = await progressWindow();
+  expect(status.textContent).toContain('0/3');
+  await waitFor(() => {
+    const scenes = dialog.querySelectorAll('[data-slot="progress-scene"]');
+    expect([...scenes].map((scene) => scene.getAttribute('data-state'))).toEqual(['running', 'waiting', 'waiting']);
+  });
   expect(within(dialog).getAllByRole('button')).toHaveLength(1);
   expect(within(dialog).getByRole('button', { name: /닫기/ })).toBeTruthy();
 });
@@ -454,10 +465,48 @@ test('test_fx12_the_progress_window_shows_the_time_left_from_the_build_estimate'
   wrap(<EditActions />, api);
   await startVideo();
   fireEvent.click(await screen.findByRole('button', { name: '확인 후 생성' }));
-  fireEvent.click(await screen.findByRole('button', { name: /영상 만드는 중/ }, { timeout: 5000 }));
-  const dialog = await screen.findByRole('dialog', { name: '영상을 만들고 있어요' });
-  expect(dialog.querySelector('[data-slot="progress-eta"]')?.textContent).toMatch(/^남은 시간 약 \d+(분|초)$/);
+  const dialog = await progressWindow();
+  expect(await within(dialog).findByText(/^남은 시간 약 \d+(분|초)$/u)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '영상을 만들고 있어요' })).toBeNull());
+  expect(screen.getByRole('button', { name: /^영상 만드는 중 0\/3 · 약 \d+(분|초)$/u })).toBeTruthy();
 });
+
+test('test_fx13_a_one_scene_remake_counts_only_that_scene_in_the_chip_and_window', async () => {
+  const remake = makeView();
+  const [first, changed, last] = remake.video.scene_order;
+  const cached = remake.build.scenes[first].still;
+  remake.build.scenes[first].clip = cached;
+  remake.build.scenes[last].clip = cached;
+  const api = createMockEditApi(remake);
+  const generate = api.generate.bind(api);
+  let checked = 0;
+  api.generate = async (...args) => {
+    const job = await generate(...args);
+    const progress = () => ({
+      ...job,
+      stages: [stageRecord('clip', 'running')],
+      progress: { ...job.progress, stage: 'clip' as const, done: checked, total: remake.video.scene_order.length },
+    });
+    api.readJob = async () => progress();
+    return progress();
+  };
+  wrap(<EditActions />, api);
+  await startVideo();
+  const dialog = await screen.findByRole('dialog', { name: '영상을 만들고 있어요' });
+  expect(within(dialog).getByText('0/1')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '확인 후 생성' }));
+  checked = 1;
+  const live = await progressWindow();
+  await waitFor(() => {
+    expect(within(live).getByText(/장면 2 ·/u).closest('[data-slot="progress-scene"]')?.getAttribute('data-state')).toBe('running');
+  }, { timeout: 5000 });
+  expect(within(live).getAllByText('그대로 두었어요')).toHaveLength(remake.video.scene_order.length - 1);
+  expect(screen.getByRole('button', { name: '영상 만드는 중 0/1' })).toBeTruthy();
+  checked = remake.video.scene_order.indexOf(changed) + 1;
+  expect(await within(live).findByText('1/1')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '영상 만드는 중 1/1' })).toBeTruthy();
+}, 15_000);
 
 test('test_10a_the_top_bar_stop_works_while_the_progress_window_is_open', async () => {
   wrap(<EditActions />);
@@ -517,10 +566,10 @@ test('test_10a_the_edit_composer_targets_a_scene_and_sends', async () => {
 });
 
 test.each([
-  { language: 'ko', stopName: '요청 멈추기', cancellation: '요청을 멈췄어요.' },
-  { language: 'en', stopName: 'Stop the request', cancellation: 'The request was stopped.' },
+  { language: 'ko', stopName: '요청 멈추기', cancellation: '요청을 멈췄어요.', waiting: '바꿀 내용을 살펴보고 있어요.' },
+  { language: 'en', stopName: 'Stop the request', cancellation: 'The request was stopped.', waiting: 'Looking at what to change.' },
 ] as const)('test_10a_a_chat_request_can_be_stopped_in_$language_and_keeps_the_composer_open', async ({
-  language, stopName, cancellation,
+  language, stopName, cancellation, waiting,
 }) => {
   openComposer(undefined, undefined, language);
   await screen.findByRole('textbox', { name: '편집 요청' });
@@ -530,11 +579,15 @@ test.each([
   await waitFor(() => expect(send.disabled).toBe(false));
   fireEvent.click(send);
   const stop = await screen.findByRole('button', { name: stopName });
+  const status = await screen.findByText(waiting);
+  expect(status.querySelector('.spinner')).toBeTruthy();
+  expect(status.closest('li')?.previousElementSibling?.textContent).toContain('이 장면을 더 짧게');
   expect((input as HTMLTextAreaElement).disabled).toBe(false);
   fireEvent.click(stop);
   await waitFor(() => expect(screen.getByRole('button', { name: '보내기' })).toBeTruthy());
   expect((screen.getByRole('textbox', { name: '편집 요청' }) as HTMLTextAreaElement).disabled).toBe(false);
   expect(await screen.findByText(cancellation)).toBeTruthy();
+  expect(screen.queryByText(waiting)).toBeNull();
 });
 
 test('test_10a_a_message_sent_while_chat_waits_runs_after_it', async () => {
@@ -586,6 +639,8 @@ test('test_10a_stopping_a_later_post_cancels_that_job_and_discards_only_the_wait
   send('둘째 요청');
   await waitFor(() => expect(secondJob).toBeDefined());
   send('버릴 요청');
+  expect(screen.getByText('바꿀 내용을 살펴보고 있어요.').closest('li')?.previousElementSibling?.textContent)
+    .toContain('둘째 요청');
   fireEvent.click(screen.getByRole('button', { name: '요청 멈추기' }));
   expect(await screen.findByText('대기 중이던 요청은 보내지 않았어요.')).toBeTruthy();
   expect(cancelled).toEqual([]);
@@ -738,6 +793,43 @@ test('test_10a_a_confirmed_script_opens_the_scene_check_once_the_scenes_load', a
   expect(screen.queryByRole('dialog', { name: '장면 확인' })).toBeNull();
 });
 
+test('test_fx13_the_scene_check_waits_for_an_open_change_review_to_close', async () => {
+  wrap(<><EditScreen /><EditNextAction /></>);
+  await screen.findByRole('heading', { name: '장면 1' });
+  fireEvent.click(screen.getAllByRole('button', { name: '장면 1 삭제' })[0]);
+  const review = await screen.findByRole('dialog', { name: '장면을 삭제할까요?' });
+  act(() => requestSceneConfirm('v_test'));
+  expect(within(review).getByText('삭제될 장면')).toBeTruthy();
+  expect(document.querySelector('[data-slot="scene-confirm"]')).toBeNull();
+  fireEvent.click(within(review).getByRole('button', { name: '취소' }));
+  expect(await screen.findByRole('dialog', { name: '장면 확인' })).toBeTruthy();
+});
+
+test('test_fx13_confirming_ready_scenes_opens_progress_before_the_request_finishes', async () => {
+  const ready = makeView();
+  ready.video.stage = 'script_confirmed';
+  const still = ready.build.scenes[ready.video.scene_order[0]].still;
+  for (const id of ready.video.scene_order) ready.build.scenes[id].still = still;
+  const api = createMockEditApi(ready);
+  const confirm = api.confirmScenes.bind(api);
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  api.confirmScenes = async (...args) => {
+    await gate;
+    return confirm(...args);
+  };
+  wrap(<EditActions />, api);
+  await startVideo();
+  const progress = await screen.findByRole('dialog', { name: '영상을 만들고 있어요' });
+  expect(screen.queryByRole('dialog', { name: '장면 그림을 만들고 있어요' })).toBeNull();
+  expect(screen.queryByRole('dialog', { name: '장면 확인' })).toBeNull();
+  fireEvent.click(within(progress).getByRole('button', { name: '닫기' }));
+  release();
+  fireEvent.click(await screen.findByRole('button', { name: '확인 후 생성' }));
+  expect(await screen.findByRole('button', { name: /만들기 멈추기/u })).toBeTruthy();
+  expect(screen.queryByRole('dialog', { name: '영상을 만들고 있어요' })).toBeNull();
+});
+
 test('test_10a_a_scene_check_asked_for_another_video_stays_closed', async () => {
   requestSceneConfirm('v_other');
   wrap(<EditNextAction />);
@@ -847,7 +939,7 @@ test('test_ed2_the_progress_window_opens_by_itself_when_making_starts_and_the_ch
   wrap(<EditActions />);
   await startVideo();
   fireEvent.click(await screen.findByRole('button', { name: '확인 후 생성' }));
-  const dialog = await screen.findByRole('dialog', { name: '영상을 만들고 있어요' }, { timeout: 5000 });
+  const dialog = await progressWindow();
   fireEvent.click(within(dialog).getByRole('button', { name: /닫기/ }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '영상을 만들고 있어요' })).toBeNull());
   fireEvent.click(await screen.findByRole('button', { name: /영상 만드는 중/ }));
@@ -879,8 +971,7 @@ function EditActionsWith({ onShowResult }: { onShowResult: () => void }) {
         <button onClick={() => {
           const revision = edit.video?.revision;
           if (revision === undefined) return;
-          edit.acknowledgeOutput();
-          void edit.generateVideo(revision);
+          void edit.generateVideo(revision).finally(edit.acknowledgeOutput);
         }}>확인 후 생성</button>
       ) : null}
       <EditTopBarStatus onShowResult={onShowResult} />

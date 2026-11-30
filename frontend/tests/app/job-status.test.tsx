@@ -121,6 +121,7 @@ test('test_23_a_status_change_with_a_keyboard_toggle_lands_in_the_same_live_regi
           view="concept"
           brand={null}
           onNewVideo={() => undefined}
+          onOpenProject={() => undefined}
           onStage={() => undefined}
           jobStatus={<JobStatusShort job={job} />}
           announcer={<JobAnnouncer job={job} />}
