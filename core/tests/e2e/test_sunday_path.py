@@ -63,7 +63,9 @@ def test_1_custom_story_chat_becomes_scene_beats(tmp_path: Path) -> None:
     api = Api(running)
     try:
         studio = Studio(api)
-        video = studio.new_video()
+        video = studio.draft(studio.new_video())
+        old_scene_ids = video["scene_order"]
+        assert video["script"] is not None and old_scene_ids
         video = studio.apply_change(
             video, [
                 {"op": "set", "path": "/topic", "value": STORY_TOPIC, "origin": "user"},
@@ -85,12 +87,17 @@ def test_1_custom_story_chat_becomes_scene_beats(tmp_path: Path) -> None:
         assert [
             (beat["beat_id"], beat["label"]) for beat in video["settings"]["format"]["story_beats"]
         ] == expected
-        video = studio.confirm(video, "concept/confirm")
+        assert video["scene_order"] == old_scene_ids
         job = api.post(f"{path}/script", {"base_revision": video["revision"]}, expect=202)
-        api.wait_job(job)
+        rebuilt = api.wait_job(job)["result"]
+        if rebuilt["status"] == "proposed":
+            api.post(f"/changes/{rebuilt['change_id']}/apply", {"base_revision": video["revision"]})
         video = studio.head(video["id"])
         scenes = [video["scenes"][key] for key in video["scene_order"]]
         assert [(scene["beat_id"], scene["beat_label"]) for scene in scenes] == expected
+        assert set(old_scene_ids).isdisjoint(video["scene_order"])
+        video = studio.confirm(video, "concept/confirm")
+        assert video["stage"] == "concept_confirmed"
     finally:
         api.close()
         running.kill()

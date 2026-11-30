@@ -84,6 +84,7 @@ SOURCE_ORIGIN: dict[ChangeSource, Origin] = {
     ChangeSource.bgm: Origin.user,
     ChangeSource.card: Origin.card,
     ChangeSource.reference: Origin.reference,
+    ChangeSource.preset: Origin.preset,
 }
 """Highest origin a plan of each source may record. Chat counts as user input."""
 
@@ -461,10 +462,6 @@ class _Guard:
         """Keep higher origins and the user-authored story pair."""
         rel = path[len(SETTINGS) :]
         origins: dict[str, str] = self.before["settings"]["origins"]
-        # A whole-format write may omit the nullable field. Restore it without
-        # rolling back unrelated fields in the submitted format.
-        if rel == "/format" and isinstance(self.after["settings"]["format"], dict):
-            self.after["settings"]["format"].setdefault("story_beats", None)
         if protects_story_beats(origins, rel, plan_origin):
             for member in (STORY_STRUCTURE, STORY_BEATS):
                 pointer = SETTINGS + member
@@ -602,9 +599,11 @@ def apply(
             if op.path.startswith("/scenes/"):
                 _scene_index(step.after, _parts(op.path)[1])
             _put(step.after, op.path, copy.deepcopy(op.value))
+            # Older clients omit the nullable field in whole-format writes.
+            if op.path == SETTINGS + "/format" and isinstance(op.value, dict):
+                step.after["settings"]["format"].setdefault("story_beats", None)
             if (
                 origin_default is Origin.user
-                and op.origin is not Origin.preset
                 and op.path == SETTINGS + STORY_STRUCTURE
             ):
                 _put(step.after, SETTINGS + STORY_BEATS, None)

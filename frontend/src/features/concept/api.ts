@@ -192,7 +192,7 @@ export interface ConceptApi {
   create(input: ConceptStartInput): Promise<ConceptDocument>;
   load(videoId: string): Promise<ConceptDocument>;
   save(videoId: string, settings: Settings): Promise<ConceptDocument>;
-  confirm(videoId: string, baseRevision: number): Promise<ConceptDocument>;
+  confirm(videoId: string, baseRevision: number): Promise<ConceptDocument & { scriptRebuilt?: boolean }>;
   message(videoId: string, text: string, attachments: Attachment[], target?: Target): Promise<ConceptJob>;
   submitStyle(
     videoId: string, prompt: string, attachment?: Attachment, onReferenceJob?: (job: ConceptJob) => void,

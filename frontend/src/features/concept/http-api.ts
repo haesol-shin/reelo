@@ -308,11 +308,65 @@ export class HttpConceptApi implements ConceptApi {
     return toDocument(video);
   }
 
-  async confirm(videoId: string, baseRevision: number): Promise<ConceptDocument> {
+  private async scriptMatchesStory(video: Video): Promise<boolean> {
+    if (video.script === null || video.scene_order.length === 0) return false;
+    const custom = video.settings.format.story_beats;
+    const scenes = video.scene_order.map((id) => video.scenes[id]);
+    if (custom != null) {
+      const labels = new Map(custom.map(({ beat_id, label }) => [beat_id, label]));
+      if (scenes.some((scene) => labels.get(scene.beat_id ?? '') !== scene.beat_label)) return false;
+    }
+    const expected = custom ?? (await call<components['schemas']['StoryStructure']>(
+      'GET', `/catalog/story_structure/${encode(video.settings.format.story_structure)}`,
+    )).beats;
+    const order = scenes.map((scene) => scene.beat_id)
+      .filter((id, index, ids) => index === 0 || id !== ids[index - 1]);
+    if (custom == null && video.script.source === 'user') {
+      const positions = order.map((id) => expected.findIndex((beat) => beat.beat_id === id));
+      return positions.every((index, position) => index >= 0 && (position === 0 || index > positions[position - 1]));
+    }
+    return order.length === expected.length && expected.every((beat, index) => beat.beat_id === order[index]);
+  }
+
+  private async rebuildDraft(video: Video): Promise<number> {
+    const root = `/videos/${encode(video.id)}`;
+    let job = await call<ServerJob>('POST', `${root}/script`, { base_revision: video.revision });
+    while (job.state === 'queued' || job.state === 'running' || job.state === 'cancelling') {
+      await sleep(POLL_MS);
+      job = await call<ServerJob>('GET', `/jobs/${encode(job.id)}`);
+    }
+    const result = job.result;
+    if (job.state !== 'succeeded' || result == null) {
+      throw new ConceptApiError('script_invalid', 422, 'Could not rebuild the draft');
+    }
+    if (result.status === 'applied' && typeof result.applied_revision === 'number') {
+      return result.applied_revision;
+    }
+    if (result.status === 'proposed' && typeof result.change_id === 'string') {
+      const applied = await call<Video>('POST', `/changes/${encode(result.change_id)}/apply`, {
+        base_revision: video.revision,
+      });
+      return applied.revision;
+    }
+    throw new ConceptApiError('revision_conflict', 409, 'The script change is stale');
+  }
+
+  async confirm(videoId: string, baseRevision: number): Promise<ConceptDocument & { scriptRebuilt: boolean }> {
+    const head = await this.head(videoId);
+    if (head.revision !== baseRevision) {
+      throw new ConceptApiError('revision_conflict', 409, 'The concept changed on the server');
+    }
+    const beats = head.settings.format.story_beats;
+    if (beats != null && beats.length > head.settings.format.scene_count &&
+        ['user', 'preset', 'reference'].includes(coveringOrigin(head.settings.origins, '/format/scene_count'))) {
+      throw new ConceptApiError('story_beat_scene_count', 422, 'Each story beat needs a scene');
+    }
+    const scriptRebuilt = head.stage === 'draft' && !(await this.scriptMatchesStory(head));
+    const revision = scriptRebuilt ? await this.rebuildDraft(head) : baseRevision;
     const video = await call<Video>('POST', `/videos/${encode(videoId)}/concept/confirm`, {
-      base_revision: baseRevision,
+      base_revision: revision,
     });
-    return toDocument(video);
+    return { ...toDocument(video), scriptRebuilt };
   }
 
   async message(videoId: string, text: string, attachments: Attachment[], target?: Target): Promise<ConceptJob> {

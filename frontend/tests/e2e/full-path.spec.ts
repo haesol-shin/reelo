@@ -8,7 +8,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 const SENTENCE = '커피 고르는 법';
 const SENTENCE_FIELD = '만들고 싶은 영상을 한 문장으로 적어 주세요';
 const SCRIPT_LINES = [
-  SENTENCE,
+  '세 가지만 알려 줄게요',
   '첫째, 신선한 원두',
   '둘째, 로스팅 정도',
   '셋째, 분쇄 굵기',

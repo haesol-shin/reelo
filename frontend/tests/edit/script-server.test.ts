@@ -26,6 +26,8 @@ test('real Script waits for draft, saves edits, and enters Edit only after serve
   const draftReply = new Promise<Answer>((resolve) => { finishDraft = resolve; });
   const view = makeView();
   const initialOrder = view.video.scene_order;
+  const initialScript = view.video.script;
+  const initialLine = view.video.scenes[initialOrder[0]].lines[0].display_text;
   view.video = {
     ...view.video,
     id: DRAFT_VIDEO,
@@ -92,7 +94,7 @@ test('real Script waits for draft, saves edits, and enters Edit only after serve
   await act(async () => finishDraft({ status: 200, body: {
     ...draftJob, state: 'succeeded', result: { status: 'applied', applied_revision: 2 },
   } }));
-  fireEvent.change(await screen.findByDisplayValue(original), { target: { value: edited } });
+  fireEvent.change(await screen.findByDisplayValue(initialLine), { target: { value: edited } });
   fireEvent.click(screen.getAllByRole('button', { name: '아래로 옮기기' })[0]);
   const next = screen.getByRole('button', { name: '대본 확인하고 편집으로' });
   fireEvent.click(next);
@@ -102,7 +104,7 @@ test('real Script waits for draft, saves edits, and enters Edit only after serve
   expect(await screen.findByText(failure)).toBeTruthy();
   expect(document.querySelector('[data-slot="edit-stage"]')).toBeNull();
   expect(api.count('POST', CONFIRM_PATH)).toBe(0);
-  expect(savedScript?.script).toMatchObject({ raw_text: original, source: 'user' });
+  expect(savedScript?.script).toEqual(initialScript);
   expect(savedScript?.scenes.map((scene) => scene.id)).toEqual([
     initialOrder[1], initialOrder[0], initialOrder[2],
   ]);
@@ -138,6 +140,7 @@ test('test_8a_scene_message_uses_the_saved_draft_but_keeps_the_rewrite_proposed'
   vi.stubEnv('VITE_API_MODE', 'server');
   const view = makeView();
   const [sceneId, otherId] = view.video.scene_order;
+  const initialLine = view.video.scenes[sceneId].lines[0].display_text;
   const original = '커피를 고르는 세 가지 기준';
   const draftLine = '직접 쓴 문장을 더 간결하게 고쳐요.';
   const otherLine = '이 장면의 편집은 그대로 둬요.';
@@ -188,7 +191,7 @@ test('test_8a_scene_message_uses_the_saved_draft_but_keeps_the_rewrite_proposed'
   await screen.findByRole('heading', { name: '컨셉' });
   fireEvent.click(screen.getByRole('button', { name: '단계 열기' }));
   fireEvent.click(screen.getByRole('menuitem', { name: '대본' }));
-  fireEvent.change(await screen.findByDisplayValue(original), { target: { value: draftLine } });
+  fireEvent.change(await screen.findByDisplayValue(initialLine), { target: { value: draftLine } });
   const otherInput = document.querySelector(`[data-scene-id="${otherId}"] [data-slot="script-line-input"]`);
   if (otherInput === null) throw new Error('The other scene is missing');
   fireEvent.change(otherInput, { target: { value: otherLine } });

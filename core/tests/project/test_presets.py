@@ -240,8 +240,9 @@ def test_13_settings_for_a_fresh_preset_keeps_language_length_and_uses_preset_or
 
 
 @pytest.mark.parametrize("preset_structure", ["numbered_three", "hypothetical"])
+@pytest.mark.parametrize("custom", [True, False])
 def test_13_settings_for_a_preserved_preset_keeps_higher_values_and_locks(
-    service: ProjectService, preset_structure: str,
+    service: ProjectService, preset_structure: str, custom: bool,
 ) -> None:
     project, source = make_project_video(service)
     source = commit_ops(
@@ -250,6 +251,7 @@ def test_13_settings_for_a_preserved_preset_keeps_higher_values_and_locks(
         [
             set_op(state.SETTINGS + STORY_STRUCTURE, preset_structure),
             set_op(state.SETTINGS + STORY_BEATS, PRESET_BEATS),
+            set_op("/settings/format/scene_count", 5),
             set_op("/settings/format/register", Register.casual.value),
             set_op("/settings/format/humor", Humor.light.value),
             set_op("/settings/visual/theme_id", "arcade"),
@@ -265,7 +267,15 @@ def test_13_settings_for_a_preserved_preset_keeps_higher_values_and_locks(
         service,
         target,
         [
-            set_op(state.SETTINGS + STORY_BEATS, USER_BEATS),
+            *(
+                [
+                    set_op(state.SETTINGS + STORY_BEATS, [
+                        {"beat_id": f"b{index}", "label": f"단계 {index}"}
+                        for index in range(1, 8)
+                    ]),
+                    set_op("/settings/format/scene_count", 7, Origin.card),
+                ] if custom else [set_op(state.SETTINGS + STORY_STRUCTURE, "numbered_three")]
+            ),
             set_op("/settings/format/register", Register.neutral.value),
             set_op(
                 "/settings/locks",
@@ -291,7 +301,9 @@ def test_13_settings_for_a_preserved_preset_keeps_higher_values_and_locks(
     assert settings.locks[LockKey.theme] is LockState.locked
     assert settings.format.story_structure == target.settings.format.story_structure
     assert settings.format.story_beats == target.settings.format.story_beats
-    assert settings.origins[STORY_BEATS] is Origin.user
+    assert settings.origins.get(STORY_BEATS) is (Origin.user if custom else None)
+    assert settings.format.scene_count == (7 if custom else 5)
+    assert settings.origins["/format/scene_count"] is (Origin.card if custom else Origin.preset)
     assert settings.origins["/format/humor"] is Origin.preset
     assert settings.origins.get(STORY_STRUCTURE) == target.settings.origins.get(STORY_STRUCTURE)
     assert settings.origins["/format/register"] is Origin.user

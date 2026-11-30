@@ -1356,7 +1356,7 @@ export interface PlanImpact {
 export function planImpact(
   settings: Settings,
   ops: readonly SetOp[],
-  source: 'direct' | 'card' | 'chat' | 'reference' | 'style' | 'template' | 'bgm' | 'scene_rewrite',
+  source: Plan['source'],
 ): PlanImpact {
   const candidate = applySettingsOps(settings, ops);
   const changed = ops.filter(

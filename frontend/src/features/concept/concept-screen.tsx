@@ -519,7 +519,7 @@ function StyleEntry({ onClose, ComposerComponent }: {
  * step through `onConfirmed`, so the confirm button keeps its word.
  */
 export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConversation = false }: {
-  ComposerComponent: ComponentType<EntryComposerProps>; onConfirmed?: () => void;
+  ComposerComponent: ComponentType<EntryComposerProps>; onConfirmed?: (scriptRebuilt: boolean) => void;
   /** The conversation box shows a request's result and its proposal, so the card list does not repeat them. */
   resultsInConversation?: boolean;
 }) {
@@ -768,9 +768,9 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
       {entry === 'reference' ? <ReferenceEntry onClose={() => setEntry(null)} /> : null}
       {entry === 'style' ? <StyleEntry onClose={() => setEntry(null)} ComposerComponent={ComposerComponent} /> : null}
       {confirming ? <Modal title={t('concept.confirm.title')} onClose={() => setConfirming(false)}
-        actions={<Button disabled={frozen || readingDraft || snapshot.pending !== null} onClick={() => void confirmConcept().then(() => {
+        actions={<Button disabled={frozen || readingDraft || snapshot.pending !== null} onClick={() => void confirmConcept().then((scriptRebuilt) => {
           setConfirming(false);
-          onConfirmed?.();
+          onConfirmed?.(scriptRebuilt);
         }, () => undefined)}>{t('concept.confirm')}</Button>}>
         <p className="concept-dialog__help">{t('concept.confirm.help')}</p>
         <dl className="concept-dialog__values">

@@ -1220,7 +1220,7 @@ export interface components {
          * ChangeSource
          * @enum {string}
          */
-        ChangeSource: "direct" | "card" | "chat" | "scene_rewrite" | "reference" | "style" | "template" | "bgm";
+        ChangeSource: "direct" | "card" | "preset" | "chat" | "scene_rewrite" | "reference" | "style" | "template" | "bgm";
         /**
          * ChangeStatus
          * @enum {string}

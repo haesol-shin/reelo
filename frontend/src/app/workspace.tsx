@@ -372,7 +372,13 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
           onSubmit={(_text, attachments, options) => void startFromSentence(attachments, options)}
         />
       ) : view === 'concept' ? (
-        <ConceptRoute onNext={() => setView('script')} />
+        <ConceptRoute onNext={(scriptRebuilt) => {
+          if (scriptRebuilt && video !== null) {
+            sessionSeq.current += 1;
+            setVideo({ ...video, scriptSessionId: `${video.id}#${sessionSeq.current}` });
+          }
+          setView('script');
+        }} />
       ) : view === 'script' ? (
         <ScriptRoute
           key={video?.scriptSessionId}
@@ -381,7 +387,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
           draftState={draftState}
           writing={jobId !== null && video?.script != null}
           topic={video?.topic ?? null}
-          userScript={video?.script ?? null}
+          userScript={serverScriptVideoId === null ? video?.script ?? null : null}
           language={video?.language ?? language}
           onNext={openEditAfterScriptConfirm}
         />

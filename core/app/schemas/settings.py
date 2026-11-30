@@ -248,13 +248,20 @@ def protects_story_beats(
     origins: Mapping[str, Origin | str], pointer: str, plan_origin: Origin
 ) -> bool:
     """An automatic plan cannot edit either half of a user-authored story."""
+    previous = Origin.preset if plan_origin is Origin.preset else Origin.reference
     return (
         plan_origin in (Origin.card, Origin.reference, Origin.preset)
         and any(
             pointer == path or path.startswith(pointer + "/") or pointer.startswith(path + "/")
             for path in (STORY_STRUCTURE, STORY_BEATS)
         )
-        and bool(higher_origin_pointers(origins, STORY_BEATS, Origin.reference))
+        and (
+            bool(higher_origin_pointers(origins, STORY_BEATS, previous))
+            or (
+                plan_origin is Origin.preset
+                and bool(higher_origin_pointers(origins, STORY_STRUCTURE, Origin.preset))
+            )
+        )
     )
 
 

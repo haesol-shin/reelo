@@ -16,6 +16,7 @@ from app.schemas.settings import LockKey
 class ChangeSource(StrEnum):
     direct = "direct"
     card = "card"
+    preset = "preset"
     chat = "chat"
     scene_rewrite = "scene_rewrite"
     reference = "reference"

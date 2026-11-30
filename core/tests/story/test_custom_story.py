@@ -146,6 +146,31 @@ def test_4_automatic_plans_keep_both_story_values(service: ProjectService, ceili
     assert kept.settings == video.settings
 
 
+@pytest.mark.parametrize("custom", [False, True])
+def test_3_confirmed_full_format_distinguishes_missing_and_deleted_beats(
+    service: ProjectService, custom: bool,
+) -> None:
+    video = _commit(service, _video(service), set_op("/topic", "종이비행기"))
+    if custom:
+        video = _commit(service, video, *_chat(service, video, LABELS).ops)
+    video = service.confirm_concept(video.id, video.revision)
+    format_value = video.settings.format.model_dump(mode="json", by_alias=True)
+    if custom:
+        format_value["story_beats"] = None
+    else:
+        del format_value["story_beats"]
+    format_value["register"] = "neutral"
+    op = set_op("/settings/format", format_value)
+    if custom:
+        with pytest.raises(AppError) as error:
+            _commit(service, video, op)
+        assert error.value.code == "concept_locked"
+        head = service.view(video.id)
+        assert head.settings.format.story_beats == video.settings.format.story_beats
+    else:
+        assert _commit(service, video, op).settings.format.register_value.value == "neutral"
+
+
 @pytest.mark.parametrize("include_beats", [True, False])
 def test_4_card_format_write_keeps_story_and_other_higher_origins(
     service: ProjectService, include_beats: bool,
@@ -178,13 +203,14 @@ def test_4_card_format_write_keeps_story_and_other_higher_origins(
     assert set(applied.overwrites_user_values) == {COUNT_PATH, "/settings/format/register"}
 
 
+@pytest.mark.parametrize("origin", [Origin.card, Origin.preset])
 @pytest.mark.parametrize("structure", ["numbered_three", "hypothetical"])
 def test_4_picking_a_card_clears_the_story_and_origin(
-    service: ProjectService, structure: str
+    service: ProjectService, structure: str, origin: Origin,
 ) -> None:
     video = _video(service)
     video = _commit(service, video, *_chat(service, video, LABELS).ops)
-    saved = _commit(service, video, set_op(STRUCTURE_PATH, structure, Origin.card))
+    saved = _commit(service, video, set_op(STRUCTURE_PATH, structure, origin))
     assert saved.settings.format.story_structure == structure
     assert saved.settings.format.story_beats is None
     assert STORY_BEATS not in saved.settings.origins
@@ -255,6 +281,20 @@ def test_6_script_floors_scene_count_even_for_direct_beats(service: ProjectServi
     assert len(ops[0].scenes) == 7
     saved = _commit(service, video, *ops)
     assert saved.settings.format.scene_count == 7
+
+
+def test_6_script_reports_conflicting_preset_scene_count(service: ProjectService) -> None:
+    labels = [f"단계 {index}" for index in range(7)]
+    video = _commit(
+        service, _video(service), set_op(COUNT_PATH, 5, Origin.preset),
+        set_op(BEATS_PATH, _beat_values(labels)),
+    )
+    llm = RecordingLlm()
+    with pytest.raises(AppError) as error:
+        write_script(video, llm=llm, catalog=service.catalog, ctx=FakeContext())
+    assert error.value.code == "invalid_combination"
+    assert error.value.detail["field"] == "story_beat_scene_count"
+    assert not llm.requests
 
 
 def test_8_undo_restores_story_and_scene_count_origins(service: ProjectService) -> None:

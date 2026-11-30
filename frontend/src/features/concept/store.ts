@@ -480,6 +480,9 @@ function sendError(error: unknown, fallback: string): string {
     if (error.code === 'invalid_combination') {
       return ERROR_INVALID;
     }
+    if (error.code === 'story_beat_scene_count') {
+      return 'concept.reason.storyBeatScenes';
+    }
     if (error.code === 'revision_conflict') {
       return ERROR_STALE;
     }
@@ -1136,14 +1139,14 @@ export function setConceptDraftQueued(videoId: string, queued: boolean): void {
   emit();
 }
 
-export async function confirmConcept(): Promise<void> {
+export async function confirmConcept(): Promise<boolean> {
   const session = requireSession();
   if (session.busy > 0 || session.readState === 'queued' || session.readState === 'waiting') {
     throw new Error(ERROR_BUSY);
   }
   if (session.document.confirmed) {
     if (!session.dirty) {
-      return;
+      return false;
     }
     session.busy += 1;
     emit();
@@ -1157,7 +1160,7 @@ export async function confirmConcept(): Promise<void> {
       session.busy = Math.max(0, session.busy - 1);
       emit();
     }
-    return;
+    return false;
   }
   if (session.pending !== null) {
     setError(session, ERROR_PENDING);
@@ -1184,7 +1187,7 @@ export async function confirmConcept(): Promise<void> {
     await saveSelections(session);
     const confirmed = await api.confirm(session.document.id, session.document.revision);
     if (sessions.get(session.document.id) !== session) {
-      return;
+      return false;
     }
     if (editedAfter(session, generation)) {
       session.document = {
@@ -1204,6 +1207,7 @@ export async function confirmConcept(): Promise<void> {
     session.pending = null;
     clearError(session);
     emit();
+    return confirmed.scriptRebuilt === true;
   } catch (error) {
     if (sessions.get(session.document.id) === session) {
       setError(session, sendError(error, ERROR_SAVE));

@@ -197,6 +197,7 @@
       "enum": [
         "direct",
         "card",
+        "preset",
         "chat",
         "scene_rewrite",
         "reference",

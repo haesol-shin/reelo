@@ -30,7 +30,10 @@ from app.schemas.common import PERSONAL_OWNER_ID, Origin
 from app.schemas.preset import Preset
 from app.schemas.settings import (
     STORY_BEATS,
+    STORY_STRUCTURE,
     Caption,
+    LockKey,
+    LockState,
     PresetSettings,
     Settings,
     protects_story_beats,
@@ -166,11 +169,19 @@ def _ops(preset: Preset) -> list[SetOp]:
 
 
 def _merge_ops(settings: Settings, preset: Preset) -> list[SetOp]:
-    """Keep a user-authored story together when merging saved settings."""
+    """Keep the story pair together and leave room for its effective beats."""
+    keep_story = protects_story_beats(settings.origins, STORY_STRUCTURE, Origin.preset)
+    keep_beats = keep_story or settings.locks.get(LockKey.story_structure) is LockState.locked
+    beats = settings.format.story_beats if keep_beats else preset.settings.format.story_beats
     return [
         op for op in _ops(preset)
-        if not protects_story_beats(
-            settings.origins, op.path.removeprefix(state.SETTINGS), Origin.preset
+        if not (
+            (keep_story and op.path.removeprefix(state.SETTINGS) in (STORY_STRUCTURE, STORY_BEATS))
+            or (
+                beats is not None
+                and op.path == "/settings/format/scene_count"
+                and op.value < len(beats)
+            )
         )
     ]
 
@@ -252,7 +263,7 @@ def apply_preset(
         raise AppError("not_found")
     ops = _merge_ops(head.settings, preset)
     # Pure preview: report the values the guards keep, without confirming them.
-    kept = state.apply(head, ops, state.SOURCE_ORIGIN[ChangeSource.direct])
+    kept = state.apply(head, ops, state.SOURCE_ORIGIN[ChangeSource.preset])
     moved = kept.video.settings.caption.place != head.settings.caption.place
     plan = ChangePlan(
         schema_version=2,
@@ -260,7 +271,7 @@ def apply_preset(
         video_id=head.id,
         base_revision=head.revision,
         created_at=revision.now(),
-        source=ChangeSource.direct,
+        source=ChangeSource.preset,
         target=Target(scene_id=None, pointer=None),
         ops=ops,
         effects=Effects(

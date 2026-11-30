@@ -355,6 +355,8 @@ def build_script_ops(
     total = steps_total if steps_total is not None else steps_done + script_steps(video)
     stored_brief = brief
     if brief.story_beats is not None and brief.scene_count < len(brief.story_beats):
+        if ORIGIN_RANK[brief.scene_count_origin] > ORIGIN_RANK[Origin.card]:
+            raise AppError("invalid_combination", detail={"field": "story_beat_scene_count"})
         brief = replace(brief, scene_count=len(brief.story_beats))
     beats = _beats(catalog, brief)
     beat_ids = [beat_id for beat_id, _ in beats]

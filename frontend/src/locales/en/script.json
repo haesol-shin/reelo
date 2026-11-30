@@ -14,6 +14,7 @@
   "error.confirm": "The script could not be confirmed. Press it again.",
   "error.load": "The script could not be loaded. Open the screen again.",
   "error.rewrite": "This scene could not be rewritten. Send it again.",
+  "error.storyBeatScenes": "Each step needs a scene. Increase the scene count.",
   "field.length": "Length",
   "field.scenes": "Scenes",
   "field.tone": "Tone",
