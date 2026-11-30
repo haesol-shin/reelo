@@ -531,7 +531,8 @@ export async function auditFocusRings(
     if (!stop) {
       // A single stop on the document can be the browser's wrap boundary.
       if (++empty < 2) continue;
-      if (seenTabs.size) record(scope ?? 'document', 'Tab traversal lost document focus before finding a cycle');
+      // Tab out of a scoped popup closes it and drops focus: the walk is done.
+      if (seenTabs.size && scope === undefined) record('document', 'Tab traversal lost document focus before finding a cycle');
       closed = true;
       break;
     }
