@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/Button/Button';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
+import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { Tag } from '@/components/Tag/Tag';
 import { listProjects, type ProjectSummary } from '@/shared/api/client';
 import { useLocale } from '@/shared/lib/i18n/locale';
@@ -61,27 +62,29 @@ export function MyVideosPanel({ onClose, onNewVideo, onOpenProject }: {
         ) : projects.items.length === 0 ? (
           <EmptyState className="my-videos__empty" title={null}>{t('shell.myVideos.empty')}</EmptyState>
         ) : (
-          <ul className="my-videos__rows">
-            {projects.items.map((project) => (
-              <li key={project.id}>
-                <button
-                  type="button"
-                  className="menu-item focus-ring focus-ring--inset my-videos__row"
-                  disabled={project.video_count === 0}
-                  data-disabled={project.video_count === 0 || undefined}
-                  onClick={() => onOpenProject(project.id)}
-                >
-                  <span className="settings-row__label my-videos__name">{project.title}</span>
-                  <span className="my-videos__meta">
-                    <time className="settings-row__description" dateTime={project.updated_at}>
-                      {editedDate(project.updated_at, today, language, t)}
-                    </time>
-                    <Tag>{t('shell.myVideos.count', { count: project.video_count })}</Tag>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ScrollPane label={t('shell.myVideos.projects')} jumpLabel={t('shell.scroll.jump')}>
+            <ul className="my-videos__rows">
+              {projects.items.map((project) => (
+                <li key={project.id}>
+                  <button
+                    type="button"
+                    className="menu-item focus-ring focus-ring--inset my-videos__row"
+                    disabled={project.video_count === 0}
+                    data-disabled={project.video_count === 0 || undefined}
+                    onClick={() => onOpenProject(project.id)}
+                  >
+                    <span className="settings-row__label my-videos__name">{project.title}</span>
+                    <span className="my-videos__meta">
+                      <time className="settings-row__description" dateTime={project.updated_at}>
+                        {editedDate(project.updated_at, today, language, t)}
+                      </time>
+                      <Tag>{t('shell.myVideos.count', { count: project.video_count })}</Tag>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </ScrollPane>
         )}
       </section>
     </>

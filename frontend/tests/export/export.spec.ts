@@ -1,26 +1,15 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 const SCENE_CARD = '[data-slot="scene-column"] [data-slot="scene-card"]';
 const EXPORT_STAGE = '[data-slot="stage-panel"][data-stage="export"]';
 const TOP_SAVE = '[data-slot="top-bar"] [data-slot="next-action"]';
 
-/** Opens a step from the phone menu or the desktop tabs; export opens from the edit step's make action. */
+/** Opens a step from the phone menu or the desktop tabs. */
 async function openStage(page: Page, label: string): Promise<void> {
   const menu = page.getByRole('button', { name: '단계 열기' });
   if (await menu.isVisible()) {
     await menu.click();
     await page.getByRole('menuitem', { name: label, exact: true }).click();
-  } else if (label === '내보내기' && (await page.locator('.top-bar-status__trigger').count()) > 0) {
-    // A finished video keeps the save pair in the top bar, so the result opens from the finished chip.
-    await page.locator('.top-bar-status__trigger').click();
-    await page.getByRole('button', { name: '완성된 영상 보기' }).click();
-    // The usage view closes the card and keeps the result panel in place.
-    const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
-    await card.getByRole('button', { name: '사용량 보기' }).click();
-    await expect(card).toBeHidden();
-  } else if (label === '내보내기') {
-    await page.locator(TOP_SAVE).click();
-    await page.getByRole('dialog', { name: '장면 확인' }).getByRole('button', { name: '영상 만들기' }).click();
   } else {
     await page
       .locator('[data-slot="stage-indicator"]')
@@ -59,21 +48,35 @@ async function closeCard(card: Locator): Promise<void> {
   await expect(card).toBeHidden();
 }
 
-/** The card closes onto the edit screen, so a test that needs the result panel opens the stage again. */
+/** The phone stage menu can visit a seen result without opening the dialog again. */
 async function openExport(page: Page): Promise<void> {
-  await openStage(page, '내보내기');
-  await expect(page.locator(EXPORT_STAGE)).toBeVisible();
+  const viewport = page.viewportSize();
+  if (viewport !== null && viewport.width >= 768) {
+    await page.setViewportSize({ width: 767, height: viewport.height });
+  }
+  try {
+    await openStage(page, '내보내기');
+    await expect(page.locator(EXPORT_STAGE)).toBeVisible();
+  } finally {
+    if (viewport !== null) await page.setViewportSize(viewport);
+  }
+}
+
+async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path, animations: 'disabled' });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
 /** The screen is checked at both desktop widths, whichever project runs the file. */
-function eachWidth(name: string, body: (page: Page) => Promise<void>): void {
+function eachWidth(name: string, body: (page: Page, testInfo: TestInfo) => Promise<void>): void {
   for (const [width, height] of [
     [1280, 800],
     [1920, 1080],
   ] as const) {
-    test(`${name}_at_${width}`, async ({ page }) => {
+    test(`${name}_at_${width}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height });
-      await body(page);
+      await body(page, testInfo);
     });
   }
 }
@@ -151,6 +154,45 @@ eachWidth('test_10a_the_result_card_is_814_wide_and_stacks_the_facts_from_the_to
 
   const actions = card.locator('.export-result__actions button');
   await expect(actions).toHaveText(['편집으로', 'mp4 내려받기']);
+});
+
+eachWidth('test_usage_expands_in_the_result_dialog_and_closing_returns_to_working_edit', async (page, testInfo) => {
+  const card = await makeVideo(page);
+  const usage = card.getByRole('button', { name: '사용량 보기' });
+  const details = card.locator('[data-slot="export-usage"]');
+  await expect(card.getByRole('button', { name: '편집으로', exact: true })).toHaveClass(/button--secondary/u);
+  await expect(card.getByRole('button', { name: '이 설정 다음 영상에 쓰기' })).toHaveClass(/button--ghost/u);
+  await expect(usage).toHaveAttribute('aria-expanded', 'false');
+  await expect(details).toHaveCount(0);
+  await capture(page, testInfo, 'result-modal-summary');
+
+  await usage.click();
+  await expect(card).toBeVisible();
+  await expect(usage).toHaveAttribute('aria-expanded', 'true');
+  await expect(details.getByRole('heading', { name: '시간과 사용량' })).toBeVisible();
+  await expect(card.getByText('사용량', { exact: true })).toHaveCount(1);
+  await expect(card.getByText('토큰', { exact: true })).toHaveCount(0);
+  const edges = await card.locator('dd').evaluateAll((values) =>
+    values.map((value) => Math.round(value.getBoundingClientRect().left)),
+  );
+  expect(new Set(edges).size).toBe(1);
+  await capture(page, testInfo, 'result-modal-usage');
+
+  await closeCard(card);
+  const edit = page.locator('[data-slot="stage-panel"][data-stage="edit"]');
+  await expect(edit).toBeVisible();
+  const scene = page.locator(SCENE_CARD).nth(2);
+  await scene.locator('button.card').click();
+  await expect(scene.locator('[data-slot="scene-selected"]')).toBeVisible();
+
+  await page.locator('.top-bar-status__trigger').click();
+  await page.getByRole('button', { name: '완성된 영상 보기' }).click();
+  await expect(usage).toHaveAttribute('aria-expanded', 'false');
+  await expect(details).toHaveCount(0);
+  await usage.click();
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await expect(edit).toBeVisible();
 });
 
 eachWidth('test_10a_the_card_x_keeps_its_focus_ring_inside_the_card', async (page) => {
@@ -245,7 +287,7 @@ eachWidth('test_10a_the_result_scenes_use_the_24_number_circle_and_a_press_sets_
   await expect(page.locator(EXPORT_STAGE)).toBeVisible();
 });
 
-eachWidth('test_23_the_result_screen_fits_the_width_without_a_sideways_scroll', async (page) => {
+eachWidth('test_the_result_stage_has_no_right_panel_or_horizontal_scroll', async (page, testInfo) => {
   const card = await makeVideo(page);
   await closeCard(card);
   await openExport(page);
@@ -259,6 +301,8 @@ eachWidth('test_23_the_result_screen_fits_the_width_without_a_sideways_scroll', 
   });
   expect(overflow.page).toBeLessThanOrEqual(0);
   expect(overflow.stage).toBeLessThanOrEqual(0);
-  await expect(page.locator('[data-slot="export-panel"]')).toBeVisible();
-  await expect(page.locator('[data-slot="export-usage"]')).toBeVisible();
+  await expect(page.locator('[data-slot="export-panel"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="export-usage"]')).toHaveCount(0);
+  await expect(page.locator(EXPORT_STAGE).locator('[data-slot="result-video"]')).toBeVisible();
+  await capture(page, testInfo, 'result-stage-no-right-panel');
 });

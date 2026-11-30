@@ -1,12 +1,13 @@
-import { useState, type DragEvent } from 'react';
-import { ChevronDown, ChevronUp, GripVertical } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 
 import { cn } from '@/shared/lib/utils';
 
-import './ReorderList.css';
-
 import { statesOf, type ForceState } from '../force-state';
 import { LabelBox } from '../LabelBox';
+import { ReorderGrip, SortableItem, SortableList } from './SortableList';
+
+export { ReorderMessagesContext, type ReorderMessages } from './reorder-messages';
+export { ReorderGrip, SortableItem, SortableList };
 
 export type ReorderItem = {
   id: string;
@@ -46,79 +47,66 @@ export function ReorderList({
   forceItem,
   className,
 }: ReorderListProps) {
-  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const forced = statesOf(forceState);
   const forcedAttr = forced.length > 0 ? forced.join(' ') : undefined;
 
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= items.length || from === to) return;
+    if (onReorder === undefined || from < 0 || to < 0 || to >= items.length || from === to) return;
     const next = [...items];
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    onReorder?.(next);
-  };
-
-  const dropOn = (event: DragEvent<HTMLLIElement>, index: number) => {
-    event.preventDefault();
-    if (draggingIndex !== null) move(draggingIndex, index);
-    setDraggingIndex(null);
+    next.splice(to, 0, next.splice(from, 1)[0]!);
+    onReorder(next);
   };
 
   return (
-    <ul className={cn('reorder-list', className)} aria-label={label}>
-      {items.map((item, index) => (
-        <li
-          key={item.id}
-          className="reorder-row"
-          data-row-state={draggingIndex === index ? 'dragging' : undefined}
-          data-force-state={
-            forceItem === undefined || forceItem === item.id ? forcedAttr : undefined
-          }
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => dropOn(event, index)}
-        >
-          <button
-            type="button"
-            className="reorder-row__grip hit-area focus-ring"
-            aria-label={labels.grip(item.label)}
-            draggable
-            data-force-state={
-              forceItem === undefined || forceItem === item.id ? forcedAttr : undefined
-            }
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('text/plain', item.id);
-              setDraggingIndex(index);
-            }}
-            onDragEnd={() => setDraggingIndex(null)}
-          >
-            <GripVertical aria-hidden="true" />
-          </button>
-          <span className="reorder-row__label">
-            <LabelBox>{item.label}</LabelBox>
-          </span>
-          <span className="reorder-row__moves">
-            <button
-              type="button"
-              className="reorder-row__move hit-area focus-ring"
-              aria-label={labels.up(item.label)}
-              disabled={index === 0}
-              onClick={() => move(index, index - 1)}
-            >
-              <ChevronUp aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="reorder-row__move hit-area focus-ring"
-              aria-label={labels.down(item.label)}
-              disabled={index === items.length - 1}
-              onClick={() => move(index, index + 1)}
-            >
-              <ChevronDown aria-hidden="true" />
-            </button>
-          </span>
-        </li>
-      ))}
-    </ul>
+    <SortableList ids={items.map((item) => item.id)} onMove={(id, index) => move(items.findIndex((item) => item.id === id), index)}>
+      <ul className={cn('reorder-list', className)} aria-label={label}>
+        {items.map((item, index) => (
+          <SortableItem key={item.id} id={item.id}>
+            {({ setNodeRef, style, dragging, grip }) => (
+              <li
+                ref={setNodeRef}
+                style={style}
+                className="reorder-row"
+                data-row-state={dragging ? 'dragging' : undefined}
+                data-force-state={
+                  forceItem === undefined || forceItem === item.id ? forcedAttr : undefined
+                }
+              >
+                <ReorderGrip
+                  {...grip}
+                  aria-label={labels.grip(item.label)}
+                  data-force-state={
+                    forceItem === undefined || forceItem === item.id ? forcedAttr : undefined
+                  }
+                />
+                <span className="reorder-row__label">
+                  <LabelBox>{item.label}</LabelBox>
+                </span>
+                <span className="reorder-row__moves">
+                  <button
+                    type="button"
+                    className="reorder-row__move hit-area focus-ring"
+                    aria-label={labels.up(item.label)}
+                    disabled={index === 0}
+                    onClick={() => move(index, index - 1)}
+                  >
+                    <ChevronUp aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="reorder-row__move hit-area focus-ring"
+                    aria-label={labels.down(item.label)}
+                    disabled={index === items.length - 1}
+                    onClick={() => move(index, index + 1)}
+                  >
+                    <ChevronDown aria-hidden="true" />
+                  </button>
+                </span>
+              </li>
+            )}
+          </SortableItem>
+        ))}
+      </ul>
+    </SortableList>
   );
 }

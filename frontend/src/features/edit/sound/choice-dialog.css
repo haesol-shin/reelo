@@ -20,7 +20,39 @@
 }
 
 .choice-sheet .dialog__actions {
+  flex: none;
   margin-top: var(--space-12);
+}
+
+/* A picker with no extra settings gives the list all the space above its footer. */
+.choice-sheet--list-only .dialog__scroll,
+.choice-sheet--list-only .dialog__content,
+.choice-sheet--list-only .choice-sheet__list {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.choice-sheet--list-only .dialog__scroll {
+  overflow: hidden;
+}
+
+.choice-sheet--list-only .dialog__content,
+.choice-sheet--list-only .choice-sheet__list {
+  flex: 0 1 auto;
+}
+
+.choice-sheet--list-only .scroll-pane {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+.choice-sheet--list-only :is(.dialog__title, .dialog__description, .notice) {
+  flex: none;
+}
+
+.choice-sheet .bgm-mood {
+  inline-size: calc(var(--size-control) * 3);
 }
 
 .choice-row {

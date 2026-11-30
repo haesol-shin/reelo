@@ -1,8 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import { Button } from '@/components/Button/Button';
-import { CloseButton } from '@/components/CloseButton/CloseButton';
-import { Dialog, DialogClose } from '@/components/Dialog/Dialog';
+import { Dialog } from '@/components/Dialog/Dialog';
 import { Notice } from '@/components/Notice/Notice';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
@@ -46,9 +45,6 @@ export function SceneConfirm({
         </>
       }
     >
-      <DialogClose
-        render={<CloseButton label={t('edit.preview.close')} className="absolute -top-3 -right-3" />}
-      />
       <div data-slot="scene-confirm" className="flex flex-col gap-3">
         {missing.length === 0 ? null : (
           <Notice>{t('edit.confirm.missing', { count: missing.length, numbers: missing.join(', ') })}</Notice>

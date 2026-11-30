@@ -1,25 +1,30 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
-import { Check, ChevronLeft, ChevronRight, Image, Plus, Video, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type DragEvent, type ReactNode, type RefObject } from 'react';
+import { Check, ChevronLeft, ChevronRight, Film, Image, Plus, Video, X } from 'lucide-react';
 
 import { Button } from '@/components/Button/Button';
 import { Chip } from '@/components/Chip/Chip';
+import { CloseButton } from '@/components/CloseButton/CloseButton';
+import { FileDropZone } from '@/components/FileDropZone/FileDropZone';
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { Skeleton } from '@/components/Skeleton/Skeleton';
+import { TextField } from '@/components/TextField/TextField';
 import { ValueField } from '@/components/ValueField/ValueField';
 import { useLocale } from '@/shared/lib/i18n/locale';
+import { useLoad } from '@/shared/lib/use-load';
 import { cn } from '@/shared/lib/utils';
 import { WaitStatus } from '@/shared/lib/wait-status';
 
+import { attachmentKindOf, linkPolicy, newAttachmentId, validateReferenceUrl } from './attachments';
 import { CARD_GAP, CARD_WIDTH, clampCardText, cardColumns, STORY_CARD_ORDER } from './cards';
-import { catalogStyleName, referenceWaitKey, valueLabel } from './labels';
+import { catalogStyleName, referenceLinkFailureKey, referenceWaitKey, valueLabel } from './labels';
 import { cardIdForSettings, SHORT_OPTIONS } from './model';
 import { storyPicture, storyPictureSrcSet, stylePicture, stylePictureSrcSet } from './pictures';
 import {
   acknowledgeConceptChanged, analyzeConceptReference, applyConceptPlan, chooseCard, chooseConcept,
   conceptPathTouches, confirmConcept, conceptApiIsMock, createConceptStyle, ensureConcept,
-  rejectConceptPlan, reloadConcept, reloadConceptCatalog, setConceptTarget, undoConcept, useConcept, useConceptStyleEntry,
+  loadConceptDeployment, rejectConceptPlan, reloadConcept, reloadConceptCatalog, setConceptTarget, undoConcept, useConcept, useConceptStyleEntry,
 } from './store';
-import type { Attachment, ConceptCatalog, ConceptChange, ConceptGroup, ConceptJob, Plan, Settings, Slot } from './types';
+import type { Attachment, ConceptCatalog, ConceptChange, ConceptGroup, Plan, Settings, Slot } from './types';
 import './concept.css';
 
 const STORIES = STORY_CARD_ORDER;
@@ -37,7 +42,6 @@ export interface EntryComposerProps {
   onChange: (value: string) => void;
   onSubmit: (attachments: Attachment[]) => Promise<void>;
   disabled: boolean;
-  referencePhase?: ConceptJob['referencePhase'];
 }
 
 function read(settings: Settings, path: string): unknown {
@@ -46,40 +50,55 @@ function read(settings: Settings, path: string): unknown {
   settings);
 }
 
-/** A modal window: title, the caller's body, then cancel and the caller's actions on the right. */
-function Modal({ title, children, actions, onClose }: {
-  title: string; children: ReactNode; actions?: ReactNode; onClose: () => void;
+/** The concept windows share their dialog surface, scrolling and close behavior. */
+function DialogWindow({ title, children, initialFocus, locked = false, onClose }: {
+  title: string; children: ReactNode; initialFocus: RefObject<HTMLButtonElement | null>;
+  locked?: boolean; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
   const { t } = useLocale();
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = dialog.current;
     node?.showModal?.();
-    cancel.current?.focus();
+    initialFocus.current?.focus();
     return () => {
       node?.close?.();
       previous?.focus();
     };
-  }, []);
+  }, [initialFocus]);
   return (
     <dialog ref={dialog} aria-label={title} className="concept-dialog" onCancel={(event) => {
-      event.preventDefault(); onClose();
-    }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      event.preventDefault();
+      if (!locked) onClose();
+    }} onClick={(event) => {
+      if (locked || event.target !== event.currentTarget) return;
+      const { left, top, right, bottom } = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) onClose();
+    }}>
       <ScrollPane label={title} jumpLabel={t('shell.scroll.jump')} className="concept-dialog__pane">
-        <div className="concept-dialog__body">
-          <h2 className="concept-dialog__title">{title}</h2>
-          {children}
-          <div className="concept-dialog__actions">
-            <button ref={cancel} type="button" className="concept-dialog__cancel" onClick={onClose}>
-              {t('concept.cancel')}
-            </button>
-            {actions}
-          </div>
-        </div>
+        {children}
       </ScrollPane>
     </dialog>
+  );
+}
+
+function Modal({ title, children, actions, onClose }: {
+  title: string; children: ReactNode; actions?: ReactNode; onClose: () => void;
+}) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const { t } = useLocale();
+  return (
+    <DialogWindow title={title} initialFocus={cancel} onClose={onClose}>
+      <div className="concept-dialog__body">
+        <h2 className="concept-dialog__title">{title}</h2>
+        {children}
+        <div className="concept-dialog__actions">
+          <Button ref={cancel} variant="secondary" onClick={onClose}>{t('concept.cancel')}</Button>
+          {actions}
+        </div>
+      </div>
+    </DialogWindow>
   );
 }
 
@@ -285,30 +304,186 @@ export function ChangeReview({ plan, settings, busy, catalog = null }: {
   );
 }
 
-function Entry({ mode, onClose, ComposerComponent }: {
-  mode: 'reference' | 'style'; onClose: () => void;
+function ReferenceEntry({ onClose }: { onClose: () => void }) {
+  const { t } = useLocale();
+  const snapshot = useConcept();
+  const deployment = useLoad(loadConceptDeployment);
+  const policy = linkPolicy(deployment.data ?? 'hosted');
+  const input = useRef<HTMLInputElement>(null);
+  const pickButton = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string>();
+  const [link, setLink] = useState('');
+  const [showLinkError, setShowLinkError] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string>();
+  const checked = validateReferenceUrl(link);
+  const ready = file !== null || (policy.enabled && checked.ok && (!policy.consentRequired || consent));
+  const title = t('concept.reference');
+  const linkError = showLinkError && !checked.ok && checked.reason !== 'empty'
+    ? t(checked.reason === 'length' ? 'concept.composer.linkTooLong' : 'concept.composer.linkInvalid')
+    : undefined;
+  const phase = snapshot?.job?.kind === 'reference' ? snapshot.job.referencePhase : undefined;
+
+  useEffect(() => {
+    if (consent) start.current?.focus();
+  }, [consent]);
+
+  function chooseFile(files: FileList | null) {
+    if (busy || files === null || files.length === 0) return;
+    setAnalysisError(undefined);
+    if (files.length !== 1) {
+      setFileError(t('concept.entry.oneReference'));
+      return;
+    }
+    const selected = files[0];
+    if (attachmentKindOf(selected) !== 'reference') {
+      setFileError(t('concept.composer.fileUnsupported', { name: selected.name }));
+      return;
+    }
+    setFile(selected);
+    setFileError(undefined);
+    setLink('');
+    setShowLinkError(false);
+    setConsent(false);
+  }
+
+  function dragOver(event: DragEvent<HTMLDivElement>) {
+    if (busy || !event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    setDragging(true);
+  }
+
+  async function analyze() {
+    if (!ready || busy) return;
+    const id = newAttachmentId();
+    const attachment: Attachment | null = file !== null
+      ? { id, kind: 'reference', name: file.name, file, state: 'ready' }
+      : checked.ok
+        ? { id, kind: 'link', name: new URL(checked.url).hostname.replace(/^www\./u, ''), url: checked.url, state: 'ready' }
+        : null;
+    if (attachment === null) return;
+    setBusy(true);
+    setAnalysisError(undefined);
+    try {
+      await analyzeConceptReference(attachment);
+      onClose();
+    } catch (error) {
+      setAnalysisError(attachment.kind === 'link'
+        ? referenceLinkFailureKey(error) ?? 'concept.error.jobFailed'
+        : 'concept.error.jobFailed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <DialogWindow title={title} initialFocus={cancel} locked={busy} onClose={onClose}>
+      <form className="concept-reference-form" onSubmit={(event) => {
+        event.preventDefault();
+        void analyze();
+      }} onDrop={(event) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}>
+        <header className="concept-reference-form__head">
+          <h2>{title}</h2>
+          <p>{t('concept.reference.help')}</p>
+        </header>
+        <section className="concept-reference-form__file" aria-label={t('concept.reference.file')}>
+          <div className="concept-reference-form__picker" onDragEnter={dragOver} onDragOver={dragOver}
+            onDragLeave={(event) => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+            }} onDrop={(event) => {
+              if (!event.dataTransfer.types.includes('Files')) return;
+              event.preventDefault();
+              setDragging(false);
+              chooseFile(event.dataTransfer.files);
+            }}>
+            <Button ref={pickButton} type="button" variant="secondary" iconStart={<Film />} disabled={busy}
+              onClick={() => input.current?.click()}>{t('concept.reference.pickFile')}</Button>
+            <FileDropZone scope="container" open={dragging && !busy} label={t('concept.reference.dropFile')}
+              accept={t('concept.reference.file')} icon={<Film />} />
+          </div>
+          <input ref={input} hidden type="file" accept="video/*" disabled={busy} onChange={(event) => {
+            chooseFile(event.currentTarget.files);
+            event.currentTarget.value = '';
+          }} />
+          {file === null ? null : (
+            <Chip lead={<Film />} remove={<CloseButton size="sm" disabled={busy}
+              label={t('concept.composer.attachmentRemove', { name: file.name })} onClick={() => {
+                setFile(null);
+                setFileError(undefined);
+                setAnalysisError(undefined);
+                pickButton.current?.focus();
+              }} />}>
+              {`${file.name} · ${t('concept.composer.kindReference')}`}
+            </Chip>
+          )}
+          {fileError === undefined ? null : <p role="alert">{fileError}</p>}
+        </section>
+        <div className="concept-reference-form__divider">{t('concept.reference.orLink')}</div>
+        <div className="concept-reference-form__link">
+          <TextField label={t('concept.composer.linkLabel')} placeholder={t('concept.composer.linkPlaceholder')}
+            inputMode="url" autoComplete="off" spellCheck={false} value={link}
+            error={linkError} disabled={busy || !policy.enabled} onBlur={() => setShowLinkError(true)}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setLink(next);
+              setConsent(false);
+              setAnalysisError(undefined);
+              if (next.trim()) {
+                setFile(null);
+                setFileError(undefined);
+              }
+            }} />
+          {deployment.pending || policy.enabled ? null : <p>{t('concept.composer.hostedLinkReason')}</p>}
+          {policy.consentRequired && checked.ok && !consent ? (
+            <div className="concept-reference-form__consent">
+              <p>{t('concept.composer.linkWarning')}</p>
+              <label>
+                <input type="checkbox" onChange={(event) => setConsent(event.currentTarget.checked)} />
+                <span>{t('concept.composer.linkConsent')}</span>
+              </label>
+            </div>
+          ) : null}
+        </div>
+        {conceptApiIsMock() ? <p className="concept-reference-form__note">{t('concept.mockNotice')}</p> : null}
+        {analysisError === undefined ? null : <p role="alert">{t(analysisError)}</p>}
+        <footer className="concept-reference-form__actions">
+          <Button ref={cancel} type="button" variant="secondary" disabled={busy} onClick={onClose}>{t('concept.cancel')}</Button>
+          {busy ? <div className="concept-reference-form__progress">
+            <WaitStatus>{t(referenceWaitKey(phase) ?? 'concept.composer.referenceAnalyzing')}</WaitStatus>
+          </div> : <Button ref={start} type="submit" disabled={!ready}>{t('concept.entry.startReference')}</Button>}
+        </footer>
+      </form>
+    </DialogWindow>
+  );
+}
+
+function StyleEntry({ onClose, ComposerComponent }: {
+  onClose: () => void;
   ComposerComponent: ComponentType<EntryComposerProps>;
 }) {
   const { t } = useLocale();
   const [prompt, setPrompt] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const snapshot = useConcept();
-  const title = t(`concept.entry.${mode}`);
+  const title = t('concept.entry.style');
   const submit = async (attachments: Attachment[]) => {
     const references = attachments.filter((attachment) => attachment.kind === 'reference' || attachment.kind === 'link');
-    const reference = references[0];
     if (references.length > 1 || attachments.some((attachment) => attachment.kind === 'text' || attachment.kind === 'bgm')) {
       setError('concept.entry.oneReference'); throw new Error(t('concept.entry.oneReference'));
     }
-    if ((mode === 'reference' && reference === undefined) || (mode === 'style' && prompt.trim() === '')) {
-      const key = mode === 'reference' ? 'concept.entry.requiredReference' : 'concept.entry.required';
-      setError(key); throw new Error(t(key));
+    if (prompt.trim() === '') {
+      setError('concept.entry.required'); throw new Error(t('concept.entry.required'));
     }
     setSubmitting(true);
     try {
-      if (mode === 'reference') await analyzeConceptReference(reference!);
-      else await createConceptStyle(prompt.trim(), reference);
+      await createConceptStyle(prompt.trim(), references[0]);
       onClose();
     } finally { setSubmitting(false); }
   };
@@ -317,9 +492,9 @@ function Entry({ mode, onClose, ComposerComponent }: {
       {conceptApiIsMock() ? <p>{t('concept.mockNotice')}</p> : null}
       <p>{t('concept.entry.help')}</p>
       {error === null ? null : <p role="alert">{t(error)}</p>}
-      <ComposerComponent label={title} placeholder={t(mode === 'reference' ? 'concept.entry.placeholderReference' : 'concept.entry.placeholder')}
-        sendLabel={t(mode === 'reference' ? 'concept.entry.startReference' : 'concept.entry.startStyle')} value={prompt} onChange={setPrompt}
-        onSubmit={submit} disabled={submitting} referencePhase={submitting ? snapshot?.job?.referencePhase : undefined} />
+      <ComposerComponent label={title} placeholder={t('concept.entry.placeholder')}
+        sendLabel={t('concept.entry.startStyle')} value={prompt} onChange={setPrompt}
+        onSubmit={submit} disabled={submitting} />
     </Modal>
   );
 }
@@ -570,7 +745,8 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
           aria-describedby={confirmBlocked === null ? undefined : 'concept-confirm-note'}
           onClick={() => setConfirming(true)}>{t('concept.confirm')}</Button>
       </footer>}
-      {entry === null ? null : <Entry mode={entry} onClose={() => setEntry(null)} ComposerComponent={ComposerComponent} />}
+      {entry === 'reference' ? <ReferenceEntry onClose={() => setEntry(null)} /> : null}
+      {entry === 'style' ? <StyleEntry onClose={() => setEntry(null)} ComposerComponent={ComposerComponent} /> : null}
       {confirming ? <Modal title={t('concept.confirm.title')} onClose={() => setConfirming(false)}
         actions={<Button disabled={frozen || readingDraft || snapshot.pending !== null} onClick={() => void confirmConcept().then(() => {
           setConfirming(false);

@@ -55,6 +55,13 @@ export function BgmCard({ edit, preview, open, onOpenChange, trigger, container 
   const { t, language } = useLocale();
   const { bgm } = readAudio(edit.video);
   const canChoose = bgm.enabled && edit.bgmStatus === 'ready';
+  const trackCounts = new Map<string, number>();
+  let largestList = 1;
+  for (const track of edit.bgm) {
+    const count = (trackCounts.get(track.mood) ?? 0) + 1;
+    trackCounts.set(track.mood, count);
+    largestList = Math.max(largestList, count);
+  }
   const choices: ChoiceItem[] = tracksOfMood(edit.bgm, bgm.mood).map((item) => ({
     id: item.id,
     label: item.label[language],
@@ -79,6 +86,7 @@ export function BgmCard({ edit, preview, open, onOpenChange, trigger, container 
       current={bgm.entryId}
       preview={preview}
       showList={canChoose}
+      listHeight={`min(${largestList} * var(--size-control), var(--space-48) * 6)`}
       details={<BgmDetails edit={edit} preview={preview} />}
       disabled={edit.settingsBusy || !canChoose}
       onApply={(id) => {

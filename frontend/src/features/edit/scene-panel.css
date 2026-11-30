@@ -346,6 +346,16 @@
   margin-top: calc(var(--space-16) + var(--space-4) / 2);
 }
 
+.sfx-picker .dialog__actions {
+  flex: none;
+}
+
+.sfx-picker .close-button.sfx-picker__close {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
 .edit-sheet-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

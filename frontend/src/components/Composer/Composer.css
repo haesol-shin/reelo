@@ -68,7 +68,7 @@
 
 .composer__input:disabled {
   color: var(--disabled-foreground);
-  cursor: not-allowed;
+  cursor: default;
 }
 
 .composer__input:disabled::placeholder {

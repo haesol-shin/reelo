@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type UIEventHandler,
 } from 'react';
 import { ChevronDown } from 'lucide-react';
 
@@ -24,6 +25,9 @@ export type ScrollPaneProps = {
   className?: string;
   /** A head row that stays above the column and never scrolls. */
   header?: ReactNode;
+  /** Stage shells can retain their existing scroll target and position listener. */
+  viewportSlot?: string;
+  onScroll?: UIEventHandler<HTMLDivElement>;
 };
 
 /**
@@ -36,23 +40,30 @@ export type ScrollPaneProps = {
  * height and the control floats over the column.
  */
 export const ScrollPane = forwardRef<HTMLDivElement, ScrollPaneProps>(
-  function ScrollPane({ label, jumpLabel, children, className, header }, ref) {
+  function ScrollPane({ label, jumpLabel, children, className, header, viewportSlot, onScroll }, ref) {
     const viewportRef = useRef<HTMLDivElement>(null);
     const jumpRef = useRef<HTMLButtonElement>(null);
     const jumpWrapRef = useRef<HTMLDivElement>(null);
-    const [more, setMore] = useState(false);
+    const [fade, setFade] = useState<'top' | 'bottom' | 'both'>();
+    const more = fade === 'bottom' || fade === 'both';
 
     useImperativeHandle(ref, () => viewportRef.current as HTMLDivElement, []);
 
     const update = useCallback(() => {
       const viewport = viewportRef.current;
       if (viewport === null) return;
-      const next = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight > 1;
+      const { clientHeight, scrollHeight, scrollTop } = viewport;
+      const dockHeight = jumpWrapRef.current?.offsetHeight ?? 0;
+      // The jump takes up room, but must not make itself necessary when the
+      // content would fit without it (for example after a list is filtered).
+      const overflows = scrollHeight - clientHeight - dockHeight > 1;
+      const below = overflows && scrollHeight - scrollTop - clientHeight > 1;
+      const above = overflows && scrollTop > 1;
       // Keep the keyboard in the column when the focused control is removed.
-      if (!next && jumpRef.current !== null && viewport.ownerDocument.activeElement === jumpRef.current) {
+      if (!below && jumpRef.current !== null && viewport.ownerDocument.activeElement === jumpRef.current) {
         viewport.focus({ preventScroll: true });
       }
-      setMore(next);
+      setFade(above ? (below ? 'both' : 'top') : (below ? 'bottom' : undefined));
     }, []);
 
     useEffect(() => {
@@ -127,6 +138,9 @@ export const ScrollPane = forwardRef<HTMLDivElement, ScrollPaneProps>(
           role="region"
           aria-label={label}
           tabIndex={0}
+          data-slot={viewportSlot}
+          data-fade={fade}
+          onScroll={onScroll}
         >
           <div className="scroll-pane__content">{children}</div>
         </div>

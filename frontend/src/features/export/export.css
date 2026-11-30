@@ -28,16 +28,6 @@
   max-width: calc(var(--space-48) * 15);
 }
 
-.export-panel {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 0;
-  max-width: var(--layout-scene-panel-max-w);
-  flex-direction: column;
-  gap: var(--space-16);
-  padding: var(--space-16) var(--space-24) var(--space-24) 0;
-}
-
 .export-title {
   margin: 0;
   color: var(--foreground);
@@ -78,8 +68,9 @@
 
 .export-facts {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: var(--space-24);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
   row-gap: var(--space-8);
   margin: 0;
   font-size: var(--font-size-small);
@@ -127,7 +118,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  outline: none;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
 }
 
 .export-section__title {
@@ -213,6 +205,14 @@
   align-items: stretch;
 }
 
+.export-result__media {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-16);
+}
+
 .export-result .export-player {
   width: 100%;
   min-width: 0;
@@ -258,23 +258,28 @@
   text-wrap: pretty;
 }
 
-/* Each fact line is a 22 line with 3 above and below: rows 6 apart, 3 more on top. */
-.export-result .export-facts {
-  grid-template-columns: 64px minmax(0, 1fr);
-  column-gap: var(--space-12);
-  row-gap: 6px;
-  margin-top: calc(var(--space-16) + 3px);
-}
-
-.export-result .export-facts dd {
-  justify-self: start;
+.export-result__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-12);
+  margin-top: var(--space-16);
 }
 
-/* The 32 pill keeps the 22 fact line: it overhangs the line and the dd's right edge. */
+.export-result__facts > .export-section {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: normal;
+}
+
+.export-result__facts .export-section > :not(.export-facts) {
+  grid-column: 1 / -1;
+}
+
+/* Keep a full 32px hit target without changing the 22px fact-line height. */
 .export-result .export-facts .export-facts__inline {
   height: 32px;
-  margin: -6px calc(var(--space-12) * -1) -6px 0;
+  margin-block: -6px;
   padding: 0 var(--space-12);
   border-radius: var(--radius-pill);
   font-weight: var(--font-weight-bold);

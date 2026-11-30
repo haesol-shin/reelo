@@ -23,6 +23,18 @@
   display: none;
 }
 
+.scroll-pane__viewport[data-fade='top'] {
+  mask-image: linear-gradient(to bottom, transparent, black var(--space-16));
+}
+
+.scroll-pane__viewport[data-fade='bottom'] {
+  mask-image: linear-gradient(to top, transparent, black var(--space-16));
+}
+
+.scroll-pane__viewport[data-fade='both'] {
+  mask-image: linear-gradient(to bottom, transparent, black var(--space-16), black calc(100% - var(--space-16)), transparent);
+}
+
 .scroll-pane__content {
   display: flex;
   flex-direction: column;
@@ -59,6 +71,7 @@
   background: var(--secondary);
   border-color: var(--secondary);
   color: var(--sub);
+  font-size: var(--font-size-small);
   box-shadow: var(--shadow-float);
 }
 

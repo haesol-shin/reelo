@@ -104,7 +104,7 @@
   width: var(--anchor-width);
   min-width: var(--size-control);
   max-height: var(--available-height);
-  padding: var(--space-8);
+  padding: var(--menu-spacing);
   overflow: hidden;
   border-radius: var(--radius-surface);
   background: var(--popover);
@@ -179,10 +179,6 @@
   transition:
     background-color var(--motion-state-duration) var(--motion-ease),
     color var(--motion-state-duration) var(--motion-ease);
-}
-
-.field-item + .field-item {
-  margin-top: var(--space-8);
 }
 
 .field-item__text {

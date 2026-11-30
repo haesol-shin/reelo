@@ -13,7 +13,7 @@
   min-width: var(--anchor-width, calc(var(--space-48) * 4));
   max-width: var(--part-menu-width);
   max-height: var(--available-height);
-  padding: var(--space-8);
+  padding: var(--menu-spacing);
   overflow: hidden;
   border-radius: var(--radius-surface);
   background: var(--popover);
@@ -69,10 +69,6 @@
   transition:
     background-color var(--motion-state-duration) var(--motion-ease),
     color var(--motion-state-duration) var(--motion-ease);
-}
-
-.menu-surface .menu-item + .menu-item {
-  margin-top: var(--space-8);
 }
 
 .menu-item__label {

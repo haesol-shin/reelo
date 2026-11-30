@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/Button/Button';
 import { CloseButton } from '@/components/CloseButton/CloseButton';
@@ -6,62 +6,59 @@ import { Dialog, DialogClose } from '@/components/Dialog/Dialog';
 import type { VideoView } from '@/shared/api/client';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
-import { downloadUrl } from './api';
+import { downloadUrl, type Metrics } from './api';
 import { startDownload } from './download';
-import type { TokenCounts } from './model';
-import { ResultFacts } from './result-facts';
+import type { JobUsage, TokenCounts } from './model';
+import { Attribution, ResultFacts, UsageSection } from './result-facts';
 import { ResultPlayer } from './result-player';
 
-const TITLE_ID = 'export-result-card-title';
-
-/**
- * The card that opens when a video is ready, put together the way the
- * gallery assembles it: video and play row on the left; title, one sentence
- * and four fact lines stacked from the top on the right; only the button row
- * holds the bottom. The close x is the only close control, and its ring is
- * drawn inside so the card edge never cuts it. Every way out of the card
- * except the usage view lands on the edit screen's finished video.
- */
+/** The finished video, its facts and usage, and the actions that leave or save it. */
 export function ResultCard({
-  open,
   view,
   artifactId,
   seconds,
   exact,
   tokens,
+  metrics,
+  measured,
   onDuration,
   onClose,
-  onEdit,
   onShowUsage,
   nextVideoAction,
 }: {
-  open: boolean;
   view: VideoView;
   artifactId: string;
   seconds: number | null;
   exact: boolean;
   tokens: TokenCounts | null;
+  metrics: Metrics | null;
+  measured: JobUsage;
   onDuration: (seconds: number) => void;
   onClose: () => void;
-  onEdit: () => void;
   onShowUsage: () => void;
   nextVideoAction?: ReactNode;
 }) {
   const { t } = useLocale();
+  const titleId = useId();
+  const usageId = useId();
+  const [usageOpen, setUsageOpen] = useState(false);
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      labelledBy={TITLE_ID}
+      labelledBy={titleId}
       className="export-result-dialog"
     >
       <div data-slot="result-card" className="export-result">
-        <ResultPlayer artifactId={artifactId} estimateSeconds={seconds} onDuration={onDuration} />
+        <div className="export-result__media">
+          <ResultPlayer artifactId={artifactId} estimateSeconds={seconds} onDuration={onDuration} />
+          <Attribution view={view} />
+        </div>
         <div className="export-result__side">
           <div className="export-result__head">
-            <h2 id={TITLE_ID} className="export-result__title">
+            <h2 id={titleId} className="export-result__title">
               {t('export.card.doneTitle')}
             </h2>
             <DialogClose
@@ -69,21 +66,28 @@ export function ResultCard({
             />
           </div>
           <p className="export-result__description">{t('export.card.description')}</p>
-          <ResultFacts
-            view={view}
-            seconds={seconds}
-            exact={exact}
-            tokens={tokens}
-            onShowUsage={onShowUsage}
-            captionSave
-          />
+          <div className="export-result__facts">
+            <ResultFacts
+              view={view}
+              seconds={seconds}
+              exact={exact}
+              tokens={tokens}
+              usageOpen={usageOpen}
+              usageId={usageId}
+              onToggleUsage={() => {
+                setUsageOpen(!usageOpen);
+                if (!usageOpen) onShowUsage();
+              }}
+            />
+            {usageOpen ? (
+              <UsageSection id={usageId} videoId={view.video.id} metrics={metrics} measured={measured} />
+            ) : null}
+          </div>
           {nextVideoAction == null ? null : (
             <div className="export-result__next">{nextVideoAction}</div>
           )}
           <div className="export-result__actions">
-            <Button variant="secondary" onClick={onEdit}>
-              {t('export.toEdit')}
-            </Button>
+            <DialogClose render={<Button variant="secondary">{t('export.toEdit')}</Button>} />
             <Button onClick={() => startDownload(downloadUrl(view.video.id, 'mp4'))}>
               {t('export.save.mp4')}
             </Button>

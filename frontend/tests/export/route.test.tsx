@@ -137,13 +137,10 @@ test('test_13_the_next_video_uses_the_saved_preset_but_never_the_previous_topic_
   await screen.findByRole('heading', { name: '컨셉' });
   fireEvent.click(screen.getByRole('button', { name: '단계 열기' }));
   fireEvent.click(screen.getByRole('menuitem', { name: '내보내기' }));
-  fireEvent.click(await screen.findByRole('button', { name: '닫고 편집으로' }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  // Closing the result card lands on the edit step, so the result panel is opened again.
-  fireEvent.click(screen.getByRole('button', { name: '단계 열기' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: '내보내기' }));
   fireEvent.click(await screen.findByRole('button', { name: '이 설정 다음 영상에 쓰기' }));
   await screen.findByText('다음 영상도 이 설정으로 시작해요.');
+  fireEvent.click(screen.getByRole('button', { name: '닫고 편집으로' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: '새 영상 만들기' }));
 
   const box = (await screen.findByRole('textbox', { name: '만들고 싶은 영상을 한 문장으로 적어 주세요' })) as HTMLTextAreaElement;

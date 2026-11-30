@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { TextField } from './TextField';
 
@@ -30,5 +30,18 @@ describe('TextField', () => {
     expect((screen.getByRole('textbox', { name: 'API key' }) as HTMLInputElement).disabled).toBe(
       true,
     );
+  });
+
+  test('a pointer focus suppresses the ring until blur without swallowing consumer events', () => {
+    const onPointerDown = vi.fn();
+    const onBlur = vi.fn();
+    render(<TextField label="API key" onPointerDown={onPointerDown} onBlur={onBlur} />);
+    const input = screen.getByRole('textbox', { name: 'API key' });
+    fireEvent.pointerDown(input);
+    expect(input.getAttribute('data-pointer-focus')).toBe('true');
+    expect(onPointerDown).toHaveBeenCalledOnce();
+    fireEvent.blur(input);
+    expect(input.hasAttribute('data-pointer-focus')).toBe(false);
+    expect(onBlur).toHaveBeenCalledOnce();
   });
 });

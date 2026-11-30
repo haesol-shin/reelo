@@ -1,31 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const EXPORT_STAGE = '[data-slot="stage-panel"][data-stage="export"]';
+const EDIT_STAGE = '[data-slot="stage-panel"][data-stage="edit"]';
 
-/**
- * Opens a step from the stage menu, or from the desktop tabs when the menu is not
- * drawn. Export has no tab: it opens from the edit step's make action.
- */
 async function openStage(page: Page, label: string): Promise<void> {
   const menu = page.getByRole('button', { name: '단계 열기' });
   if (await menu.isVisible()) {
     await menu.click();
     await page.getByRole('menuitem', { name: label, exact: true }).click();
-    return;
-  }
-  if (label === '내보내기') {
-    // A finished video keeps the save pair in the top bar, so the result opens from the finished chip.
-    if ((await page.locator('.top-bar-status__trigger').count()) > 0) {
-      await page.locator('.top-bar-status__trigger').click();
-      await page.getByRole('button', { name: '완성된 영상 보기' }).click();
-      // The usage view closes the card and keeps the result panel in place.
-      const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
-      await card.getByRole('button', { name: '사용량 보기' }).click();
-      await expect(card).toBeHidden();
-      return;
-    }
-    await page.locator('[data-slot="top-bar"] [data-slot="next-action"]').click();
-    await page.getByRole('dialog', { name: '장면 확인' }).getByRole('button', { name: '영상 만들기' }).click();
     return;
   }
   await page
@@ -78,8 +59,6 @@ test('the result plays and saves a video and timed captions', async ({ page }) =
     .getByRole('dialog', { name: '장면 확인' })
     .getByRole('button', { name: '영상 만들기' })
     .click();
-  const stage = page.locator(EXPORT_STAGE);
-
   const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
   await expect(card).toBeVisible({ timeout: 20_000 });
   const video = card.locator('[data-slot="result-video"]');
@@ -97,9 +76,7 @@ test('the result plays and saves a video and timed captions', async ({ page }) =
   });
   await card.getByRole('button', { name: '닫고 편집으로' }).click();
   await expect(card).toBeHidden();
-  // Closing the card lands on the edit step, so the export panel is opened again for the save controls.
-  await openStage(page, '내보내기');
-  await expect(stage).toBeVisible();
+  await expect(page.locator(EDIT_STAGE)).toBeVisible();
 
   const mp4 = await saveFile(page, () => nextAction.click());
   expect(mp4.name).toBe('example.mp4');

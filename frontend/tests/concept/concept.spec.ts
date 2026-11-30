@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 import { CARD_TITLE_LIMIT } from '../../src/features/concept/cards';
 import { capture } from '../support/capture';
@@ -64,20 +64,29 @@ test('test_3_values_are_picked_in_value_fields_under_their_group', async ({ page
   }
 });
 
-test('test_3_character_cards_pick_the_body_and_the_look_row_holds_the_parts', async ({ page }) => {
-  const concept = await start(page);
-  const group = concept.getByRole('region', { name: '캐릭터', exact: true });
-  await expect(group.getByRole('heading', { name: '캐릭터', exact: true })).toBeVisible();
-  // One card per body the picked style offers, then the write-your-own card.
-  const cards = group.locator('.concept-rail__cards > .concept-card');
-  await expect(cards).toHaveCount(2);
-  await expect(cards.last()).toHaveAttribute('aria-label', '직접 쓰기');
-  const row = valueRow(concept, '캐릭터 꾸미기');
-  for (const part of ['얼굴', '머리', '모자', '옷', '소품']) {
-    await expect(row.getByRole('combobox', { name: part, exact: true })).toBeAttached();
-  }
-  await expect(row.getByRole('combobox', { name: '몸', exact: true })).toHaveCount(0);
-});
+for (const [width, height] of [[1280, 800], [1920, 1080]] as const) {
+  test(`test_3_each_art_style_offers_two_selectable_body_cards_at_${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const concept = await start(page);
+    const group = concept.getByRole('region', { name: '캐릭터', exact: true });
+    const cards = group.locator('.concept-rail__cards > .concept-card');
+    for (const name of ['픽셀', '플랫', '컷아웃']) {
+      await concept.getByRole('button', { name, exact: true }).click();
+      await expect(cards).toHaveCount(3);
+      await expect(cards.nth(0)).toHaveAttribute('data-card', 'character-body_hero');
+      await expect(cards.nth(1)).toHaveAttribute('data-card', 'character-body_round');
+      await expect(cards.last()).toHaveAttribute('aria-label', '직접 쓰기');
+      const select = name === '플랫' ? cards.nth(0) : cards.nth(1);
+      await select.click();
+      await expect(select).toHaveAttribute('aria-pressed', 'true');
+    }
+    const row = valueRow(concept, '캐릭터 꾸미기');
+    for (const part of ['얼굴', '머리', '모자', '옷', '소품']) {
+      await expect(row.getByRole('combobox', { name: part, exact: true })).toBeAttached();
+    }
+    await expect(row.getByRole('combobox', { name: '몸', exact: true })).toHaveCount(0);
+  });
+}
 
 test('test_4_value_rows_keep_their_values_when_another_card_is_picked', async ({ page }) => {
   const concept = await start(page);
@@ -220,6 +229,130 @@ test('test_5_reference_band_sits_above_the_groups_and_opens_the_reference_screen
   await band.click();
   await expect(page.getByRole('dialog', { name: '참고 영상으로 채우기', exact: true })).toBeVisible();
 });
+
+async function referenceShot(page: Page, testInfo: TestInfo, name: string) {
+  if (testInfo.project.use.browserName !== 'chromium') return;
+  const path = testInfo.outputPath(name);
+  await capture(page, testInfo, path);
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
+
+async function assertReferenceGeometry(dialog: Locator, testInfo: TestInfo, state: 'empty' | 'drag' | 'picked') {
+  const viewport = dialog.page().viewportSize()!;
+  const picked = state === 'picked';
+  const height = picked ? 446 : 394;
+  const x = (viewport.width - 480) / 2;
+  const y = (viewport.height - height) / 2;
+  const actual = await dialog.evaluate((node, dragging) => {
+    const bounds = (target: Element) => {
+      const { x, y, width, height } = target.getBoundingClientRect();
+      const style = getComputedStyle(target);
+      return {
+        x, y, width, height, radius: parseFloat(style.borderTopLeftRadius),
+        paddingTop: parseFloat(style.paddingTop), paddingRight: parseFloat(style.paddingRight),
+        paddingBottom: parseFloat(style.paddingBottom), paddingLeft: parseFloat(style.paddingLeft),
+      };
+    };
+    return {
+      dialog: bounds(node),
+      picker: bounds(node.querySelector('.concept-reference-form__picker > button')!),
+      link: bounds(node.querySelector('.text-field__input')!),
+      ...(dragging ? { drop: bounds(node.querySelector('.file-drop__frame')!) } : {}),
+    };
+  }, state === 'drag');
+  // The approved dialog and picker boxes are centered in the application viewport.
+  const picker = { x: x + 24, y: y + 100, width: 432, height: 44, radius: 24 };
+  const expected: Record<string, Record<string, number>> = {
+    dialog: { x, y, width: 480, height, radius: 24, paddingTop: 24, paddingRight: 24, paddingBottom: 24, paddingLeft: 24 },
+    picker: picker,
+    link: { ...picker, y: y + (picked ? 280 : 228) },
+    ...(state === 'drag' ? { drop: { ...picker, paddingTop: 8, paddingRight: 8, paddingBottom: 8, paddingLeft: 8 } } : {}),
+  };
+  const measurements = Object.entries(expected).flatMap(([part, box]) =>
+    Object.entries(box).map(([property, target]) => {
+      const value = (actual as Record<string, Record<string, number>>)[part][property];
+      return { part, property, target, value, delta: value - target };
+    }));
+  await testInfo.attach(`reference-${state}-${viewport.width}-geometry.json`, {
+    body: JSON.stringify(measurements, null, 2), contentType: 'application/json',
+  });
+  for (const { part, property, delta } of measurements) {
+    expect.soft(Math.abs(delta), `${part} ${property}`).toBeLessThanOrEqual(2);
+  }
+}
+
+for (const [width, height] of [[1280, 800], [1920, 1080]] as const) {
+  test(`test_5_reference_window_is_dropzone_b_and_accepts_one_video_at_${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const concept = await start(page);
+    const trigger = concept.getByRole('button', { name: '참고 영상으로 채우기', exact: true });
+    await trigger.press('Enter');
+    const dialog = page.getByRole('dialog', { name: '참고 영상으로 채우기', exact: true });
+    const picker = dialog.getByRole('button', { name: '영상을 끌어 놓거나 눌러서 고르기', exact: true });
+    const cancel = dialog.getByRole('button', { name: '취소', exact: true });
+    const analyze = dialog.getByRole('button', { name: '분석 시작', exact: true });
+    const link = dialog.getByRole('textbox', { name: '참고 영상 링크', exact: true });
+    const consent = dialog.getByRole('checkbox');
+    await expect(link).toBeEnabled();
+    await expect(cancel).toBeFocused();
+    await expect(analyze).toBeDisabled();
+    await expect(dialog.locator('button[type="submit"]')).toHaveCount(1);
+    await expect(dialog.getByRole('textbox')).toHaveCount(1);
+    await expect(dialog.locator('[data-slot="composer"]')).toHaveCount(0);
+    await expect(consent).toHaveCount(0);
+    await referenceShot(page, testInfo, `reference-empty-${width}.png`);
+    await assertReferenceGeometry(dialog, testInfo, 'empty');
+
+    const transfer = await page.evaluateHandle(() => {
+      const data = new DataTransfer();
+      data.items.add(new File(['video'], 'sample.mp4', { type: 'video/mp4' }));
+      return data;
+    });
+    const drop = dialog.locator('.file-drop');
+    await link.dispatchEvent('dragenter', { dataTransfer: transfer });
+    await expect(drop).toHaveCount(0);
+    await picker.dispatchEvent('dragenter', { dataTransfer: transfer });
+    await expect(drop).toHaveAttribute('data-state', 'open');
+    await expect(drop.locator('.file-drop__frame')).toHaveCSS('border-top-style', 'dashed');
+    await referenceShot(page, testInfo, `reference-drag-${width}.png`);
+    await assertReferenceGeometry(dialog, testInfo, 'drag');
+    await picker.dispatchEvent('drop', { dataTransfer: transfer });
+    await transfer.dispose();
+    await expect(drop).toBeHidden();
+    await expect(dialog.getByText('sample.mp4 · 참고 영상', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('길이 모름')).toHaveCount(0);
+    await expect(analyze).toBeEnabled();
+    await referenceShot(page, testInfo, `reference-picked-${width}.png`);
+    await assertReferenceGeometry(dialog, testInfo, 'picked');
+
+    await link.fill('https://example.invalid/watch');
+    await link.press('Tab');
+    await expect(dialog.getByText('링크만 넣을 수 있어요.', { exact: false })).toBeVisible();
+    await expect(dialog.getByText('sample.mp4', { exact: false })).toHaveCount(0);
+    await expect(consent).toHaveCount(0);
+    await expect(analyze).toBeDisabled();
+    await link.fill('https://www.youtube.com/watch?v=sample');
+    await expect(consent).toHaveCount(1);
+    await expect(analyze).toBeDisabled();
+    await referenceShot(page, testInfo, `reference-link-consent-${width}.png`);
+    await consent.click();
+    await expect(consent).toHaveCount(0);
+    await expect(analyze).toBeEnabled();
+    await expect(analyze).toBeFocused();
+    await link.fill('https://www.youtube.com/watch?v=other');
+    await expect(consent).not.toBeChecked();
+    await expect(analyze).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(link).toHaveValue('');
+    await expect(consent).toHaveCount(0);
+    await cancel.click();
+    await expect(dialog).toHaveCount(0);
+  });
+}
 
 test('test_7_chat_values_survive_steps_and_confirmation', async ({ page }) => {
   let concept = await start(page);

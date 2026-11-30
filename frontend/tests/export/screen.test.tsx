@@ -34,6 +34,12 @@ async function closeCard(): Promise<void> {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 }
 
+async function showUsage(): Promise<HTMLElement> {
+  const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+  fireEvent.click(within(card).getByRole('button', { name: '사용량 보기' }));
+  return card;
+}
+
 test('test_30_the_check_before_output_shows_the_four_items_and_no_guarantee', async () => {
   const api = stubApi();
   renderExport(unbuiltView(), api);
@@ -363,12 +369,12 @@ test('test_27_an_unknown_cost_and_unknown_tokens_read_unconfirmed', async () => 
     metrics: vi.fn(async () => ({ ...METRICS, input_tokens: null, output_tokens: null, cost_micro_usd: null })),
   });
   renderExport(builtView(), api);
-  await closeCard();
+  const card = await showUsage();
 
-  const usage = document.querySelector<HTMLElement>('[data-slot="export-usage"]');
+  const usage = card.querySelector<HTMLElement>('[data-slot="export-usage"]');
   await waitFor(() => expect(usage?.textContent).toContain('1분 23초'));
-  expect(document.querySelector('[data-slot="usage-cost"]')?.textContent).toBe('미확인');
-  const facts = document.querySelector<HTMLElement>('[data-slot="result-facts"]');
+  expect(card.querySelector('[data-slot="usage-cost"]')?.textContent).toBe('미확인');
+  const facts = card.querySelector<HTMLElement>('[data-slot="result-facts"]');
   expect(facts?.textContent).toContain('미확인');
   expect(facts?.textContent).not.toContain('토큰');
 });
@@ -378,29 +384,42 @@ test('test_27_known_usage_shows_time_tokens_cost_and_the_rebuilt_scenes', async 
   run.started_at = '2026-11-20T00:00:00Z';
   run.ended_at = '2026-11-20T00:00:12Z';
   renderExport(builtView(), stubApi({ jobs: async () => [run] }));
-  await closeCard();
+  const card = await showUsage();
 
-  const usage = document.querySelector<HTMLElement>('[data-slot="export-usage"]');
+  const usage = card.querySelector<HTMLElement>('[data-slot="export-usage"]');
   await waitFor(() => expect(usage?.textContent).toContain('1분 23초'));
   expect(usage?.textContent).toContain('41초');
   expect(usage?.textContent).toContain('12초');
   expect(usage?.textContent).not.toContain('1분 5초');
-  expect(usage?.textContent).toContain('입력 1,240, 출력 680 토큰');
   expect(usage?.textContent).toContain('$0.01');
   expect(usage?.textContent).toContain('1개');
-  expect(document.querySelector('[data-slot="result-facts"]')?.textContent).toContain('입력 1,240, 출력 680 토큰');
+  expect(card.querySelector('[data-slot="result-facts"]')?.textContent).toContain('입력 1,240, 출력 680 토큰');
+  expect(usage?.textContent).not.toContain('토큰');
 });
 
-test('test_27_the_usage_button_closes_the_card_and_moves_to_the_usage_section', async () => {
+test('test_the_usage_button_toggles_details_and_the_same_dialog_can_return_to_edit', async () => {
   const onOpenEdit = vi.fn();
   renderExport(builtView(), stubApi(), { onOpenEdit });
   const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+  const usage = within(card).getByRole('button', { name: '사용량 보기' });
+  expect(usage.getAttribute('aria-expanded')).toBe('false');
+  expect(document.querySelector('[data-slot="export-usage"]')).toBeNull();
 
-  fireEvent.click(within(card).getByRole('button', { name: '사용량 보기' }));
-
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-slot="export-usage"]')));
+  fireEvent.click(usage);
+  const heading = within(card).getByRole('heading', { name: '시간과 사용량' });
+  expect(heading.closest('section')?.id).toBe(usage.getAttribute('aria-controls'));
+  expect(usage.getAttribute('aria-expanded')).toBe('true');
   expect(onOpenEdit).not.toHaveBeenCalled();
+  expect(document.querySelectorAll('[data-slot="result-facts"]')).toHaveLength(1);
+  expect(document.querySelector('[data-slot="export-panel"]')).toBeNull();
+
+  fireEvent.click(usage);
+  expect(usage.getAttribute('aria-expanded')).toBe('false');
+  expect(within(card).queryByText('시간과 사용량')).toBeNull();
+  fireEvent.click(usage);
+  fireEvent.click(within(card).getByRole('button', { name: '편집으로' }));
+  await waitFor(() => expect(onOpenEdit).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
 test('test_27_the_credit_line_of_the_music_shows_next_to_the_video', async () => {
@@ -430,12 +449,12 @@ test('test_13_saving_for_the_next_video_is_an_explicit_action_that_sends_only_th
 test('test_13_a_failed_save_for_the_next_video_says_so_and_can_be_tried_again', async () => {
   const api = stubApi({ savePreset: vi.fn(async () => { throw new Error('offline'); }) });
   renderExport(builtView(), api);
-  await closeCard();
-
-  fireEvent.click(screen.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }));
+  const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+  const save = within(card).getByRole<HTMLButtonElement>('button', { name: '이 설정 다음 영상에 쓰기' });
+  fireEvent.click(save);
 
   expect(await screen.findByText('저장하지 못했어요. 잠시 뒤에 다시 눌러 주세요.')).toBeTruthy();
-  expect((screen.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(save.disabled).toBe(false);
 });
 
 test('test_10a_the_result_scenes_use_the_edit_scene_card_number_and_the_blue_dot', async () => {

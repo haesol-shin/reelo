@@ -31,6 +31,11 @@ function snapshot(): ScriptSnapshot {
   return current;
 }
 
+/** The sort library keeps its own live regions, so a notice is read from every status. */
+function statusText(): string {
+  return screen.getAllByRole('status').map((node) => node.textContent ?? '').join(' ');
+}
+
 function firstSceneId(): string {
   const id = snapshot().document.scene_order[0];
   if (id === undefined) {
@@ -174,41 +179,14 @@ describe('script screen', () => {
     await waitFor(() => expect(snapshot().document.scenes[id]!.lines).toHaveLength(2));
   });
 
-  test('test_6_a_line_grip_drops_the_line_inside_its_scene_and_a_scene_drop_ignores_it', async () => {
-    await open();
-    const id = firstSceneId();
-    const sceneOrder = [...snapshot().document.scene_order];
-    const [one, two] = snapshot().document.scenes[id]!.lines;
-    const first = document.querySelector('[data-slot="script-scene"]') as HTMLElement;
-    const store = new Map<string, string>();
-    const dataTransfer = {
-      effectAllowed: '',
-      setData: (type: string, value: string) => store.set(type, value),
-      getData: (type: string) => store.get(type) ?? '',
-      setDragImage: vi.fn(),
-    };
-
-    fireEvent.dragStart(within(first).getByRole('button', { name: '끌어서 장면 1 대사 1 순서 바꾸기' }), { dataTransfer });
-    const rows = first.querySelectorAll('[data-slot="script-line"]');
-    fireEvent.drop(rows[1]!, { dataTransfer });
-
-    expect(snapshot().document.scenes[id]!.lines.map((line) => line.id)).toEqual([two!.id, one!.id]);
-    expect(snapshot().document.scene_order).toEqual(sceneOrder);
-    expect(dataTransfer.setDragImage).toHaveBeenCalledWith(rows[0], expect.any(Number), expect.any(Number));
-  });
-
-  test('test_3_a_scene_grip_drags_the_whole_card_as_the_drag_image', async () => {
+  test('test_scene_and_line_reorder_grips_only_activate_through_sortable_controls', async () => {
     await open();
     const first = document.querySelector('[data-slot="script-scene"]') as HTMLElement;
-    const dataTransfer = { effectAllowed: '', setData: vi.fn(), setDragImage: vi.fn() };
-
-    fireEvent.dragStart(within(first).getByRole('button', { name: '끌어서 장면 1 순서 바꾸기' }), { dataTransfer });
-
-    expect(dataTransfer.setDragImage).toHaveBeenCalledWith(
-      first.querySelector('.script-card'),
-      expect.any(Number),
-      expect.any(Number),
-    );
+    for (const name of ['끌어서 장면 1 순서 바꾸기', '끌어서 장면 1 대사 1 순서 바꾸기']) {
+      const grip = within(first).getByRole('button', { name });
+      expect(grip.getAttribute('aria-describedby')).toBeTruthy();
+      expect((grip as HTMLButtonElement).draggable).toBe(false);
+    }
   });
 
   test('test_26_the_tone_preview_shows_old_and_new_lines_and_apply_marks_scenes', async () => {
@@ -356,7 +334,7 @@ describe('script screen', () => {
     expect(
       (screen.getByRole('button', { name: '대본 확인하고 편집으로' }) as HTMLButtonElement).disabled,
     ).toBe(true);
-    expect(screen.getByRole('status').textContent).toContain('빈 대사가 있어요');
+    expect(statusText()).toContain('빈 대사가 있어요');
   });
 
   test('test_2_a_line_over_the_contract_limit_shows_the_line_to_fix', async () => {
@@ -501,7 +479,7 @@ describe('script screen', () => {
     act(() => setRegister('neutral'));
 
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('바꿀 문장이 없어요.'),
+      expect(statusText()).toContain('바꿀 문장이 없어요.'),
     );
     expect(snapshot().tone).toBeNull();
     expect(snapshot().document.register).toBe('friendly');
