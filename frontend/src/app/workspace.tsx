@@ -372,7 +372,14 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
           onSubmit={(_text, attachments, options) => void startFromSentence(attachments, options)}
         />
       ) : view === 'concept' ? (
-        <ConceptRoute onNext={() => setView('script')} />
+        <ConceptRoute onNext={(scriptRebuilt) => {
+          if (scriptRebuilt && video !== null) {
+            sessionSeq.current += 1;
+            // The rebuilt draft is the chosen story; the typed sentence must not overwrite its first line.
+            setVideo({ ...video, script: null, scriptSessionId: `${video.id}#${sessionSeq.current}` });
+          }
+          setView('script');
+        }} />
       ) : view === 'script' ? (
         <ScriptRoute
           key={video?.scriptSessionId}

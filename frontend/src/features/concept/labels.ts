@@ -1,4 +1,8 @@
-import type { ConceptCatalog, ConceptJob } from './types';
+import type { ConceptCatalog, ConceptJob, UserBeat } from './types';
+
+export function storyBeatLabel(beats: readonly UserBeat[]): string {
+  return beats.map((beat) => beat.label).join(' → ');
+}
 
 export function referenceWaitKey(phase: ConceptJob['referencePhase']): string | undefined {
   if (phase === 'receiving') return 'concept.composer.linkReceiving';
@@ -25,6 +29,11 @@ export function referenceLinkFailureKey(error: unknown): string | undefined {
 /** The locale's name for a settings value, falling back to the raw value. */
 export function valueLabel(value: unknown, t: (key: string) => string): string {
   if (value === null || value === undefined) return t('concept.value.none');
+  if (Array.isArray(value) && value.every(
+    (item: unknown): item is UserBeat =>
+      typeof item === 'object' && item !== null && 'beat_id' in item &&
+      typeof item.beat_id === 'string' && 'label' in item && typeof item.label === 'string',
+  )) return storyBeatLabel(value);
   if (typeof value === 'object') {
     if ('id' in value) return valueLabel(value.id, t);
     return Object.entries(value).map(([key, part]) => `${key}: ${valueLabel(part, t)}`).join(', ');

@@ -1220,7 +1220,7 @@ export interface components {
          * ChangeSource
          * @enum {string}
          */
-        ChangeSource: "direct" | "card" | "chat" | "scene_rewrite" | "reference" | "style" | "template" | "bgm";
+        ChangeSource: "direct" | "card" | "preset" | "chat" | "scene_rewrite" | "reference" | "style" | "template" | "bgm";
         /**
          * ChangeStatus
          * @enum {string}
@@ -1468,6 +1468,8 @@ export interface components {
             register: components["schemas"]["Register"];
             /** Scene Count */
             scene_count: number;
+            /** Story Beats */
+            story_beats?: components["schemas"]["UserBeat"][] | null;
             story_structure: components["schemas"]["CatalogId"];
         };
         /**
@@ -2654,6 +2656,13 @@ export interface components {
             stage: components["schemas"]["Stage"];
             /** Wall Ms */
             wall_ms: number;
+        };
+        /** UserBeat */
+        UserBeat: {
+            /** Beat Id */
+            beat_id: string;
+            /** Label */
+            label: string;
         };
         /** Video */
         Video: {

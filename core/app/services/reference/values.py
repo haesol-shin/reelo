@@ -18,7 +18,14 @@ from app.caption_layout import FRAME_HEIGHT, FRAME_WIDTH, clamp_place
 from app.ports import CatalogPort, UnknownCatalogId
 from app.schemas.change import SetOp
 from app.schemas.common import CaptionMode, CharacterRole, Origin
-from app.schemas.settings import CaptionPlace, LockKey, LockState, higher_origin_pointers
+from app.schemas.settings import (
+    STORY_STRUCTURE,
+    CaptionPlace,
+    LockKey,
+    LockState,
+    higher_origin_pointers,
+    protects_story_beats,
+)
 from app.schemas.video import STAGE_ORDER, Video, VideoStage
 from app.services.reference.vision import ReferenceValues
 
@@ -79,7 +86,10 @@ def build(video: Video, values: ReferenceValues, scene_count: int, catalog: Cata
     )
 
     def allowed(pointer: str, key: LockKey | None) -> bool:
-        if higher_origin_pointers(settings.origins, pointer[len(SETTINGS) :], Origin.reference):
+        relative = pointer[len(SETTINGS) :]
+        if protects_story_beats(settings.origins, relative, Origin.reference) or (
+            higher_origin_pointers(settings.origins, relative, Origin.reference)
+        ):
             built.kept_user_values.append(pointer)
             return False
         if _locked(video, key):
@@ -111,10 +121,13 @@ def build(video: Video, values: ReferenceValues, scene_count: int, catalog: Cata
             built.ops.append(op(pointer, proposed.value))
 
     structure = values.story_structure
-    pointer = "/settings/format/story_structure"
+    pointer = SETTINGS + STORY_STRUCTURE
     if (
         structure is not None
-        and structure != settings.format.story_structure
+        and (
+            structure != settings.format.story_structure
+            or protects_story_beats(settings.origins, STORY_STRUCTURE, Origin.reference)
+        )
         and _concept_open(video)
         and _get(catalog, "story_structure", structure) is not None
         and allowed(pointer, LockKey.story_structure)

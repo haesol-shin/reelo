@@ -11,6 +11,8 @@ import {
 import { ConceptApiError } from '@/features/concept/api';
 import { createHttpConceptApi } from '@/features/concept/http-api';
 import type { Attachment, ConceptJob } from '@/features/concept/types';
+import { openServerScript } from '@/features/script/server-script';
+import { refreshSession } from '@/shared/api/client';
 import { LocaleProvider } from '@/shared/lib/i18n/locale';
 
 import { stubApi } from '../support/api';
@@ -261,6 +263,58 @@ test('test_10a_a_local_link_needs_the_warning_consent_before_it_is_attached', as
   expect(attachmentCount()).toBe(1);
   expect(screen.getAllByText(/youtube\.com/)[0]).toBeTruthy();
   expect(screen.queryByText(/받는 중|분석하는 중/)).toBeNull();
+});
+
+test('test_1_confirming_custom_story_opens_rebuilt_scenes_instead_of_the_saved_draft', async () => {
+  const labels = ['질문', '관찰', '설명', '정리'];
+  const beats = labels.map((label, index) => ({ beat_id: `b${index + 1}`, label }));
+  const settings = {
+    language: 'ko', target_duration_s: 30, origins: { '/format/scene_count': 'preset' },
+    format: { story_beats: beats, scene_count: 3, story_structure: 'numbered_three', register: 'friendly' },
+  };
+  const scene = (id: string, beat_id: string, beat_label: string) => [id, { beat_id, beat_label, lines: [] }];
+  let video = {
+    id: 'v_story', project_id: 'p_story', revision: 4, stage: 'draft', topic: '종이비행기',
+    script: { source: 'llm', title: '종이비행기', raw_text: '합성 대본' }, material: [], settings,
+    scenes: Object.fromEntries([scene('s_old', 'hook', '이전 시작')]), scene_order: ['s_old'],
+  };
+  const path = '/api/v1/videos/v_story';
+  stubApi({
+    'GET /api/v1/session/csrf': () => ({ status: 200, body: { csrf_token: 'c'.repeat(40) } }),
+    [`GET ${path}`]: () => ({ status: 200, body: { video } }),
+    [`POST ${path}/script`]: ({ body }) => {
+      expect(body).toEqual({ base_revision: 4 });
+      return { status: 202, body: { state: 'succeeded', result: { status: 'proposed', change_id: 'c_story' } } };
+    },
+    'POST /api/v1/changes/c_story/apply': () => {
+      const rebuilt = beats.map((beat) => [`s_${beat.beat_id}`, beat] as const);
+      video = {
+        ...video,
+        revision: 5,
+        scene_order: rebuilt.map(([id]) => id),
+        scenes: Object.fromEntries(rebuilt.map(([id, beat]) => scene(id, beat.beat_id, beat.label))),
+      };
+      return { status: 200, body: video };
+    },
+    [`POST ${path}/concept/confirm`]: ({ body }) => {
+      if (video.revision !== 5 || JSON.stringify(body) !== JSON.stringify({ base_revision: 5 })) {
+        return { status: 409 };
+      }
+      video = { ...video, revision: 6, stage: 'concept_confirmed' };
+      return { status: 200, body: video };
+    },
+  });
+  await refreshSession();
+  const api = createHttpConceptApi();
+  await expect(api.confirm(video.id, video.revision)).rejects.toMatchObject({
+    code: 'story_beat_scene_count',
+  });
+  settings.format.scene_count = 4;
+
+  const confirmed = await api.confirm(video.id, video.revision);
+  expect(confirmed).toMatchObject({ confirmed: true, scriptRebuilt: true });
+  const { document } = await openServerScript(video.id, { id: video.id, topic: video.topic, script: null });
+  expect(document.scene_order.map((id) => document.scenes[id].beat_label)).toEqual(labels);
 });
 
 test('test_fx13_reference_link_switches_from_download_to_analysis_after_fetch_ends', async () => {

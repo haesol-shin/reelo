@@ -373,8 +373,9 @@ export async function applyScriptSettings(): Promise<void> {
     state.document = rebuilt;
     state.changedSceneIds = [...rebuilt.scene_order];
     dropMissingTargets(state);
-  } catch {
-    state.error = 'script.error.rewrite';
+  } catch (error) {
+    state.error = error instanceof ScriptApiError && error.code === 'story_beat_scene_count'
+      ? 'script.error.storyBeatScenes' : 'script.error.rewrite';
     state.settings = settings;
   } finally {
     state.busy = false;

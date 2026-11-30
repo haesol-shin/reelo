@@ -23,6 +23,7 @@ export type ScriptApiErrorCode =
   | 'script_invalid'
   | 'script_missing'
   | 'script_not_confirmed'
+  | 'story_beat_scene_count'
   | 'revision_conflict';
 
 export class ScriptApiError extends Error {

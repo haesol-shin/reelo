@@ -14,6 +14,7 @@
   "error.confirm": "대본을 확인하지 못했어요. 다시 눌러 주세요.",
   "error.load": "대본을 불러오지 못했어요. 화면을 다시 열어 주세요.",
   "error.rewrite": "이 장면을 다시 쓰지 못했어요. 다시 보내 주세요.",
+  "error.storyBeatScenes": "단계마다 장면이 필요해요. 장면 수를 늘려 주세요.",
   "field.length": "길이",
   "field.scenes": "장면 수",
   "field.tone": "말투",

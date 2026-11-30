@@ -24,6 +24,8 @@ from app.schemas.common import Language, Origin
 from app.schemas.preset import Preset
 from app.schemas.project import Project
 from app.schemas.settings import (
+    STORY_BEATS,
+    STORY_STRUCTURE,
     CaptionMode,
     CaptionPlace,
     Humor,
@@ -46,6 +48,8 @@ def locks_value(locks: dict[LockKey, LockState]) -> dict[str, str]:
 
 
 DEFAULT_LOCKS = locks_value(state.DEFAULT_LOCKS)
+USER_BEATS = [{"beat_id": "b1", "label": "질문"}, {"beat_id": "b2", "label": "정리"}]
+PRESET_BEATS = [{"beat_id": "b1", "label": "관찰"}, {"beat_id": "b2", "label": "결론"}]
 
 
 @pytest.fixture(scope="module")
@@ -235,14 +239,19 @@ def test_13_settings_for_a_fresh_preset_keeps_language_length_and_uses_preset_or
     assert "/format" not in settings.origins
 
 
+@pytest.mark.parametrize("preset_structure", ["numbered_three", "hypothetical"])
+@pytest.mark.parametrize("custom", [True, False])
 def test_13_settings_for_a_preserved_preset_keeps_higher_values_and_locks(
-    service: ProjectService,
+    service: ProjectService, preset_structure: str, custom: bool,
 ) -> None:
     project, source = make_project_video(service)
     source = commit_ops(
         service,
         source,
         [
+            set_op(state.SETTINGS + STORY_STRUCTURE, preset_structure),
+            set_op(state.SETTINGS + STORY_BEATS, PRESET_BEATS),
+            set_op("/settings/format/scene_count", 5),
             set_op("/settings/format/register", Register.casual.value),
             set_op("/settings/format/humor", Humor.light.value),
             set_op("/settings/visual/theme_id", "arcade"),
@@ -258,6 +267,15 @@ def test_13_settings_for_a_preserved_preset_keeps_higher_values_and_locks(
         service,
         target,
         [
+            *(
+                [
+                    set_op(state.SETTINGS + STORY_BEATS, [
+                        {"beat_id": f"b{index}", "label": f"단계 {index}"}
+                        for index in range(1, 8)
+                    ]),
+                    set_op("/settings/format/scene_count", 7, Origin.card),
+                ] if custom else [set_op(state.SETTINGS + STORY_STRUCTURE, "numbered_three")]
+            ),
             set_op("/settings/format/register", Register.neutral.value),
             set_op(
                 "/settings/locks",
@@ -272,16 +290,22 @@ def test_13_settings_for_a_preserved_preset_keeps_higher_values_and_locks(
         source=ChangeSource.reference,
     )
 
-    settings = presets.settings_for(target.settings, preset, preserve_existing=True)
+    settings = service.create_video(
+        project.id, CreateVideoRequest(from_video_id=target.id, preset_id=preset.id)
+    ).settings
 
     assert settings.format.register_value is Register.neutral
     assert settings.format.humor is Humor.light
     assert settings.caption.mode is CaptionMode.phrase
     assert settings.visual.theme_id == target.settings.visual.theme_id
     assert settings.locks[LockKey.theme] is LockState.locked
-    assert settings.locks == target.settings.locks
+    assert settings.format.story_structure == target.settings.format.story_structure
+    assert settings.format.story_beats == target.settings.format.story_beats
+    assert settings.origins.get(STORY_BEATS) is (Origin.user if custom else None)
+    assert settings.format.scene_count == (7 if custom else 5)
+    assert settings.origins["/format/scene_count"] is (Origin.card if custom else Origin.preset)
     assert settings.origins["/format/humor"] is Origin.preset
-    assert settings.origins["/format/story_structure"] is Origin.preset
+    assert settings.origins.get(STORY_STRUCTURE) == target.settings.origins.get(STORY_STRUCTURE)
     assert settings.origins["/format/register"] is Origin.user
     assert settings.origins["/caption/mode"] is Origin.reference
     assert settings.origins["/caption/position"] is Origin.preset
@@ -344,6 +368,7 @@ def test_13_apply_preset_keeps_higher_origins_and_locks(service: ProjectService)
         service,
         target,
         [
+            set_op(state.SETTINGS + STORY_BEATS, USER_BEATS),
             set_op("/settings/format/register", Register.neutral.value),
             set_op(
                 "/settings/locks",
@@ -370,7 +395,9 @@ def test_13_apply_preset_keeps_higher_origins_and_locks(service: ProjectService)
     assert applied.settings.origins["/format/register"] is Origin.user
     assert applied.settings.origins["/caption/mode"] is Origin.reference
     assert applied.settings.origins["/format/humor"] is Origin.preset
-    assert applied.settings.origins["/format/story_structure"] is Origin.preset
+    assert applied.settings.format.story_structure == target.settings.format.story_structure
+    assert applied.settings.format.story_beats == target.settings.format.story_beats
+    assert applied.settings.origins[STORY_BEATS] is Origin.user
     plan = service.projects.get_change(applied.change_id)
     assert "/settings/format/register" in plan.effects.overwrites_user_values
     assert plan.confirmation_reasons == []

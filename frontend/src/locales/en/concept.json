@@ -243,6 +243,7 @@
   "error.noSession": "Open a new video first.",
   "error.busy": "A request is being processed. You can edit again when it finishes.",
   "error.saveFailed": "Could not save the choices. The concept was not confirmed and your choices were preserved.",
+  "reason.storyBeatScenes": "Each step needs a scene. Increase the scene count or use fewer steps.",
   "error.styleAttachment": "Use a reference video or link for an art style.",
   "results": "Request results and changes to review",
   "warning.weak_combination": "The story format and layout may not fit well together. You can continue."

@@ -33,6 +33,7 @@ import {
   type ConceptApi,
   type ConceptStartInput,
 } from './api';
+import { STORY_BEATS, STORY_BEATS_TARGET } from './types';
 import type {
   Attachment,
   ConceptGroup,
@@ -351,6 +352,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Settings objects that change as one value, never member by member. */
 const WHOLE_VALUE_PATHS = new Set([
   '/format/layout',
+  STORY_BEATS,
   '/visual/art_style',
   '/caption/font_id',
   '/visual/theme_id',
@@ -477,6 +479,9 @@ function sendError(error: unknown, fallback: string): string {
     }
     if (error.code === 'invalid_combination') {
       return ERROR_INVALID;
+    }
+    if (error.code === 'story_beat_scene_count') {
+      return 'concept.reason.storyBeatScenes';
     }
     if (error.code === 'revision_conflict') {
       return ERROR_STALE;
@@ -839,8 +844,9 @@ export async function sendConcept(
     throw new Error(ERROR_MATERIAL);
   }
   const generation = session.editGeneration;
+  const target = session.target === 'story' ? STORY_BEATS_TARGET : undefined;
 
-  if (trimmed !== '' && isStyleInstruction(trimmed)) {
+  if (target === undefined && trimmed !== '' && isStyleInstruction(trimmed)) {
     const references = attachments.filter(
       (attachment) => attachment.kind === 'reference' || attachment.kind === 'link',
     );
@@ -868,7 +874,7 @@ export async function sendConcept(
   emit();
   try {
     if (session.dirty) await saveSelections(session);
-    const job = await api.message(session.document.id, text, hydrated);
+    const job = await api.message(session.document.id, text, hydrated, target);
     await runJob(session, job, generation, hydrated);
     session.draft = '';
     session.target = null;
@@ -1133,14 +1139,14 @@ export function setConceptDraftQueued(videoId: string, queued: boolean): void {
   emit();
 }
 
-export async function confirmConcept(): Promise<void> {
+export async function confirmConcept(): Promise<boolean> {
   const session = requireSession();
   if (session.busy > 0 || session.readState === 'queued' || session.readState === 'waiting') {
     throw new Error(ERROR_BUSY);
   }
   if (session.document.confirmed) {
     if (!session.dirty) {
-      return;
+      return false;
     }
     session.busy += 1;
     emit();
@@ -1154,7 +1160,7 @@ export async function confirmConcept(): Promise<void> {
       session.busy = Math.max(0, session.busy - 1);
       emit();
     }
-    return;
+    return false;
   }
   if (session.pending !== null) {
     setError(session, ERROR_PENDING);
@@ -1181,7 +1187,7 @@ export async function confirmConcept(): Promise<void> {
     await saveSelections(session);
     const confirmed = await api.confirm(session.document.id, session.document.revision);
     if (sessions.get(session.document.id) !== session) {
-      return;
+      return false;
     }
     if (editedAfter(session, generation)) {
       session.document = {
@@ -1201,6 +1207,7 @@ export async function confirmConcept(): Promise<void> {
     session.pending = null;
     clearError(session);
     emit();
+    return confirmed.scriptRebuilt === true;
   } catch (error) {
     if (sessions.get(session.document.id) === session) {
       setError(session, sendError(error, ERROR_SAVE));

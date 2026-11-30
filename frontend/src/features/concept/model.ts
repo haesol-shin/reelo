@@ -1,3 +1,4 @@
+import { STORY_BEATS, STORY_BEATS_TARGET } from './types';
 import type {
   Character,
   ConceptCatalog,
@@ -9,6 +10,8 @@ import type {
   SetOp,
   Slot,
   StyleManifest,
+  Target,
+  UserBeat,
 } from './types';
 
 export const ORIGIN_RANK: Record<Origin, number> = {
@@ -123,6 +126,7 @@ export const CARD_PRESETS: Record<string, CardPreset> = {
 
 /** The one card a settings value follows, even before the first card click. */
 export function cardIdForSettings(settings: Settings): string | null {
+  if (settings.format.story_beats != null) return null;
   if (settings.format.card_id !== null) return settings.format.card_id;
   return Object.entries(CARD_PRESETS)
     .find(([, preset]) => preset.storyStructure === settings.format.story_structure)?.[0] ?? null;
@@ -210,6 +214,9 @@ export const ISSUE_KEYS = {
   unknownFont: 'concept.reason.unknownFont',
   weak: 'concept.reason.weakCombination',
   invalid: 'concept.reason.invalidValue',
+  storyBeatLimit: 'concept.reason.storyBeatLimit',
+  storyBeatScenes: 'concept.reason.storyBeatScenes',
+  storyLocked: 'concept.reason.storyLocked',
 } as const;
 
 export function cloneSettings(settings: Settings): Settings {
@@ -276,7 +283,8 @@ export function applySettingsOps(settings: Settings, ops: readonly SetOp[]): Set
   for (const op of ops) {
     if (op.op === 'set') {
       next = withSettingsValue(next, op.path, op.value);
-      next.origins[op.path] = op.origin;
+      if (op.path === STORY_BEATS && op.value === null) delete next.origins[STORY_BEATS];
+      else next.origins[op.path] = op.origin;
       const aggregate = originPath(op.path);
       if (aggregate !== op.path) {
         next.origins[aggregate] = op.origin;
@@ -305,7 +313,7 @@ export function originOf(settings: Settings, path: string): Origin {
 }
 
 export function lockKeyForPath(path: string): LockKey | null {
-  if (path === '/format/story_structure' || path === '/format/card_id') {
+  if (path === '/format/story_structure' || path === '/format/card_id' || path === STORY_BEATS) {
     return 'story_structure';
   }
   if (path === '/format/layout') {
@@ -342,6 +350,7 @@ export function isConceptLockedPath(path: string): boolean {
   return (
     path === '/format/card_id' ||
     path === '/format/story_structure' ||
+    path === STORY_BEATS ||
     path === '/format/character_role' ||
     path.startsWith('/visual/character') ||
     path === '/visual/art_style'
@@ -559,6 +568,21 @@ function applySimple(
 
 const ROLE_VALUES = ['none', 'presenter', 'subject'] as const;
 const REGISTER_VALUES = SHORT_OPTIONS.register;
+
+function clearStoryBeats(settings: Settings): Settings {
+  const next = withSettingsValue(settings, STORY_BEATS, null);
+  delete next.origins[STORY_BEATS];
+  return next;
+}
+
+function withCardStory(result: ChangeResult): ChangeResult {
+  if (result.kind !== 'changed' || result.settings.format.story_beats == null) return result;
+  return {
+    kind: 'changed',
+    settings: clearStoryBeats(result.settings),
+    editedPaths: [...result.editedPaths, STORY_BEATS],
+  };
+}
 const HUMOR_VALUES = SHORT_OPTIONS.humor;
 const CAPTION_VALUES = SHORT_OPTIONS.caption_mode;
 const PROGRESS_VALUES = SHORT_OPTIONS.progress_mode;
@@ -695,7 +719,7 @@ export function changeConceptValue(
     if (!allowed(STORY_VALUES, value)) {
       return { kind: 'invalid', issue: issue('invalid_combination', pointer, ISSUE_KEYS.invalid) };
     }
-    return applySimple(settings, pointer, value);
+    return withCardStory(applySimple(settings, pointer, value));
   }
 
   if (pointer === '/format/register') {
@@ -919,7 +943,7 @@ export function resetConceptValue(
     return { kind: 'changed', settings: next, editedPaths: [pointer] };
   }
   if (pointer === '/format/story_structure') {
-    return withDefaultOrigin(settings, pointer, 'numbered_three', catalog);
+    return withCardStory(withDefaultOrigin(settings, pointer, 'numbered_three', catalog));
   }
   if (pointer === '/format/register') {
     return withDefaultOrigin(settings, pointer, 'friendly', catalog);
@@ -998,6 +1022,10 @@ export function changeCard(
   };
 
   fill('/format/story_structure', preset.storyStructure);
+  if (next.format.story_beats != null) {
+    next = clearStoryBeats(next);
+    editedPaths.push(STORY_BEATS);
+  }
   fill('/format/layout', resolveLayoutRef(catalog, preset.layout));
   fill('/format/register', preset.register);
   fill('/format/humor', preset.humor);
@@ -1138,6 +1166,29 @@ export function isStyleInstruction(text: string): boolean {
   return styleWords.test(value) && !otherValues.test(value);
 }
 
+function storyBeatProposal(settings: Settings, text: string): ChatProposal {
+  const labels = text.split(/→|->|,|\r?\n/u)
+    .map((label) => label.replace(/[\p{Cc}\u200b-\u200f\u2028-\u202e\u2066-\u2069]/gu, '')
+      .normalize('NFC').trim().replace(/\s+/gu, ' '))
+    .filter(Boolean);
+  if (labels.length < 2 || labels.length > 12 || labels.some((label) => [...label].length > 16)) {
+    return { ops: [], unsupported: [ISSUE_KEYS.storyBeatLimit] };
+  }
+  if (settings.locks.story_structure === 'locked') {
+    return { ops: [], unsupported: [ISSUE_KEYS.storyLocked] };
+  }
+  const beats: UserBeat[] = labels.map((label, index) => ({ beat_id: `b${index + 1}`, label }));
+  const ops = [setOp(STORY_BEATS, beats, 'user')];
+  const count = '/format/scene_count';
+  if (beats.length > settings.format.scene_count) {
+    if (ORIGIN_RANK[originOf(settings, count)] > ORIGIN_RANK.card) {
+      return { ops: [], unsupported: [ISSUE_KEYS.storyBeatScenes] };
+    }
+    ops.push(setOp(count, beats.length, 'card'));
+  }
+  return { ops, unsupported: [] };
+}
+
 /**
  * Turns a chat sentence into typed settings ops. Each directive is validated
  * against the values already accepted, so an impossible combination never
@@ -1147,7 +1198,9 @@ export function chatProposal(
   settings: Settings,
   text: string,
   catalog: ConceptCatalog | null,
+  target?: Target,
 ): ChatProposal {
+  if (target?.pointer === STORY_BEATS_TARGET.pointer) return storyBeatProposal(settings, text);
   const value = text.toLowerCase();
   let candidate = cloneSettings(settings);
   const accepted: SetOp[] = [];
@@ -1266,6 +1319,9 @@ export function referenceProposal(
   ];
 
   for (const proposal of proposals) {
+    if (proposal.path === '/format/story_structure' && originOf(candidate, STORY_BEATS) === 'user') {
+      continue;
+    }
     const current = getSettingsValue(candidate, proposal.path);
     if (JSON.stringify(current) === JSON.stringify(proposal.value)) {
       continue;
@@ -1300,7 +1356,7 @@ export interface PlanImpact {
 export function planImpact(
   settings: Settings,
   ops: readonly SetOp[],
-  source: 'direct' | 'card' | 'chat' | 'reference' | 'style' | 'template' | 'bgm' | 'scene_rewrite',
+  source: Plan['source'],
 ): PlanImpact {
   const candidate = applySettingsOps(settings, ops);
   const changed = ops.filter(

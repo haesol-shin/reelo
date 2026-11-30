@@ -179,6 +179,9 @@ export async function openServerScript(videoId: string, target: ScriptTarget) {
     const next = given;
     const count = explicitCount ?? (next.scene_order.length === known.scene_order.length
       ? knownSceneCount : next.scene_order.length);
+    if (explicitCount !== undefined && count < (head.settings.format.story_beats?.length ?? 0)) {
+      throw new ScriptApiError('story_beat_scene_count', 'Each story beat needs a scene');
+    }
     const matches = (saved: ScriptDocument, count: number) =>
       current.register === saved.register &&
       current.target_duration_s === saved.target_duration_s &&

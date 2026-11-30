@@ -362,6 +362,23 @@
           "title": "Scene Count",
           "type": "integer"
         },
+        "story_beats": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/UserBeat"
+              },
+              "maxItems": 12,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Story Beats"
+        },
         "story_structure": {
           "$ref": "#/$defs/CatalogId"
         }
@@ -696,6 +713,28 @@
       ],
       "title": "Transition",
       "type": "string"
+    },
+    "UserBeat": {
+      "additionalProperties": false,
+      "properties": {
+        "beat_id": {
+          "pattern": "^b(?:[1-9]|1[0-2])$",
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 16,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "beat_id",
+        "label"
+      ],
+      "title": "UserBeat",
+      "type": "object"
     },
     "Visual": {
       "additionalProperties": false,

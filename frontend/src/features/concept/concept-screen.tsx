@@ -16,7 +16,7 @@ import { WaitStatus } from '@/shared/lib/wait-status';
 
 import { attachmentKindOf, linkPolicy, newAttachmentId, validateReferenceUrl } from './attachments';
 import { CARD_GAP, CARD_WIDTH, clampCardText, cardColumns, STORY_CARD_ORDER } from './cards';
-import { catalogStyleName, referenceLinkFailureKey, referenceWaitKey, valueLabel } from './labels';
+import { catalogStyleName, referenceLinkFailureKey, referenceWaitKey, storyBeatLabel, valueLabel } from './labels';
 import { cardIdForSettings, SHORT_OPTIONS } from './model';
 import { storyPicture, storyPictureSrcSet, stylePicture, stylePictureSrcSet } from './pictures';
 import {
@@ -24,6 +24,7 @@ import {
   conceptPathTouches, confirmConcept, conceptApiIsMock, createConceptStyle, ensureConcept,
   loadConceptDeployment, rejectConceptPlan, reloadConcept, reloadConceptCatalog, setConceptTarget, undoConcept, useConcept, useConceptStyleEntry,
 } from './store';
+import { STORY_BEATS } from './types';
 import type { Attachment, ConceptCatalog, ConceptChange, ConceptGroup, Plan, Settings, Slot } from './types';
 import './concept.css';
 
@@ -285,7 +286,7 @@ export function ChangeReview({ plan, settings, busy, catalog = null }: {
   }, [plan.id]);
   const name = (path: string) => {
     const normalized = path.replace(/^\/settings/u, '');
-    if (normalized === '/format/story_structure' || normalized === '/format/card_id') return t('concept.story');
+    if (normalized === '/format/story_structure' || normalized === '/format/card_id' || normalized === STORY_BEATS) return t('concept.story');
     const key = `concept.field.${normalized.split('/').filter(Boolean).join('.')}`;
     return t(key) === key ? normalized : t(key);
   };
@@ -518,7 +519,7 @@ function StyleEntry({ onClose, ComposerComponent }: {
  * step through `onConfirmed`, so the confirm button keeps its word.
  */
 export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConversation = false }: {
-  ComposerComponent: ComponentType<EntryComposerProps>; onConfirmed?: () => void;
+  ComposerComponent: ComponentType<EntryComposerProps>; onConfirmed?: (scriptRebuilt: boolean) => void;
   /** The conversation box shows a request's result and its proposal, so the card list does not repeat them. */
   resultsInConversation?: boolean;
 }) {
@@ -582,6 +583,9 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
   const target = snapshot.target;
   const choices = (values: readonly unknown[]) => values.map((value) => ({ value, label: valueLabel(value, t) }));
   const activeCardId = cardIdForSettings(settings) ?? '';
+  const storyBeats = settings.format.story_beats;
+  const story = storyBeats != null ? storyBeatLabel(storyBeats)
+    : activeCardId === '' ? valueLabel(settings.format.story_structure, t) : t(`concept.card.${activeCardId}`);
   const character = settings.visual.character;
   const activeCharacterId = character === null ? '' : `character-${character.slots.body}`;
   const characterFrozen = frozen || character === null;
@@ -612,10 +616,12 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
   const registerOptions = choices(SHORT_OPTIONS.register);
   const humorOptions = choices(SHORT_OPTIONS.humor);
   const artStyleId = settings.visual.art_style.id;
-  // The target group's 「직접 쓰기」 card reads as the chosen one while its chip is attached.
+  // The free card is chosen while its chip is attached or a custom story is saved.
   const freeCard = (group: ConceptGroup, disabled: boolean) => (
     <PictureCard free title={t('concept.free.title')} description={t(`concept.free.description.${group}`)}
-      selected={target === group} disabled={disabled} onClick={() => setConceptTarget(group)} />
+      selected={target === group || (group === 'story' && storyBeats != null)}
+      changed={group === 'story' && storyBeats != null ? changed.get(STORY_BEATS) : undefined}
+      disabled={disabled} onClick={() => setConceptTarget(group)} />
   );
   const confirmBlocked = snapshot.pending !== null
     ? 'concept.confirmBlocked.pending'
@@ -762,13 +768,13 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
       {entry === 'reference' ? <ReferenceEntry onClose={() => setEntry(null)} /> : null}
       {entry === 'style' ? <StyleEntry onClose={() => setEntry(null)} ComposerComponent={ComposerComponent} /> : null}
       {confirming ? <Modal title={t('concept.confirm.title')} onClose={() => setConfirming(false)}
-        actions={<Button disabled={frozen || readingDraft || snapshot.pending !== null} onClick={() => void confirmConcept().then(() => {
+        actions={<Button disabled={frozen || readingDraft || snapshot.pending !== null} onClick={() => void confirmConcept().then((scriptRebuilt) => {
           setConfirming(false);
-          onConfirmed?.();
+          onConfirmed?.(scriptRebuilt);
         }, () => undefined)}>{t('concept.confirm')}</Button>}>
         <p className="concept-dialog__help">{t('concept.confirm.help')}</p>
         <dl className="concept-dialog__values">
-          <div><dt>{t('concept.story')}</dt><dd>{activeCardId === '' ? valueLabel(settings.format.story_structure, t) : t(`concept.card.${activeCardId}`)}</dd></div>
+          <div><dt>{t('concept.story')}</dt><dd>{story}</dd></div>
           <div><dt>{t('concept.style')}</dt><dd>{catalogStyleName(catalog, settings.visual.art_style, language) ?? valueLabel(settings.visual.art_style, t)}</dd></div>
           <div><dt>{t('concept.character')}</dt><dd>{valueLabel(settings.visual.character?.slots.body, t)}</dd></div>
         </dl>

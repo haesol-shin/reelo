@@ -10,6 +10,12 @@ export type Character = components['schemas']['CharacterSpec'];
 export type Slot = keyof Character['slots'];
 export type SetOp = components['schemas']['SetOp'];
 
+export type Target = components['schemas']['Target'];
+export type UserBeat = components['schemas']['UserBeat'];
+
+export const STORY_BEATS = '/format/story_beats';
+export const STORY_BEATS_TARGET: Target = { scene_id: null, pointer: `/settings${STORY_BEATS}` };
+
 /** A card group of the concept screen. */
 export type ConceptGroup = 'story' | 'style' | 'character';
 

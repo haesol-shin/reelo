@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from collections.abc import Mapping
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.common import (
     CaptionMode,
@@ -76,9 +78,34 @@ class CaptionPlace(ContractModel):
         return self
 
 
+STORY_STRUCTURE = "/format/story_structure"
+STORY_BEATS = "/format/story_beats"
+_LABEL_CONTROLS = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+class UserBeat(ContractModel):
+    beat_id: Annotated[str, Field(pattern=r"^b(?:[1-9]|1[0-2])$")]
+    label: Annotated[str, Field(min_length=1, max_length=16)]
+
+    @field_validator("label", mode="before")
+    @classmethod
+    def _normalize_label(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        text = "".join(
+            char for char in value
+            if unicodedata.category(char) != "Cc" and char not in "\u2028\u2029"
+        )
+        return " ".join(unicodedata.normalize("NFC", _LABEL_CONTROLS.sub("", text)).split())
+
+
+StoryBeats = Annotated[list[UserBeat], Field(min_length=2, max_length=12)]
+
+
 class Format(ContractModel):
     card_id: CatalogId | None
     story_structure: CatalogId
+    story_beats: StoryBeats | None = None
     layout: PinnedRef
     character_role: CharacterRole
     register_value: Annotated[Register, Field(alias="register")]
@@ -87,6 +114,16 @@ class Format(ContractModel):
     scene_count: Annotated[int, Field(ge=3, le=20)]
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    @field_validator("story_beats")
+    @classmethod
+    def _check_story_beats(cls, beats: StoryBeats | None) -> StoryBeats | None:
+        if beats is not None:
+            if any(beat.beat_id != f"b{index}" for index, beat in enumerate(beats, 1)):
+                raise ValueError("story beat ids must be consecutive from b1")
+            if sum(len(beat.label) for beat in beats) > 200:
+                raise ValueError("story beat labels must total at most 200 characters")
+        return beats
 
 
 class CharacterSlots(ContractModel):
@@ -168,6 +205,8 @@ class LockKey(StrEnum):
     background = "background"
     transition = "transition"
 
+LOCK_EXTRA_POINTERS = {LockKey.story_structure: "/settings" + STORY_BEATS}
+
 
 class LockState(StrEnum):
     locked = "locked"
@@ -202,6 +241,27 @@ def higher_origin_pointers(
         key for key, value in origins.items()
         if (key == pointer or key.startswith(pointer + "/") or pointer.startswith(key + "/"))
         and ORIGIN_RANK[Origin(value)] > rank
+    )
+
+
+def protects_story_beats(
+    origins: Mapping[str, Origin | str], pointer: str, plan_origin: Origin
+) -> bool:
+    """An automatic plan cannot edit either half of a user-authored story."""
+    previous = Origin.preset if plan_origin is Origin.preset else Origin.reference
+    return (
+        plan_origin in (Origin.card, Origin.reference, Origin.preset)
+        and any(
+            pointer == path or path.startswith(pointer + "/") or pointer.startswith(path + "/")
+            for path in (STORY_STRUCTURE, STORY_BEATS)
+        )
+        and (
+            bool(higher_origin_pointers(origins, STORY_BEATS, previous))
+            or (
+                plan_origin is Origin.preset
+                and bool(higher_origin_pointers(origins, STORY_STRUCTURE, Origin.preset))
+            )
+        )
     )
 
 

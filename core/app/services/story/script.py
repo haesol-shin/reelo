@@ -12,7 +12,7 @@ import logging
 import re
 import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Annotated
 
 from pydantic import Field
@@ -24,7 +24,7 @@ from app.schemas.format_card import StoryStructure
 from app.schemas.job import Stage
 from app.schemas.scene import Line, Scene
 from app.schemas.script import Script, ScriptSource, Span, Speaker
-from app.schemas.settings import Humor, Register
+from app.schemas.settings import Humor, Register, UserBeat
 from app.schemas.video import Video
 from app.services.story.patch import ORIGIN_RANK, complete_json, current_origin, llm_step
 
@@ -44,8 +44,10 @@ _ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?。？！])\s+|\n+")
 
 
-def script_route(story_structure: str) -> str:
-    return SCRIPT_NUMBERED_ROUTE if story_structure == NUMBERED_THREE else SCRIPT_DEFAULT_ROUTE
+def script_route(story_structure: str, story_beats: list[UserBeat] | None = None) -> str:
+    if story_beats is None and story_structure == NUMBERED_THREE:
+        return SCRIPT_NUMBERED_ROUTE
+    return SCRIPT_DEFAULT_ROUTE
 
 
 def _new_id(prefix: str) -> str:
@@ -99,6 +101,7 @@ class ScriptBrief:
     scene_count: int
     topic: str
     scene_count_origin: Origin = Origin.card
+    story_beats: list[UserBeat] | None = None
 
 
 class ScriptLineOut(ContractModel):
@@ -138,12 +141,14 @@ def _structure(catalog: CatalogPort, story_structure: str) -> StoryStructure:
     return manifest
 
 
-def _beats(structure: StoryStructure, language: Language) -> list[tuple[str, str]]:
-    return [(beat.beat_id, _label(beat.label, language)) for beat in structure.beats]
+def _beats(catalog: CatalogPort, brief: ScriptBrief) -> list[tuple[str, str]]:
+    if brief.story_beats is not None:
+        return [(beat.beat_id, beat.label) for beat in brief.story_beats]
+    structure = _structure(catalog, brief.story_structure)
+    return [(beat.beat_id, _label(beat.label, brief.language)) for beat in structure.beats]
 
 
-def _check_script(out: ScriptOutput, structure: StoryStructure) -> None:
-    expected = [beat.beat_id for beat in structure.beats]
+def _check_script(out: ScriptOutput, expected: list[str]) -> None:
     actual = [beat.beat_id for beat in out.beats]
     if actual != expected:
         raise ValueError(f"beats must be exactly {expected} in order, got {actual}")
@@ -165,11 +170,11 @@ def _advise_split(out: SplitOutput, scene_count: int, line_count: int) -> None:
 
 def _check_split(
     out: SplitOutput,
-    structure: StoryStructure,
+    beat_ids: list[str],
     line_count: int,
     line_beats: list[str | None],
 ) -> None:
-    ranks = {beat.beat_id: index for index, beat in enumerate(structure.beats)}
+    ranks = {beat_id: index for index, beat_id in enumerate(beat_ids)}
     indices: list[int] = []
     ranks_seen: list[int] = []
     for scene in out.scenes:
@@ -195,11 +200,11 @@ def _check_split(
 
 
 def _script_data(
-    video: Video, brief: ScriptBrief, beat_ids: list[str]
+    video: Video, brief: ScriptBrief, beats: list[tuple[str, str]], beat_ids: list[str], route: str
 ) -> dict[str, object]:
-    return {
+    data: dict[str, object] = {
         "language": brief.language.value,
-        "story_structure": brief.story_structure,
+        "story_structure": "custom" if brief.story_beats is not None else brief.story_structure,
         "register": brief.register.value,
         "humor": brief.humor.value,
         "target_duration_s": brief.target_duration_s,
@@ -209,6 +214,13 @@ def _script_data(
         "extra_instructions": list(video.settings.extra_instructions),
         "beat_ids": beat_ids,
     }
+    if route == SCRIPT_DEFAULT_ROUTE:
+        data["beats"] = _beat_data(beats)
+    return data
+
+
+def _beat_data(beats: list[tuple[str, str]]) -> list[dict[str, str]]:
+    return [{"beat_id": beat_id, "label": label} for beat_id, label in beats]
 
 
 def _split_data(
@@ -219,8 +231,8 @@ def _split_data(
 ) -> dict[str, object]:
     return {
         "language": brief.language.value,
-        "story_structure": brief.story_structure,
-        "beats": [{"beat_id": beat_id, "label": label} for beat_id, label in beats],
+        "story_structure": "custom" if brief.story_beats is not None else brief.story_structure,
+        "beats": _beat_data(beats),
         "numbered_lines": [
             {"index": index, "text": line.display_text, "beat_id": line_beats[index]}
             for index, line in enumerate(lines)
@@ -235,7 +247,7 @@ def _split(
     beats: list[tuple[str, str]],
     lines: list[ScriptLineOut],
     line_beats: list[str | None],
-    structure: StoryStructure,
+    beat_ids: list[str],
     llm: LlmPort,
     ctx: JobContext,
     done: int,
@@ -254,7 +266,7 @@ def _split(
             data=_split_data(brief, beats, lines, line_beats),
             max_output_tokens=SPLIT_MAX_TOKENS,
             ctx=ctx,
-            check=lambda value: _check_split(value, structure, len(lines), line_beats),
+            check=lambda value: _check_split(value, beat_ids, len(lines), line_beats),
             advise=lambda value: _advise_split(value, brief.scene_count, len(lines)),
         ),
     )
@@ -285,14 +297,16 @@ def _line(source: ScriptLineOut) -> Line:
     )
 
 
-def _scenes(split: SplitOutput, lines: list[ScriptLineOut]) -> list[Scene]:
+def _scenes(
+    split: SplitOutput, lines: list[ScriptLineOut], user_labels: dict[str, str] | None
+) -> list[Scene]:
     scenes: list[Scene] = []
     for group in split.scenes:
         scenes.append(
             Scene(
                 id=_new_id("s"),
                 beat_id=group.beat_id,
-                beat_label=group.beat_label,
+                beat_label=group.beat_label if user_labels is None else user_labels[group.beat_id],
                 lines=[_line(lines[index]) for index in group.line_indices],
                 visual=None,
             )
@@ -339,14 +353,20 @@ def build_script_ops(
     passes how many are done and the job's total.
     """
     total = steps_total if steps_total is not None else steps_done + script_steps(video)
-    structure = _structure(catalog, brief.story_structure)
-    beats = _beats(structure, brief.language)
+    stored_brief = brief
+    if brief.story_beats is not None and brief.scene_count < len(brief.story_beats):
+        if ORIGIN_RANK[brief.scene_count_origin] > ORIGIN_RANK[Origin.card]:
+            raise AppError("invalid_combination", detail={"field": "story_beat_scene_count"})
+        brief = replace(brief, scene_count=len(brief.story_beats))
+    beats = _beats(catalog, brief)
+    beat_ids = [beat_id for beat_id, _ in beats]
     script = _user_script(video)
     if script is not None:
         lines = _verbatim_lines(script)
         line_beats: list[str | None] = [None] * len(lines)
         source = Script(source=ScriptSource.user, raw_text=script.raw_text, title=script.title)
     else:
+        route = script_route(brief.story_structure, brief.story_beats)
         out = llm_step(
             ctx,
             Stage.llm_script,
@@ -355,12 +375,12 @@ def build_script_ops(
             call=lambda: complete_json(
                 llm,
                 task=LlmTask.script,
-                route=script_route(brief.story_structure),
+                route=route,
                 model=ScriptOutput,
-                data=_script_data(video, brief, [beat_id for beat_id, _ in beats]),
+                data=_script_data(video, brief, beats, beat_ids, route),
                 max_output_tokens=SCRIPT_MAX_TOKENS,
                 ctx=ctx,
-                check=lambda value: _check_script(value, structure),
+                check=lambda value: _check_script(value, beat_ids),
                 advise=lambda value: _advise_script(value, brief.scene_count),
             ),
         )
@@ -374,10 +394,10 @@ def build_script_ops(
         )
     if not lines:
         raise AppError("llm_invalid_output", detail={"task": LlmTask.script.value})
-    split = _split(brief, beats, lines, line_beats, structure, llm, ctx, steps_done, total)
-    scenes = _scenes(split, lines)
+    split = _split(brief, beats, lines, line_beats, beat_ids, llm, ctx, steps_done, total)
+    scenes = _scenes(split, lines, dict(beats) if brief.story_beats is not None else None)
     ops: list[Op] = [SetScriptOp(op="set_script", script=source, scenes=scenes)]
-    ops.extend(_scene_count_ops(brief, len(scenes)))
+    ops.extend(_scene_count_ops(stored_brief, len(scenes)))
     return ops
 
 
@@ -406,6 +426,7 @@ def brief_from_video(video: Video) -> ScriptBrief:
     return ScriptBrief(
         language=settings.language,
         story_structure=settings.format.story_structure,
+        story_beats=settings.format.story_beats,
         register=settings.format.register_value,
         humor=settings.format.humor,
         target_duration_s=settings.target_duration_s,

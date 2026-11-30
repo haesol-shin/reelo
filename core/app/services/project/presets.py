@@ -28,7 +28,16 @@ from app.schemas.change import (
 )
 from app.schemas.common import PERSONAL_OWNER_ID, Origin
 from app.schemas.preset import Preset
-from app.schemas.settings import Caption, PresetSettings, Settings
+from app.schemas.settings import (
+    STORY_BEATS,
+    STORY_STRUCTURE,
+    Caption,
+    LockKey,
+    LockState,
+    PresetSettings,
+    Settings,
+    protects_story_beats,
+)
 from app.schemas.video import CreatedBy, DerivedFrom, Video, VideoStage
 from app.services.project import revision, state
 
@@ -159,6 +168,24 @@ def _ops(preset: Preset) -> list[SetOp]:
     return ops
 
 
+def _merge_ops(settings: Settings, preset: Preset) -> list[SetOp]:
+    """Keep the story pair together and leave room for its effective beats."""
+    keep_story = protects_story_beats(settings.origins, STORY_STRUCTURE, Origin.preset)
+    keep_beats = keep_story or settings.locks.get(LockKey.story_structure) is LockState.locked
+    beats = settings.format.story_beats if keep_beats else preset.settings.format.story_beats
+    return [
+        op for op in _ops(preset)
+        if not (
+            (keep_story and op.path.removeprefix(state.SETTINGS) in (STORY_STRUCTURE, STORY_BEATS))
+            or (
+                beats is not None
+                and op.path == "/settings/format/scene_count"
+                and op.value < len(beats)
+            )
+        )
+    ]
+
+
 def _draft(settings: Settings) -> Video:
     """Throwaway draft used to reuse the pure op guards in ``state``."""
     return Video(
@@ -193,14 +220,16 @@ def settings_for(base: Settings, preset: Preset, *, preserve_existing: bool = Fa
     field including the lock map.
     """
     if preserve_existing:
-        return state.apply(_draft(base), _ops(preset), Origin.user).video.settings
+        return state.apply(_draft(base), _merge_ops(base, preset), Origin.preset).video.settings
     origins: dict[str, Origin] = {
         pointer: origin
         for pointer, origin in base.origins.items()
         if pointer in _CARRIED_ORIGINS
     }
     for op in _ops(preset):
-        if op.path != _EXTRA_PATH:
+        if op.path != _EXTRA_PATH and not (
+            op.path == state.SETTINGS + STORY_BEATS and op.value is None
+        ):
             origins[op.path.removeprefix("/settings")] = Origin.preset
     return Settings(
         language=base.language,
@@ -232,9 +261,9 @@ def apply_preset(
     preset = get_preset(service, head.project_id, preset_id)
     if preset.owner_id != head.owner_id:
         raise AppError("not_found")
-    ops = _ops(preset)
+    ops = _merge_ops(head.settings, preset)
     # Pure preview: report the values the guards keep, without confirming them.
-    kept = state.apply(head, ops, state.SOURCE_ORIGIN[ChangeSource.direct])
+    kept = state.apply(head, ops, state.SOURCE_ORIGIN[ChangeSource.preset])
     moved = kept.video.settings.caption.place != head.settings.caption.place
     plan = ChangePlan(
         schema_version=2,
@@ -242,7 +271,7 @@ def apply_preset(
         video_id=head.id,
         base_revision=head.revision,
         created_at=revision.now(),
-        source=ChangeSource.direct,
+        source=ChangeSource.preset,
         target=Target(scene_id=None, pointer=None),
         ops=ops,
         effects=Effects(

@@ -26,6 +26,7 @@ import {
   referenceProposal,
   validateConcept,
 } from './model';
+import { STORY_BEATS } from './types';
 import type {
   Attachment,
   ConceptCatalog,
@@ -37,6 +38,7 @@ import type {
   Settings,
   SetOp,
   StyleManifest,
+  Target,
 } from './types';
 
 export type { Deployment } from './attachments';
@@ -190,8 +192,8 @@ export interface ConceptApi {
   create(input: ConceptStartInput): Promise<ConceptDocument>;
   load(videoId: string): Promise<ConceptDocument>;
   save(videoId: string, settings: Settings): Promise<ConceptDocument>;
-  confirm(videoId: string, baseRevision: number): Promise<ConceptDocument>;
-  message(videoId: string, text: string, attachments: Attachment[]): Promise<ConceptJob>;
+  confirm(videoId: string, baseRevision: number): Promise<ConceptDocument & { scriptRebuilt?: boolean }>;
+  message(videoId: string, text: string, attachments: Attachment[], target?: Target): Promise<ConceptJob>;
   submitStyle(
     videoId: string, prompt: string, attachment?: Attachment, onReferenceJob?: (job: ConceptJob) => void,
   ): Promise<ConceptJob>;
@@ -302,6 +304,7 @@ function initialSettings(
     ...settings.format,
     card_id: null,
     story_structure: 'numbered_three',
+    story_beats: null,
     layout: LAYOUT_REFS.fixed_stage,
     character_role: 'presenter',
     register: 'friendly',
@@ -400,6 +403,18 @@ function unsupportedText(language: 'ko' | 'en', key: string): string {
     'concept.reason.invalidValue': {
       ko: '이 요청은 컨셉 값으로 바꿀 수 없어요.',
       en: 'This request does not map to a concept value.',
+    },
+    'concept.reason.storyBeatLimit': {
+      ko: '단계를 2개에서 12개까지, 이름은 각각 1자에서 16자로 적어 주세요.',
+      en: 'Enter 2 to 12 steps, with 1 to 16 characters in each name.',
+    },
+    'concept.reason.storyBeatScenes': {
+      ko: '단계마다 장면이 필요해요. 장면 수를 늘리거나 단계 수를 줄여 주세요.',
+      en: 'Each step needs a scene. Increase the scene count or use fewer steps.',
+    },
+    'concept.reason.storyLocked': {
+      ko: '이야기 방식이 잠겨 있어요. 잠금을 풀고 다시 요청해 주세요.',
+      en: 'The story format is locked. Unlock it and ask again.',
     },
   };
   return localized(language, messages[key]?.ko ?? key, messages[key]?.en ?? key);
@@ -514,6 +529,7 @@ export class MockConceptApi implements ConceptApi {
     if (document.confirmed) {
       const changedConcept =
         document.settings.format.story_structure !== settings.format.story_structure ||
+        JSON.stringify(document.settings.format.story_beats ?? null) !== JSON.stringify(settings.format.story_beats ?? null) ||
         document.settings.format.card_id !== settings.format.card_id ||
         document.settings.format.character_role !== settings.format.character_role ||
         JSON.stringify(document.settings.visual.art_style) !== JSON.stringify(settings.visual.art_style) ||
@@ -552,7 +568,7 @@ export class MockConceptApi implements ConceptApi {
     return Promise.resolve(cloneDocument(document));
   }
 
-  async message(videoId: string, text: string, attachments: Attachment[]): Promise<ConceptJob> {
+  async message(videoId: string, text: string, attachments: Attachment[], target?: Target): Promise<ConceptJob> {
     const document = this.requireDocument(videoId);
     const normalized = await this.normalizeAttachments(attachments);
     if (text.trim() === '' && normalized.length === 0) {
@@ -591,12 +607,12 @@ export class MockConceptApi implements ConceptApi {
     this.record('message', {
       videoId,
       kind,
-      payload: { text, attachments: normalized.map(serializeAttachment) },
+      payload: { text, attachments: normalized.map(serializeAttachment), ...(target === undefined ? {} : { target }) },
     });
 
     const job = this.createJob(videoId, kind, () => {
       blockLoginOnlyLinks(normalized);
-      return this.completeMessage(document, text, normalized);
+      return this.completeMessage(document, text, normalized, target);
     });
     return cloneJob(job.job);
   }
@@ -775,13 +791,14 @@ export class MockConceptApi implements ConceptApi {
     document: ConceptDocument,
     text: string,
     attachments: Attachment[],
+    target?: Target,
   ): ConceptResult {
     const language = document.settings.language;
     const notes: string[] = [];
     const unsupported: string[] = [];
     const chat = text.trim() === ''
       ? { ops: [] as SetOp[], unsupported: [] as string[] }
-      : chatProposal(document.settings, text, this.catalogValue());
+      : chatProposal(document.settings, text, this.catalogValue(), target);
     const ops = new Map<string, SetOp>();
     for (const op of chat.ops) {
       ops.set(op.path, op);
@@ -790,7 +807,8 @@ export class MockConceptApi implements ConceptApi {
       (attachment) => attachment.kind === 'reference' || attachment.kind === 'link',
     );
     if (references.length > 0) {
-      const proposal = referenceProposal(document.settings, this.catalogValue());
+      const settings = target === undefined ? document.settings : applySettingsOps(document.settings, chat.ops);
+      const proposal = referenceProposal(settings, this.catalogValue());
       for (const op of proposal.ops) {
         if (!ops.has(op.path)) ops.set(op.path, op);
       }
@@ -837,8 +855,11 @@ export class MockConceptApi implements ConceptApi {
       );
       return { plan: null, notes, unsupported };
     }
+    if (document.confirmed && effectiveOps(document.settings, list).some((op) => op.path === STORY_BEATS)) {
+      throw new ConceptApiError('concept_locked', 409, 'The concept is confirmed');
+    }
     const source: Plan['source'] = text.trim() === '' ? 'reference' : 'chat';
-    const plan = this.makePlan(document, list, source, notes, unsupported);
+    const plan = this.makePlan(document, list, source, notes, unsupported, target);
     notes.push(
       localized(
         language,
@@ -859,6 +880,7 @@ export class MockConceptApi implements ConceptApi {
     source: Plan['source'],
     notes: string[],
     unsupported: string[],
+    target: Target = { scene_id: null, pointer: null },
   ): Plan {
     const impact = planImpact(document.settings, ops, source);
     const id = this.nextId('c');
@@ -870,7 +892,7 @@ export class MockConceptApi implements ConceptApi {
       applied_revision: null,
       status: impact.requiresConfirmation ? 'proposed' : 'applied',
       source,
-      target: { scene_id: null, pointer: null },
+      target,
       ops: [...ops],
       effects: {
         script: false,
