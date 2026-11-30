@@ -375,7 +375,8 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
         <ConceptRoute onNext={(scriptRebuilt) => {
           if (scriptRebuilt && video !== null) {
             sessionSeq.current += 1;
-            setVideo({ ...video, scriptSessionId: `${video.id}#${sessionSeq.current}` });
+            // The rebuilt draft is the chosen story; the typed sentence must not overwrite its first line.
+            setVideo({ ...video, script: null, scriptSessionId: `${video.id}#${sessionSeq.current}` });
           }
           setView('script');
         }} />
@@ -387,7 +388,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
           draftState={draftState}
           writing={jobId !== null && video?.script != null}
           topic={video?.topic ?? null}
-          userScript={serverScriptVideoId === null ? video?.script ?? null : null}
+          userScript={video?.script ?? null}
           language={video?.language ?? language}
           onNext={openEditAfterScriptConfirm}
         />
