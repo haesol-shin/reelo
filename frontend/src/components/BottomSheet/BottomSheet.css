@@ -49,10 +49,18 @@
   transform: translateY(100%);
 }
 
+/* The body borrows outline room from the sheet's existing padding. */
+.sheet-popup__scroll-frame {
+  --scroll-fade-inset: var(--focus-ring-room);
+  margin: calc(-1 * var(--focus-ring-room));
+}
+
 .sheet-popup__scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  padding: var(--focus-ring-room);
+  scroll-padding-block: calc(var(--part-menu-row) / 2 + var(--focus-ring-room));
 }
 
 .sheet-popup__head {

@@ -179,7 +179,7 @@ function SfxPicker({
         }
       />
       {children}
-      <ScrollPane label={t('edit.sfx.list')} jumpLabel={t('shell.scroll.jump')} className="max-h-72 min-h-0">
+      <ScrollPane label={t('edit.sfx.list')} jumpLabel={t('shell.scroll.jump')} className="scroll-pane--focus-room max-h-72 min-h-0">
         <div className="flex flex-col">
           {items.length === 0 ? (
             <p className="px-3 py-2 text-[15px] text-[var(--text-muted)]">{t('edit.sfx.empty')}</p>
@@ -525,13 +525,13 @@ export function ScenePanel({ edit }: { edit: EditValue }) {
           </h2>
         }
       >
-        <TabsPanel value="whole" className="edit-scope-panel">
-          <ScrollPane label={t('edit.tabs.whole')} jumpLabel={t('shell.scroll.jump')} className="min-h-0 flex-1">
+        <TabsPanel value="whole" className="edit-scope-panel focus-ring focus-ring--inset">
+          <ScrollPane label={t('edit.tabs.whole')} jumpLabel={t('shell.scroll.jump')} className="scroll-pane--focus-room min-h-0 flex-1">
             {actionError}
             <WholePanel edit={edit} preview={preview} />
           </ScrollPane>
         </TabsPanel>
-        <TabsPanel value="scenes" className="edit-scope-panel">
+        <TabsPanel value="scenes" className="edit-scope-panel focus-ring focus-ring--inset">
           {scene === null ? (
             <>
               {actionError}

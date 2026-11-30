@@ -158,6 +158,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  scroll-padding-inline: var(--rail-fade);
   --rail-fade-start: 0px;
   --rail-fade-end: 0px;
   mask-image: linear-gradient(
@@ -235,7 +236,11 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   background: var(--surface-sunken);
 }
 
-.concept-card:focus-visible,
+.concept-card:focus-visible {
+  outline: var(--focus-width) solid var(--text-strong);
+  outline-offset: var(--focus-offset-inset);
+}
+
 .concept-reference-band:focus-visible {
   outline: 2px solid var(--text-strong);
   outline-offset: 2px;

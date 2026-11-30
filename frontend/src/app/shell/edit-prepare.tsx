@@ -1,10 +1,12 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { ToastAnchor } from '@/components/Toast/Toast';
 import { useEditOptional } from '@/features/edit/edit-context';
 import { PrepareNotice } from '@/features/runtime/prepare-notice';
 import { usePrepare, type PrepareStatus } from '@/features/runtime/use-prepare';
+
+import './edit-prepare.css';
 
 const EditPrepareContext = createContext<PrepareStatus | null>(null);
 
@@ -33,9 +35,32 @@ export function useEditPrepare(): PrepareStatus {
 export function EditPrepareNotice() {
   const surface = useContext(ToastAnchor);
   const status = useEditPrepare();
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const notice = slot.current;
+    if (surface === null || notice === null) return;
+
+    const reserve = '--edit-prepare-reserve';
+    const update = () => {
+      const bounds = notice.getBoundingClientRect();
+      if (bounds.height === 0) surface.style.removeProperty(reserve);
+      else surface.style.setProperty(reserve, `${surface.getBoundingClientRect().bottom - bounds.top}px`);
+    };
+
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
+    observer?.observe(notice);
+    observer?.observe(surface);
+    return () => {
+      observer?.disconnect();
+      surface.style.removeProperty(reserve);
+    };
+  }, [surface]);
+
   if (surface === null) return null;
   return createPortal(
     <div
+      ref={slot}
       data-slot="prepare-notice-slot"
       className="pointer-events-none absolute inset-x-0 bottom-[var(--space-24)] z-[var(--z-panel)] flex justify-end px-[var(--space-24)]"
     >

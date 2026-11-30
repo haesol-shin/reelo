@@ -1,6 +1,8 @@
 @import '../base.css';
 
 .scroll-pane {
+  /* Outside the app the jump control floats over the column, so focus scrolls above it. */
+  --scroll-pane-float: calc(var(--size-control) + var(--space-12));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -8,6 +10,8 @@
 }
 
 .scroll-pane__header {
+  position: relative;
+  z-index: 1;
   flex: none;
 }
 
@@ -16,7 +20,21 @@
   min-height: 0;
   overflow-y: auto;
   scroll-behavior: smooth;
+  scroll-padding-block:
+    calc(var(--space-16) + var(--focus-ring-room))
+    calc(max(var(--space-16), var(--scroll-pane-float, 0px)) + var(--focus-ring-room));
   scrollbar-width: none;
+}
+
+/* Borrow space from a surrounding gutter without moving the contents. */
+.scroll-pane--focus-room > .scroll-pane__viewport {
+  margin: calc(-1 * var(--focus-ring-room));
+  padding: var(--focus-ring-room);
+}
+
+/* The viewport reaches past the pane by the room; its own ring stays on the pane edge. */
+.scroll-pane--focus-room > .scroll-pane__viewport:focus-visible {
+  outline-offset: calc(-1 * (var(--focus-ring-room) + var(--focus-width)));
 }
 
 .scroll-pane__viewport::-webkit-scrollbar {
@@ -35,6 +53,11 @@
   mask-image: linear-gradient(to bottom, transparent, black var(--space-16), black calc(100% - var(--space-16)), transparent);
 }
 
+/* The mask belongs to the content, not to the viewport's own focus outline. */
+.scroll-pane__viewport[data-fade]:focus-visible {
+  mask-image: none;
+}
+
 .scroll-pane__content {
   display: flex;
   flex-direction: column;
@@ -50,6 +73,7 @@
  * row's height, and the control rises above it.
  */
 [data-screen='app'] .scroll-pane {
+  --scroll-pane-float: 0px;
   --scroll-pane-reserve: calc(var(--size-control) + var(--space-24) + var(--scroll-pane-floor, 0px));
 }
 

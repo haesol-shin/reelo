@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 
 import { useEditOptional, type EditValue } from '@/features/edit/edit-context';
 import { EditNoticeToast } from '@/features/edit/edit-notice';
@@ -187,10 +187,20 @@ export function AppShell({
   const [scrolled, setScrolled] = useState(false);
   const [myVideosOpen, setMyVideosOpen] = useState(false);
   const myVideosTrigger = useRef<HTMLButtonElement>(null);
-  const closeMyVideos = () => {
-    setMyVideosOpen(false);
-    myVideosTrigger.current?.focus();
+  const myVideosOpener = useRef<HTMLButtonElement | null>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const openMyVideos = (opener: HTMLButtonElement) => {
+    myVideosOpener.current = opener;
+    setMyVideosOpen(true);
   };
+  const closeMyVideos = () => setMyVideosOpen(false);
+  useLayoutEffect(() => {
+    workspaceRef.current?.toggleAttribute('inert', myVideosOpen);
+    if (myVideosOpen || myVideosOpener.current === null) return;
+    const opener = myVideosOpener.current;
+    myVideosOpener.current = null;
+    (opener.isConnected ? opener : myVideosTrigger.current)?.focus({ preventScroll: true });
+  }, [myVideosOpen]);
   const newVideo = () => {
     if (myVideosOpen) closeMyVideos();
     onNewVideo();
@@ -231,7 +241,10 @@ export function AppShell({
           <Sidebar
             view={view}
             onNewVideo={newVideo}
-            onMyVideos={() => myVideosOpen ? closeMyVideos() : setMyVideosOpen(true)}
+            onMyVideos={() => {
+              if (myVideosOpen) closeMyVideos();
+              else if (myVideosTrigger.current !== null) openMyVideos(myVideosTrigger.current);
+            }}
             myVideosOpen={myVideosOpen}
             myVideosRef={myVideosTrigger}
             brand={brand}
@@ -246,7 +259,7 @@ export function AppShell({
               }}
             />
           ) : null}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div ref={workspaceRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <EditPrepareProvider active={view === 'edit'}>
               <SceneConfirmNoticeContext.Provider value={<SceneConfirmVoiceNotice />}>
                 <TopBar
@@ -254,7 +267,7 @@ export function AppShell({
                   videoId={videoId}
                   onStage={onStage}
                   onNewVideo={newVideo}
-                  onMyVideos={() => setMyVideosOpen(true)}
+                  onMyVideos={openMyVideos}
                   status={keyboardOpen ? jobStatus : null}
                 />
               </SceneConfirmNoticeContext.Provider>
@@ -317,7 +330,10 @@ export function AppShell({
                     <StageScrollProvider scrolled={scrolled}>{children}</StageScrollProvider>
                   </ScrollPane>
                 ) : (
-                  <div data-slot="stage-scroll" className="flex min-h-0 flex-1 flex-col">
+                  <div
+                    data-slot="stage-scroll"
+                    className={cn('flex min-h-0 flex-1 flex-col', stage === null && 'overflow-y-auto [scroll-padding-block:var(--focus-ring-room)]')}
+                  >
                     <StageScrollProvider scrolled={false}>{children}</StageScrollProvider>
                   </div>
                 )}

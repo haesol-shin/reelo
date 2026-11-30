@@ -65,6 +65,10 @@
     flex: 1 0 340px;
   }
 
+  .edit-stage-panel :is(.edit-scope-panel, .edit-scope-panel > .scroll-pane > .scroll-pane__viewport):focus-visible {
+    border-end-end-radius: var(--radius-card);
+  }
+
   .edit-preview {
     flex-basis: calc(var(--layout-gutter) * 2 + 318px);
     container-type: size;

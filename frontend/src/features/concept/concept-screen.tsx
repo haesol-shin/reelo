@@ -76,7 +76,7 @@ function DialogWindow({ title, children, initialFocus, locked = false, onClose }
       const { left, top, right, bottom } = event.currentTarget.getBoundingClientRect();
       if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) onClose();
     }}>
-      <ScrollPane label={title} jumpLabel={t('shell.scroll.jump')} className="concept-dialog__pane">
+      <ScrollPane label={title} jumpLabel={t('shell.scroll.jump')} className="concept-dialog__pane scroll-pane--focus-room">
         {children}
       </ScrollPane>
     </dialog>
@@ -145,11 +145,25 @@ function CardRail({ children }: { children: ReactNode }) {
     node.scrollBy?.({ left: direction * page, behavior: 'smooth' });
   };
   const more = (side: 'back' | 'next') => scroll === 'mid' || scroll === (side === 'back' ? 'end' : 'start');
+  const revealCard = (target: EventTarget) => {
+    const node = rail.current;
+    if (node === null || !(target instanceof HTMLElement) || !target.matches('.concept-card:focus-visible')) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== target) return;
+      const bounds = target.getBoundingClientRect();
+      const { left, right } = node.getBoundingClientRect();
+      const start = left + RAIL_FADE;
+      const end = right - RAIL_FADE;
+      const delta = bounds.left < start ? bounds.left - start : Math.max(0, bounds.right - end);
+      if (delta !== 0) node.scrollBy({ left: delta, behavior: 'instant' });
+    });
+  };
   return (
     <div className="concept-rail" data-scroll={scroll}>
-      <div ref={rail} className="concept-rail__cards" style={{
-        '--rail-fade-start': more('back') ? `${RAIL_FADE}px` : '0px',
-        '--rail-fade-end': more('next') ? `${RAIL_FADE}px` : '0px',
+      <div ref={rail} className="concept-rail__cards" onFocus={(event) => revealCard(event.target)} style={{
+        '--rail-fade': `${RAIL_FADE}px`,
+        '--rail-fade-start': more('back') ? 'var(--rail-fade)' : '0px',
+        '--rail-fade-end': more('next') ? 'var(--rail-fade)' : '0px',
       } as CSSProperties}>{children}</div>
       {(['back', 'next'] as const).map((side) => (
         <button key={side} type="button" className="concept-rail__arrow" data-direction={side} tabIndex={-1}

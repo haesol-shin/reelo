@@ -128,7 +128,7 @@ export function ChoiceDialog({
       )}
       {showList && (
         <div className="choice-sheet__list" style={listHeight === undefined ? undefined : { height: listHeight }}>
-          <ScrollPane label={listLabel} jumpLabel={t('shell.scroll.jump')} className="h-full">
+          <ScrollPane label={listLabel} jumpLabel={t('shell.scroll.jump')} className="scroll-pane--focus-room h-full">
             <ul className="flex flex-col" data-slot="choice-list">
               {items.length === 0 ? (
                 <li className="px-3 py-2 text-[15px] text-[var(--text-muted)]">{emptyText}</li>

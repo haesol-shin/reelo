@@ -51,11 +51,13 @@ test('test_my_videos_keeps_the_first_screen_and_closes_on_escape_outside_or_togg
     ...shellRoutes(),
     'GET /api/v1/projects': () => ({ status: 200, body: { items: [], next_cursor: null } }),
   });
+  const first = screen.getByRole('heading', { name: FIRST_HEADING });
   expect(await within(openPanel()).findByText('아직 저장한 영상이 없어요.')).not.toBeNull();
-  expect(screen.getByRole('heading', { name: FIRST_HEADING })).not.toBeNull();
+  expect(first.closest('[inert]')).not.toBeNull();
   expect(rail().getAttribute('aria-expanded')).toBe('true');
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
   expect(screen.queryByRole('region', { name })).toBeNull();
+  expect(first.closest('[inert]')).toBeNull();
   expect(document.activeElement).toBe(rail());
 
   openPanel();
@@ -68,18 +70,30 @@ test('test_my_videos_keeps_the_first_screen_and_closes_on_escape_outside_or_togg
   expect(screen.queryByRole('region', { name })).toBeNull();
 });
 
-test('test_my_videos_title_menu_opens_the_same_panel_and_new_video_returns_to_start', async () => {
+test('test_my_videos_title_menu_blocks_the_workspace_and_restores_the_title_trigger', async () => {
   await renderApp();
   sendSentence('별을 찾는 법');
   const concept = await screen.findByRole('heading', { name: '컨셉' });
-  fireEvent.click(document.querySelector('[data-slot="video-title"]')!);
-  fireEvent.click(await screen.findByRole('menuitem', { name }));
+  const title = document.querySelector<HTMLButtonElement>('[data-slot="video-title"]')!;
+  const openFromTitle = async () => {
+    fireEvent.click(title);
+    fireEvent.click(await screen.findByRole('menuitem', { name }));
+  };
+  await openFromTitle();
   const list = within(await screen.findByRole('region', { name }));
   expect((await list.findByRole<HTMLButtonElement>('button', { name: /커피 시리즈/ })).disabled).toBe(false);
-  expect(concept.isConnected).toBe(true);
+  expect(concept.closest('[inert]')).not.toBeNull();
+  expect(title.closest('[inert]')).not.toBeNull();
+  expect(document.activeElement).toBe(list.getByRole('heading', { name }));
   expect(rail().getAttribute('aria-expanded')).toBe('true');
 
-  fireEvent.click(list.getByRole('button', { name: '새 영상' }));
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(screen.queryByRole('region', { name })).toBeNull();
+  expect(title.closest('[inert]')).toBeNull();
+  expect(document.activeElement).toBe(title);
+
+  await openFromTitle();
+  fireEvent.click(within(panel()).getByRole('button', { name: '새 영상' }));
   expect(await screen.findByRole('heading', { name: FIRST_HEADING })).not.toBeNull();
   expect(screen.queryByRole('region', { name })).toBeNull();
 });
