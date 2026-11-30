@@ -34,7 +34,7 @@
 - 프로젝트 설정과 영상별 snapshot이 제작 상태의 원본이다. 대화 이력과 요약은 원본을 대신하거나 확정값·lock을 덮지 못한다.
 - 사용자 자료의 소유자는 `owner_id`다. project, video, preset, 업로드 BGM, job, artifact는 `owner_id`를 직접 갖는다. scene, line, change, revision은 부모 video나 project를 통해 귀속한다. 저장 조회와 멱등 기록은 소유자 범위 안에서 한다.
 - 개인 모드의 소유자는 `owner` 하나다. 이 값은 `app.schemas.common.PERSONAL_OWNER_ID` 한 곳에만 둔다.
-- 컨셉 확정은 `stage`의 `concept_confirmed`다. 확정 뒤 이야기 방식(`format.story_structure`)·그림체(`visual.art_style`)·캐릭터(`visual.character`)를 바꾸는 계획은 409 `concept_locked`로 거절한다. 대본 재작성은 stage를 `concept_confirmed`로만 되돌리고 컨셉 값은 바꾸지 않는다. 프로젝트 간 locked/varied와 별개다.
+- 컨셉 확정은 `stage`의 `concept_confirmed`다. 확정 뒤 이야기 방식(`format.story_structure`, `format.story_beats`)·그림체(`visual.art_style`)·캐릭터(`visual.character`)를 바꾸는 계획은 409 `concept_locked`로 거절한다. 대본 재작성은 stage를 `concept_confirmed`로만 되돌리고 컨셉 값은 바꾸지 않는다. 프로젝트 간 locked/varied와 별개다.
 - 프로젝트 기본값은 현재 영상 수정으로 바뀌지 않는다. 프리셋 저장은 명시 요청으로만 한다.
 
 ### 1.2 값의 출처와 고정
@@ -44,6 +44,7 @@
 - 낮은 순위의 출처는 높은 순위 값을 덮지 않는다. 덮어야 하면 `ChangePlan`이 `user_value_overwrite`로 확인을 요구한다.
 - 초안 요청은 사용자의 시작이라 확인 없이 적용한다. 대신 높은 순위 값이나 lock 항목을 바꾸는 초안의 설정 op는 버리고 그 값을 그대로 두며, 나머지 op는 적용한다.
 - 대화로 바꾼 값의 출처는 user다.
+- `format.story_beats`는 `null`(기존 저장값의 기본) 또는 순서 있는 `{beat_id, label}` 목록이다. 이름은 정규화한 뒤 1~16자, 목록은 2~12개, 합계는 최대 200자이며 ID는 `b1`부터 연속한다. `story_structure`는 등록 ID로 남지만 대본과 장면은 사용자 단계가 있으면 그 순서와 이름을 쓴다. `story_structure` 잠금은 두 경로를 보호한다. 사용자 출처를 허용하는 계획에서 이야기 카드나 틀을 고르면 같은 틀을 고른 경우에도 사용자 단계를 지우고 출처 키를 없앤다. 카드·참고 영상 계획은 사용자 출처의 단계가 있으면 두 경로를 바꾸지 않는다. 다음 영상에서 카탈로그 틀이 바뀌면 이전 단계와 그 출처를 비운다.
 - `Settings.locks`의 locked 항목은 같은 프로젝트의 다음 영상에서 그대로 복사한다.
 - varied 항목은 다음 영상 생성 때 앱이 다른 후보를 고른다. 기술 선택: 후보 선택은 seed가 있는 결정적 함수로 하고 최근 2편의 값을 피한다. 이유: 시험이 재현되고 LLM 호출이 없다.
 - lock 항목을 바꾸는 변경은 `lock_change` 확인을 요구한다.

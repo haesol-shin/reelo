@@ -33,6 +33,7 @@ import {
   type ConceptApi,
   type ConceptStartInput,
 } from './api';
+import { STORY_BEATS, STORY_BEATS_TARGET } from './types';
 import type {
   Attachment,
   ConceptGroup,
@@ -351,6 +352,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Settings objects that change as one value, never member by member. */
 const WHOLE_VALUE_PATHS = new Set([
   '/format/layout',
+  STORY_BEATS,
   '/visual/art_style',
   '/caption/font_id',
   '/visual/theme_id',
@@ -839,8 +841,9 @@ export async function sendConcept(
     throw new Error(ERROR_MATERIAL);
   }
   const generation = session.editGeneration;
+  const target = session.target === 'story' ? STORY_BEATS_TARGET : undefined;
 
-  if (trimmed !== '' && isStyleInstruction(trimmed)) {
+  if (target === undefined && trimmed !== '' && isStyleInstruction(trimmed)) {
     const references = attachments.filter(
       (attachment) => attachment.kind === 'reference' || attachment.kind === 'link',
     );
@@ -868,7 +871,7 @@ export async function sendConcept(
   emit();
   try {
     if (session.dirty) await saveSelections(session);
-    const job = await api.message(session.document.id, text, hydrated);
+    const job = await api.message(session.document.id, text, hydrated, target);
     await runJob(session, job, generation, hydrated);
     session.draft = '';
     session.target = null;

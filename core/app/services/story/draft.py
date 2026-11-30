@@ -173,6 +173,7 @@ def _effective_brief(video: Video, ops: list[Op], topic: str) -> ScriptBrief:
     return ScriptBrief(
         language=language,
         story_structure=story_structure,
+        story_beats=settings.format.story_beats,
         register=register,
         humor=humor,
         target_duration_s=duration,
@@ -244,7 +245,7 @@ def draft(
             message=message,
         )
     )
-    outcome = build_ops(video, patches)
+    outcome = build_ops(video, patches, origin_default=Origin.card)
     ops: list[Op] = list(outcome.ops)
     if writes_script:
         brief = _effective_brief(video, ops, out.topic)

@@ -154,6 +154,37 @@ test('test_5_a_second_change_restarts_the_mark', async () => {
   expect(duration()).not.toBe(first);
 });
 
+test('test_11_custom_story_stays_selected_and_names_the_steps_in_confirmation', async () => {
+  renderConcept();
+  const story = within(screen.getByRole('region', { name: '이야기 방식' }));
+  const custom = story.getByRole('button', { name: '직접 쓰기' });
+  const numbered = story.getByRole('button', { name: '딱 3가지만' });
+  fireEvent.click(custom);
+  await act(async () => {
+    await sendConcept('질문 → Style, 반전 -> 이유\n정리');
+    if (snapshot().pending !== null) await applyConceptPlan();
+  });
+  expect(snapshot().document.settings.format.story_beats).toEqual([
+    { beat_id: 'b1', label: '질문' },
+    { beat_id: 'b2', label: 'Style' },
+    { beat_id: 'b3', label: '반전' },
+    { beat_id: 'b4', label: '이유' },
+    { beat_id: 'b5', label: '정리' },
+  ]);
+  expect(custom.getAttribute('aria-pressed')).toBe('true');
+  expect(numbered.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: '정하고 대본 만들기' }));
+  const summary = screen.getByText('이 컨셉으로 정할까요?').closest('dialog');
+  if (summary === null) throw new Error('The concept summary dialog is missing');
+  expect(within(summary).getByText('질문 → Style → 반전 → 이유 → 정리')).toBeTruthy();
+
+  fireEvent.click(within(summary).getByText('취소'));
+  fireEvent.click(numbered);
+  expect(numbered.getAttribute('aria-pressed')).toBe('true');
+  expect(snapshot().document.settings.format.story_beats).toBeNull();
+  expect(snapshot().document.settings.origins['/format/story_beats']).toBeUndefined();
+});
+
 test('test_5_a_replacement_pick_clears_the_old_style_mark', async () => {
   // The draft marks the flat copy; the pixel pick then needs a character
   // replacement, and approving it must consume the flat mark.

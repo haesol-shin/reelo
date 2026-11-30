@@ -77,8 +77,9 @@ class Server:
         except OSError:
             shutil.copy2(ffmpeg, target)
 
-    def start(self, *, stall_after_clips: int | None = None) -> None:
-        self.install_ffmpeg()
+    def start(self, *, stall_after_clips: int | None = None, with_ffmpeg: bool = True) -> None:
+        if with_ffmpeg:
+            self.install_ffmpeg()
         self.pairing = self.root / f"pairing-{self.starts}.txt"
         self.starts += 1
         env = {

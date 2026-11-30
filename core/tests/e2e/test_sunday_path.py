@@ -15,10 +15,12 @@ from typing import Any
 
 from PIL import Image
 
-from tests.e2e.support import Server, Studio, probe, sha256_of
+from tests.e2e.support import Api, Server, Studio, probe, sha256_of
 from tests.media.ffmpeg import requires_ffmpeg
 
-pytestmark = requires_ffmpeg
+STORY_BEATS_PATH = "/settings/format/story_beats"
+STORY_FLOW = "질문 → 관찰 → 반전 → 이유 → 정리"
+STORY_TOPIC = "종이비행기가 나는 이유"
 
 # The rewrite recorded under fixtures/llm/scene_rewrite.
 REWRITTEN_LINE = "핵심만 기억해요"
@@ -55,6 +57,46 @@ def _assert_mp4(studio: Studio, video_id: str, target: Path) -> dict[str, Any]:
     return found
 
 
+def test_1_custom_story_chat_becomes_scene_beats(tmp_path: Path) -> None:
+    running = Server(tmp_path)
+    running.start(with_ffmpeg=False)
+    api = Api(running)
+    try:
+        studio = Studio(api)
+        video = studio.new_video()
+        video = studio.apply_change(
+            video, [
+                {"op": "set", "path": "/topic", "value": STORY_TOPIC, "origin": "user"},
+                {"op": "set", "path": "/settings/format/scene_count", "value": 5, "origin": "card"},
+            ],
+        )
+        path = f"/videos/{video['id']}"
+        chat = api.post(f"{path}/messages", {
+            "base_revision": video["revision"],
+            "text": STORY_FLOW,
+            "target": {"pointer": STORY_BEATS_PATH, "scene_id": None},
+        }, expect=202)
+        result = api.wait_job(chat)["result"]
+        change = api.get(f"/changes/{result['change_id']}")
+        if change["status"] == "proposed":
+            api.post(f"/changes/{change['id']}/apply", {"base_revision": video["revision"]})
+        video = studio.head(video["id"])
+        expected = [(f"b{index}", label) for index, label in enumerate(STORY_FLOW.split(" → "), 1)]
+        assert [
+            (beat["beat_id"], beat["label"]) for beat in video["settings"]["format"]["story_beats"]
+        ] == expected
+        video = studio.confirm(video, "concept/confirm")
+        job = api.post(f"{path}/script", {"base_revision": video["revision"]}, expect=202)
+        api.wait_job(job)
+        video = studio.head(video["id"])
+        scenes = [video["scenes"][key] for key in video["scene_order"]]
+        assert [(scene["beat_id"], scene["beat_label"]) for scene in scenes] == expected
+    finally:
+        api.close()
+        running.kill()
+
+
+@requires_ffmpeg
 def test_1_sunday_path_from_one_sentence_to_a_next_video(
     studio: Studio, server: Server, tmp_path: Path
 ) -> None:

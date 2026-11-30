@@ -3,6 +3,7 @@ import type { components } from '@/shared/api/generated/openapi';
 
 import { MAX_TEXT_ATTACHMENTS, type Deployment } from './attachments';
 import { ConceptApiError, ORIGIN_PATHS, type ConceptApi, type ConceptApplyResult, type ConceptStartInput } from './api';
+import { STORY_BEATS } from './types';
 import type {
   Attachment,
   ConceptCatalog,
@@ -15,6 +16,7 @@ import type {
   Settings,
   SetOp,
   StyleManifest,
+  Target,
 } from './types';
 
 type Video = components['schemas']['Video'];
@@ -40,6 +42,7 @@ const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
 /** Settings objects that the server changes as one value, never member by member. */
 const WHOLE_VALUES = new Set([
   '/format/layout',
+  STORY_BEATS,
   '/visual/art_style',
   '/visual/character',
   '/audio/voice',
@@ -196,7 +199,7 @@ function settingsOps(server: Settings, local: Settings): SetOp[] {
       op: 'set',
       path: `/settings${prefix}`,
       value: after,
-      origin: origin === 'default' ? 'user' : origin,
+      origin: origin === 'default' || (prefix === STORY_BEATS && after === null) ? 'user' : origin,
     });
   };
   walk('', server, local);
@@ -312,7 +315,7 @@ export class HttpConceptApi implements ConceptApi {
     return toDocument(video);
   }
 
-  async message(videoId: string, text: string, attachments: Attachment[]): Promise<ConceptJob> {
+  async message(videoId: string, text: string, attachments: Attachment[], target?: Target): Promise<ConceptJob> {
     const texts = attachments.filter((attachment) => attachment.kind === 'text');
     const references = attachments.filter(
       (attachment) => attachment.kind === 'reference' || attachment.kind === 'link',
@@ -354,7 +357,7 @@ export class HttpConceptApi implements ConceptApi {
       const job = await call<ServerJob>('POST', `/videos/${encode(videoId)}/messages`, {
         base_revision: current.revision,
         text,
-        target: NO_TARGET,
+        target: target ?? NO_TARGET,
       });
       parts.push(job.id);
     }

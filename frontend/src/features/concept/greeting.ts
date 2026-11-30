@@ -1,5 +1,5 @@
 import { cardIdForSettings, originOf } from './model';
-import { valueLabel } from './labels';
+import { storyBeatLabel, valueLabel } from './labels';
 
 import type { Settings } from './types';
 
@@ -34,7 +34,8 @@ export function conceptGreeting(
   styleName?: string,
 ): string {
   const cardId = cardIdForSettings(current);
-  const story = cardId === null
+  const beats = current.format.story_beats;
+  const story = beats != null ? storyBeatLabel(beats) : cardId === null
     ? valueLabel(current.format.story_structure, t)
     : t(`concept.card.${cardId}`);
   const length = valueLabel(settings.target_duration_s, t);

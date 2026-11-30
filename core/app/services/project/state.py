@@ -47,8 +47,11 @@ from app.schemas.common import (
 from app.schemas.font_manifest import FontManifest, FontScript
 from app.schemas.scene import ElementKind, Scene
 from app.schemas.settings import (
+    LOCK_EXTRA_POINTERS,
     ORIGIN_POINTER_PATTERN,
     ORIGIN_RANK,
+    STORY_BEATS,
+    STORY_STRUCTURE,
     Audio,
     BgmSettings,
     Caption,
@@ -68,6 +71,7 @@ from app.schemas.settings import (
     Transition,
     Visual,
     higher_origin_pointers,
+    protects_story_beats,
 )
 from app.schemas.video import STAGE_ORDER, Video, VideoStage, stage_after_script_rewrite
 
@@ -103,7 +107,8 @@ LOCK_POINTERS: dict[LockKey, str] = {
 """Settings pointer of each lock key. LockKey.background guards scene backgrounds."""
 
 CONCEPT_POINTERS = (
-    "/settings/format/story_structure",
+    SETTINGS + STORY_STRUCTURE,
+    SETTINGS + STORY_BEATS,
     "/settings/visual/art_style",
     "/settings/visual/character",
 )
@@ -422,6 +427,7 @@ def _lock_pointers(before: dict[str, Any], after: dict[str, Any]) -> Iterator[tu
     Removing the whole scene is not."""
     for key, pointer in LOCK_POINTERS.items():
         yield key, pointer
+    yield from LOCK_EXTRA_POINTERS.items()
     for scene_id, scene in before["scenes"].items():
         if scene.get("visual") and scene_id in after["scenes"]:
             yield LockKey.background, f"/scenes/{scene_id}/visual/background_id"
@@ -451,10 +457,18 @@ class _Guard:
         _restore_origins(self.before, self.after, target)
         self.kept.append(target)
 
-    def origins(self, path: str, origin: Origin) -> None:
-        """One op against the state before it: a lower origin keeps higher values."""
+    def origins(self, path: str, origin: Origin, plan_origin: Origin) -> None:
+        """Keep higher origins and the user-authored story pair."""
         rel = path[len(SETTINGS) :]
         origins: dict[str, str] = self.before["settings"]["origins"]
+        if protects_story_beats(origins, rel, plan_origin):
+            for member in (STORY_STRUCTURE, STORY_BEATS):
+                pointer = SETTINGS + member
+                if self.changed(pointer):
+                    self.restore(pointer)
+                elif rel == member:
+                    self.kept.append(pointer)
+            return
         higher = higher_origin_pointers(origins, rel, origin)
         for key in higher:
             pointer = SETTINGS + key
@@ -505,6 +519,10 @@ class _Guard:
         rel = path[len(SETTINGS) :]
         if not _ORIGIN_KEY.fullmatch(rel):
             return
+        if _get(self.after, SETTINGS + STORY_BEATS) is None:
+            self.after["settings"]["origins"].pop(STORY_BEATS, None)
+            if rel == STORY_BEATS:
+                return
         if any(_covers(kept, path) for kept in self.kept):
             return
         before_origins: dict[str, str] = self.before["settings"]["origins"]
@@ -581,11 +599,13 @@ def apply(
             if op.path.startswith("/scenes/"):
                 _scene_index(step.after, _parts(op.path)[1])
             _put(step.after, op.path, copy.deepcopy(op.value))
+            if origin_default is Origin.user and op.path == SETTINGS + STORY_STRUCTURE:
+                _put(step.after, SETTINGS + STORY_BEATS, None)
             if op.path.startswith(f"{SETTINGS}/caption/place"):
                 _clamp_caption_place(step.after, result)
             attempted |= _concept_writes(start, step.after)
             if op.path.startswith(SETTINGS + "/"):
-                step.origins(op.path, origin)
+                step.origins(op.path, origin, origin_default)
                 step.record_origin(op.path, origin)
         else:
             _apply_structure(step.after, op)

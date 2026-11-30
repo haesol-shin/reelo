@@ -18,7 +18,15 @@ from app.ports import AppError, CatalogPort, UnknownCatalogId
 from app.schemas.api import CreateVideoRequest
 from app.schemas.common import CaptionMode, CharacterRole, Origin
 from app.schemas.project import Project
-from app.schemas.settings import Humor, LockKey, LockState, Register, Settings, Transition
+from app.schemas.settings import (
+    STORY_BEATS,
+    Humor,
+    LockKey,
+    LockState,
+    Register,
+    Settings,
+    Transition,
+)
 from app.schemas.video import CreatedBy, DerivedFrom, Video, VideoStage
 from app.services.project import revision, state
 
@@ -72,6 +80,9 @@ def _replace(settings: Settings, key: LockKey, value: Any) -> Settings:
     node[parts[-1]] = value
     pointer = "/" + "/".join(parts)
     origins = doc["origins"]
+    if key is LockKey.story_structure:
+        doc["format"]["story_beats"] = None
+        origins.pop(STORY_BEATS, None)
     for old in list(origins):
         if old.startswith(pointer + "/"):
             del origins[old]

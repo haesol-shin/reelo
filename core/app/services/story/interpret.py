@@ -10,15 +10,23 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter, ValidationError
 
 from app.ports import CatalogPort, JobContext, LlmPort, LlmTask, Proposal
-from app.schemas.change import Target
+from app.schemas.change import SetOp, Target
 from app.schemas.common import ContractModel, Language, Origin
 from app.schemas.job import Stage
-from app.schemas.settings import Settings
+from app.schemas.settings import (
+    STORY_BEATS,
+    STORY_STRUCTURE,
+    Settings,
+    StoryBeats,
+    higher_origin_pointers,
+)
 from app.schemas.video import Video
 from app.services.story.patch import (
+    FIELDS,
+    SETTINGS_PREFIX,
     SettingsValues,
     SkipReason,
     ValuePatch,
@@ -32,6 +40,17 @@ from app.services.story.patch import (
 
 CHAT_ROUTE = "chat"
 CHAT_MAX_TOKENS = 1000
+STORY_BEATS_PATH = SETTINGS_PREFIX + STORY_BEATS
+SCENE_COUNT_PATH = "/settings/format/scene_count"
+_STORY_BEATS_ADAPTER = TypeAdapter(StoryBeats)
+_BEAT_LIMIT = {
+    Language.ko: "단계를 2개에서 12개까지, 이름은 각각 1자에서 16자로 적어 주세요.",
+    Language.en: "Enter 2 to 12 steps, with 1 to 16 characters in each name.",
+}
+_BEAT_SCENES = {
+    Language.ko: "단계마다 장면이 필요해요. 장면 수를 늘리거나 단계 수를 줄여 주세요.",
+    Language.en: "Each step needs a scene. Increase the scene count or use fewer steps.",
+}
 EXTRA_INSTRUCTIONS_PATH = "/settings/extra_instructions"
 MAX_EXTRA_INSTRUCTIONS = 20
 EMPTY_MESSAGE = {
@@ -59,6 +78,7 @@ class ChatOutput(ContractModel):
     """Model output of the chat route. Values, notes and refusals only."""
 
     values: SettingsValues = Field(default_factory=SettingsValues)
+    story_beats: list[str] | None = None
     extra_instructions: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=200)]], Field(max_length=5)
     ] = Field(default_factory=list)
@@ -78,6 +98,10 @@ def _settings_data(settings: Settings) -> dict[str, Any]:
         "format": {
             "card_id": settings.format.card_id,
             "story_structure": settings.format.story_structure,
+            "story_beats": (
+                [beat.model_dump(mode="json") for beat in settings.format.story_beats]
+                if settings.format.story_beats is not None else None
+            ),
             "layout": settings.format.layout.id,
             "character_role": settings.format.character_role.value,
             "register": settings.format.register_value.value,
@@ -131,6 +155,51 @@ def _check_chat(out: ChatOutput, catalog: CatalogPort, current_art_style: str) -
     check_theme_id(out.values, catalog, current_art_style)
 
 
+def _story_proposal(video: Video, out: ChatOutput, target: Target) -> Proposal:
+    language = video.settings.language
+    unsupported: list[str] = []
+    paths = [spec.pointer for key, spec in FIELDS.items() if getattr(out.values, key) is not None]
+    if out.extra_instructions:
+        paths.append(EXTRA_INSTRUCTIONS_PATH)
+    unsupported.extend(
+        f"{path}: {_REFUSAL_HINT[SkipReason.outside_target][language]}" for path in paths
+    )
+    ops: list[SetOp] = []
+    if out.story_beats is not None:
+        try:
+            beats = _STORY_BEATS_ADAPTER.validate_python([
+                {"beat_id": f"b{index}", "label": label}
+                for index, label in enumerate(out.story_beats, 1)
+            ])
+        except ValidationError:
+            unsupported.insert(0, _BEAT_LIMIT[language])
+        else:
+            outcome = build_ops(video, [
+                ValuePatch(
+                    path=STORY_BEATS_PATH,
+                    value=[beat.model_dump(mode="json") for beat in beats],
+                    origin=Origin.user,
+                )
+            ], target=target)
+            ops.extend(outcome.ops)
+            unsupported.extend(
+                f"{path}: {_REFUSAL_HINT[reason][language]}" for path, reason in outcome.skipped
+            )
+            if ops and len(beats) > video.settings.format.scene_count:
+                if higher_origin_pointers(
+                    video.settings.origins, SCENE_COUNT_PATH[len(SETTINGS_PREFIX) :], Origin.card
+                ):
+                    ops.clear()
+                    unsupported.insert(0, _BEAT_SCENES[language])
+                else:
+                    ops.append(SetOp(
+                        op="set", path=SCENE_COUNT_PATH, value=len(beats), origin=Origin.card
+                    ))
+    return Proposal(
+        ops=ops, notes=list(out.notes), unsupported=[*unsupported, *out.unsupported][:10]
+    )
+
+
 def interpret(
     video: Video,
     text: str,
@@ -144,6 +213,7 @@ def interpret(
     language = video.settings.language
     if not text.strip():
         return Proposal(ops=[], notes=[EMPTY_MESSAGE[language]], unsupported=[])
+    targets_beats = target.pointer == STORY_BEATS_PATH
     data = {
         "message": text,
         "target": {"scene_id": target.scene_id, "pointer": target.pointer},
@@ -165,13 +235,15 @@ def interpret(
             data=data,
             max_output_tokens=CHAT_MAX_TOKENS,
             ctx=ctx,
-            check=lambda value: _check_chat(
+            check=None if targets_beats else lambda value: _check_chat(
                 value, catalog, video.settings.visual.art_style.id
             ),
         ),
     )
     if out.question:
         return Proposal(ops=[], notes=[out.question], unsupported=[])
+    if targets_beats:
+        return _story_proposal(video, out, target)
     patches: list[ValuePatch] = field_patches(
         out.values, catalog=catalog, origin=Origin.user
     )
@@ -197,11 +269,16 @@ def interpret(
             for item in dropped
         ] + unsupported
     outcome = build_ops(video, patches, target=target)
+    ops = list(outcome.ops)
+    if video.settings.format.story_beats is not None and any(
+        op.path == SETTINGS_PREFIX + STORY_STRUCTURE for op in ops
+    ):
+        ops.append(SetOp(op="set", path=STORY_BEATS_PATH, value=None, origin=Origin.user))
     notes = list(out.notes)
     unsupported.extend(
         f"{path}: {_REFUSAL_HINT[reason][language]}" for path, reason in outcome.skipped
     )
-    return Proposal(ops=list(outcome.ops), notes=notes[:5], unsupported=unsupported[:10])
+    return Proposal(ops=ops, notes=notes[:5], unsupported=unsupported[:10])
 
 
 __all__ = ["CHAT_ROUTE", "ChatOutput", "interpret"]

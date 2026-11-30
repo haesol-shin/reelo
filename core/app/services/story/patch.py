@@ -46,6 +46,7 @@ from app.schemas.common import (
 )
 from app.schemas.job import Stage, WaitingOn
 from app.schemas.settings import (
+    LOCK_EXTRA_POINTERS,
     CaptionPosition,
     CharacterMotion,
     Humor,
@@ -54,6 +55,7 @@ from app.schemas.settings import (
     ProgressMode,
     Register,
     Transition,
+    protects_story_beats,
 )
 from app.schemas.video import Video
 
@@ -174,6 +176,7 @@ LOCK_POINTERS: tuple[tuple[str, LockKey], ...] = tuple(
             ("/settings/caption/mode", LockKey.caption_mode),
             ("/settings/caption/font_id", LockKey.caption_font),
             ("/settings/motion/transition", LockKey.transition),
+            *((pointer, key) for key, pointer in LOCK_EXTRA_POINTERS.items()),
         ),
         key=lambda item: len(item[0]),
         reverse=True,
@@ -211,12 +214,18 @@ def within_target(path: str, target: Target | None) -> bool:
     return True
 
 
-def rejection(video: Video, patch: ValuePatch, target: Target | None) -> SkipReason | None:
+def rejection(
+    video: Video, patch: ValuePatch, target: Target | None, origin_default: Origin
+) -> SkipReason | None:
     if not within_target(patch.path, target):
         return SkipReason.outside_target
     key = lock_key_for(patch.path)
     if key is not None and video.settings.locks.get(key) is LockState.locked:
         return SkipReason.locked
+    if patch.path.startswith(SETTINGS_PREFIX + "/") and protects_story_beats(
+        video.settings.origins, patch.path[len(SETTINGS_PREFIX) :], origin_default
+    ):
+        return SkipReason.lower_origin
     if ORIGIN_RANK[patch.origin] < ORIGIN_RANK[current_origin(video, patch.path)]:
         return SkipReason.lower_origin
     return None
@@ -237,13 +246,17 @@ def _last_wins(patches: list[ValuePatch]) -> list[ValuePatch]:
 
 
 def build_ops(
-    video: Video, patches: list[ValuePatch], *, target: Target | None = None
+    video: Video,
+    patches: list[ValuePatch],
+    *,
+    target: Target | None = None,
+    origin_default: Origin = Origin.user,
 ) -> PatchOutcome:
     """Validate proposed values and turn the accepted ones into set ops."""
     ops: list[SetOp] = []
     skipped: list[tuple[str, SkipReason]] = []
     for patch in _last_wins(patches):
-        reason = rejection(video, patch, target)
+        reason = rejection(video, patch, target, origin_default)
         if reason is not None:
             skipped.append((patch.path, reason))
             continue
