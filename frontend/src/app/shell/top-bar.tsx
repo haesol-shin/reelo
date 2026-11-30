@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { useConcept } from '@/features/concept/store';
 import { useEditOptional } from '@/features/edit/edit-context';
@@ -57,17 +57,18 @@ function EditAction() {
  */
 function VideoTitle({ onNewVideo, onMyVideos }: {
   onNewVideo?: () => void;
-  onMyVideos?: () => void;
+  onMyVideos?: (opener: HTMLButtonElement) => void;
 }) {
   const { t } = useLocale();
   const concept = useConcept();
+  const trigger = useRef<HTMLButtonElement>(null);
   const title = concept?.document.topic.trim() ?? '';
   if (title === '') return null;
   return (
     <MenuButton
       label={t('shell.title.menu')}
       heading={title}
-      trigger={<TopBarItem label={title} data-slot="video-title" className="max-w-80" />}
+      trigger={<TopBarItem ref={trigger} label={title} data-slot="video-title" className="max-w-80" />}
       triggerTip={t('shell.title.open')}
       items={[
         ...(onNewVideo === undefined ? [] : [{ value: 'new', label: t('shell.nav.newVideo') }]),
@@ -75,7 +76,7 @@ function VideoTitle({ onNewVideo, onMyVideos }: {
       ]}
       onSelect={(value) => {
         if (value === 'new') onNewVideo?.();
-        if (value === 'list') onMyVideos?.();
+        if (value === 'list' && trigger.current !== null) onMyVideos?.(trigger.current);
       }}
     />
   );
@@ -112,7 +113,7 @@ export function TopBar({
   videoId?: string | null;
   onStage: (stage: Stage) => void;
   onNewVideo?: () => void;
-  onMyVideos?: () => void;
+  onMyVideos?: (opener: HTMLButtonElement) => void;
   status?: ReactNode;
 }) {
   if (view === 'first') return null;

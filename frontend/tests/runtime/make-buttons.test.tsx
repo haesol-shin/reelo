@@ -174,6 +174,43 @@ test('test_21_a_retrying_download_stops_the_percent_and_asks_for_the_connection'
   expect(notice.closest('[data-slot="prepare-notice-slot"]')?.parentElement?.getAttribute('data-slot')).toBe('stage');
 });
 
+test('test_edit_prepare_reserves_scroll_room_while_the_notice_overlays_the_stage', async () => {
+  let resizeNotice: (() => void) | undefined;
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly update: () => void) {}
+    observe(target: Element) {
+      if (target.matches('[data-slot="prepare-notice-slot"]')) resizeNotice = this.update;
+    }
+    disconnect() {}
+  });
+  groups = [group('voice', 'failed', 0), group('transcribe', 'queued', 0), group('align_en', 'queued', 0)];
+  serve();
+  const edit = renderEdit(queuedApi());
+  const alert = await screen.findByRole('alert');
+  const slot = alert.closest<HTMLElement>('[data-slot="prepare-notice-slot"]')!;
+  const stage = slot.parentElement!;
+  const reserve = () => stage.style.getPropertyValue('--edit-prepare-reserve');
+  vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ y: 100, height: 600 }));
+  const noticeBounds = vi.spyOn(slot, 'getBoundingClientRect');
+
+  noticeBounds.mockReturnValue(DOMRect.fromRect({ y: 596, height: 80 }));
+  resizeNotice?.();
+  expect(reserve()).toBe('104px');
+
+  noticeBounds.mockReturnValue(DOMRect.fromRect({ y: 556, height: 120 }));
+  resizeNotice?.();
+  expect(reserve()).toBe('144px');
+
+  noticeBounds.mockReturnValue(DOMRect.fromRect({ y: 676, height: 0 }));
+  resizeNotice?.();
+  expect(reserve()).toBe('');
+
+  noticeBounds.mockReturnValue(DOMRect.fromRect({ y: 596, height: 80 }));
+  resizeNotice?.();
+  edit.unmount();
+  expect(reserve()).toBe('');
+});
+
 test.each([
   ['download_failed', '음성 파일을 받지 못했어요'],
   ['disk_full', '디스크 공간이 모자라'],

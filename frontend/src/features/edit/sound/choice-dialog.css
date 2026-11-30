@@ -55,6 +55,11 @@
   inline-size: calc(var(--size-control) * 3);
 }
 
+.choice-row:has(:focus-visible) {
+  position: relative;
+  z-index: 1;
+}
+
 .choice-row {
   position: relative;
   padding-inline: var(--space-12);

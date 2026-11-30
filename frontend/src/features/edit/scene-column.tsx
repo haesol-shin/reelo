@@ -105,7 +105,7 @@ export function SceneColumn({ edit }: { edit: EditValue }) {
       <h2 className="edit-column-title">
         <span>{t('edit.scene.list')}</span>
       </h2>
-      <ScrollPane label={t('edit.scene.list')} jumpLabel={t('shell.scroll.jump')} className="-ml-1 min-h-0 flex-1">
+      <ScrollPane label={t('edit.scene.list')} jumpLabel={t('shell.scroll.jump')} className="scroll-pane--focus-room -ml-1 min-h-0 flex-1">
         <SortableList ids={edit.scenes.map((scene) => scene.id)} onMove={edit.requestReorderTo}>
           <div className="flex flex-col gap-2">
             {edit.scenes.length === 0 ? (

@@ -69,6 +69,10 @@
   transform: translate(-50%, -50%);
 }
 
+:root {
+  --focus-ring-room: calc(var(--focus-width) + var(--focus-offset));
+}
+
 .focus-ring:focus-visible {
   outline: var(--focus-width) solid var(--ring);
   outline-offset: var(--focus-offset);
@@ -142,8 +146,8 @@
 .scroll-fade::after {
   content: "";
   position: absolute;
-  right: 0;
-  left: 0;
+  right: var(--scroll-fade-inset, 0px);
+  left: var(--scroll-fade-inset, 0px);
   height: calc(var(--part-menu-row) / 2);
   opacity: 0;
   pointer-events: none;
@@ -152,12 +156,12 @@
 }
 
 .scroll-fade::before {
-  top: 0;
+  top: var(--scroll-fade-inset, 0px);
   background: linear-gradient(to bottom, var(--fade-surface, var(--popover)), transparent);
 }
 
 .scroll-fade::after {
-  bottom: 0;
+  bottom: var(--scroll-fade-inset, 0px);
   background: linear-gradient(to bottom, transparent, var(--fade-surface, var(--popover)));
 }
 

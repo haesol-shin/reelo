@@ -72,12 +72,35 @@ export const ScrollPane = forwardRef<HTMLDivElement, ScrollPaneProps>(
       update();
       viewport.addEventListener('scroll', update, { passive: true });
       const content = viewport.firstElementChild;
+
+      let focusFrame = 0;
+      const revealFocus = (event: FocusEvent) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || target === viewport || !target.matches(':focus-visible')) return;
+        cancelAnimationFrame(focusFrame);
+        // Run after the browser's native focus scroll. It can leave an already
+        // visible control under the fade instead of moving it into opaque room.
+        focusFrame = requestAnimationFrame(() => {
+          if (document.activeElement !== target) return;
+          const bounds = target.getBoundingClientRect();
+          const clip = viewport.getBoundingClientRect();
+          const style = getComputedStyle(viewport);
+          const top = clip.top + viewport.clientTop + parseFloat(style.scrollPaddingBlockStart);
+          const bottom = clip.top + viewport.clientTop + viewport.clientHeight - parseFloat(style.scrollPaddingBlockEnd);
+          if (bounds.height > bottom - top) return;
+          const delta = bounds.top < top ? bounds.top - top : Math.max(0, bounds.bottom - bottom);
+          if (delta) viewport.scrollBy({ top: delta, behavior: 'instant' });
+        });
+      };
+      viewport.addEventListener('focusin', revealFocus);
       const observer =
         typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
       observer?.observe(viewport);
       if (content !== null) observer?.observe(content);
       return () => {
         viewport.removeEventListener('scroll', update);
+        viewport.removeEventListener('focusin', revealFocus);
+        cancelAnimationFrame(focusFrame);
         observer?.disconnect();
       };
     }, [update]);

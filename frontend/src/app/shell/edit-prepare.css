@@ -1,0 +1,14 @@
+/* The notice stays in its overlay layer, so the scrolling pane ends at the
+   notice's top edge instead. Keyboard focus and its ring then never sit
+   under the notice. */
+@media (width < 768px) {
+  [data-slot='stage'] > .scroll-pane {
+    padding-bottom: var(--edit-prepare-reserve, 0px);
+  }
+}
+
+@media (width >= 768px) {
+  [data-slot='whole-picker-host'] .edit-scope-panel > .scroll-pane {
+    padding-bottom: var(--edit-prepare-reserve, 0px);
+  }
+}

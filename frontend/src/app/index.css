@@ -30,7 +30,16 @@ body {
 }
 
 @media (min-width: 48rem) {
+  [data-slot='stage-scroll'].scroll-pane__viewport:focus-visible {
+    border-radius: var(--radius-card);
+  }
+
   [data-slot='stage-scroll'] > .scroll-pane__content {
     height: 100%;
   }
+}
+
+[data-slot='stage-scroll'] :is(.concept-content, .script-document-pane) > .scroll-pane__viewport:focus-visible {
+  border-end-start-radius: var(--radius-card);
+  border-end-end-radius: var(--radius-card);
 }
