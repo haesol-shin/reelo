@@ -53,7 +53,10 @@
   border-radius: var(--radius-content);
   background: transparent;
   color: var(--sub);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-small);
   cursor: grab;
+  touch-action: none;
   transition:
     background-color var(--motion-state-duration) var(--motion-ease),
     color var(--motion-state-duration) var(--motion-ease);
@@ -63,9 +66,14 @@
   cursor: grabbing;
 }
 
-.reorder-row__grip:hover {
+.reorder-row__grip:hover:not(:disabled) {
   background: var(--state-hover-white);
   color: var(--foreground);
+}
+
+.reorder-row__grip:disabled {
+  color: var(--disabled-foreground);
+  cursor: default;
 }
 
 .reorder-row__grip svg,

@@ -8,6 +8,9 @@ import './TextField.css';
 
 import { SentenceLines } from '../SentenceLines';
 import { statesOf, type ForceState } from '../force-state';
+import { useTextFieldFocus } from './useTextFieldFocus';
+
+export { useTextFieldFocus };
 
 export type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'aria-label' | 'children'> & {
   /** The visible label, also the accessible name. */
@@ -22,7 +25,7 @@ export type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'aria-l
 
 /** A one-line input. The error sentence is wired to the input, not only drawn. */
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, error, forceState, className, id, disabled = false, ...rest },
+  { label, error, forceState, className, id, disabled = false, onBlur, onPointerDown, ...rest },
   ref,
 ) {
   const generatedId = useId();
@@ -30,6 +33,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
   const errorId = `${inputId}-error`;
   const forced = statesOf(forceState);
   const isDisabled = disabled || forced.includes('disabled');
+  const focus = useTextFieldFocus();
 
   return (
     <div
@@ -41,9 +45,18 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       </label>
       <InputPrimitive
         {...rest}
+        data-pointer-focus={focus['data-pointer-focus']}
         ref={ref}
         id={inputId}
-        className="text-field__input"
+        className="text-field__input text-field__surface"
+        onBlur={(event) => {
+          focus.onBlur();
+          onBlur?.(event);
+        }}
+        onPointerDown={(event) => {
+          focus.onPointerDown();
+          onPointerDown?.(event);
+        }}
         aria-invalid={error === undefined ? undefined : true}
         aria-describedby={error === undefined ? undefined : errorId}
         disabled={isDisabled}

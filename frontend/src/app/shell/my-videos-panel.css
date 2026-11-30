@@ -61,8 +61,6 @@
 
 .my-videos__rows {
   display: grid;
-  min-height: 0;
-  overflow-y: auto;
   gap: var(--space-8);
   margin: 0;
   padding: 0;

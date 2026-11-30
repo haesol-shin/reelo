@@ -9,6 +9,8 @@
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted-foreground);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-small);
   cursor: pointer;
   transition:
     background-color var(--motion-state-duration) var(--motion-ease),

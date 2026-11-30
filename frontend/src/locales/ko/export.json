@@ -43,7 +43,6 @@
   "next.save": "이 설정 다음 영상에 쓰기",
   "next.saved": "다음 영상도 이 설정으로 시작해요.",
   "next.saving": "저장하는 중",
-  "next.title": "다음 영상",
   "player.approx": "약 {clock}",
   "player.label": "영상 미리보기",
   "player.unavailable": "영상을 재생하지 못했어요",
@@ -88,7 +87,6 @@
   "usage.rebuiltValue": "{count}개",
   "usage.seconds": "{seconds}초",
   "usage.title": "시간과 사용량",
-  "usage.tokens": "토큰",
   "usage.unsent": "전송하지 못했거나 확인되지 않은 시간이 있어요.",
   "usage.waiting": "기다린 시간"
 }

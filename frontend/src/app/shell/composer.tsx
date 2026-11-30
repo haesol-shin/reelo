@@ -12,7 +12,7 @@ import {
 import { AlertTriangle, Check, FileText, Film, Info, Link2, Music, Plus, RotateCw, X } from 'lucide-react';
 
 import type { Language } from '@/shared/api/client';
-import { referenceWaitKey } from '@/features/concept/labels';
+import { referenceLinkFailureKey, referenceWaitKey } from '@/features/concept/labels';
 import { chatProposal, isConceptLockedPath } from '@/features/concept/model';
 import {
   applyConceptPlan,
@@ -59,6 +59,7 @@ import { Chip } from '@/components/Chip/Chip';
 import { FileChip } from '@/components/FileChip/FileChip';
 import { CloseButton } from '@/components/CloseButton/CloseButton';
 import { IconButton } from '@/components/IconButton/IconButton';
+import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { SendButton } from '@/components/SendButton/SendButton';
 import { Tag } from '@/components/Tag/Tag';
 import { Tooltip } from '@/components/Tooltip/Tooltip';
@@ -74,20 +75,6 @@ const LINE_HEIGHT = 24;
 const FIELD_PADDING = 20;
 const MAX_TEXT_HEIGHT = LINE_HEIGHT * 10 + FIELD_PADDING;
 
-/** The server's reasons a reference link fails; each has its own plain words. */
-const LINK_FAILURES: ReadonlySet<string> = new Set([
-  'download_blocked',
-  'media_invalid_input',
-  'download_too_large',
-  'download_failed',
-  'url_not_allowed',
-  'link_disabled',
-]);
-
-function errorCode(error: unknown): string | null {
-  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
-  return typeof code === 'string' ? code : null;
-}
 const TOUCH_TARGET = 44;
 const SEND_VISUAL = 32;
 const DURATION_VALUES = [30, 60, 120] as const;
@@ -169,7 +156,9 @@ function AttachmentChip({
   referenceWait?: string;
 }) {
   const { t } = useLocale();
-  const showsDuration = attachment.kind === 'reference' || attachment.kind === 'bgm';
+  const duration = (attachment.kind === 'reference' || attachment.kind === 'bgm') && attachment.durationMs !== undefined
+    ? formatDurationMs(attachment.durationMs)
+    : null;
   const remove = (
     <CloseButton
       size="sm"
@@ -210,11 +199,7 @@ function AttachmentChip({
 
   const detail = [
     t(KIND_LABEL_KEYS[attachment.kind]),
-    showsDuration
-      ? attachment.durationMs === undefined
-        ? t('concept.composer.durationUnknown')
-        : formatDurationMs(attachment.durationMs)
-      : null,
+    duration,
     referenceWait ?? null,
   ].filter((part) => part !== null);
 
@@ -614,10 +599,9 @@ function ComposerBox({
       // Files dropped or read while the send ran were not in the payload; keep them.
       updateAttachments(attachmentsRef.current.filter((attachment) => !sent.has(attachment.id)));
     } catch (failure) {
-      const code = payload.some((attachment) => attachment.kind === 'link') ? errorCode(failure) : null;
-      const known = code !== null && LINK_FAILURES.has(code);
-      setError(t(known ? `concept.composer.link.${code}` : 'concept.composer.sendFailed'));
-      const reasonKey = known ? `concept.composer.link.${code}` : 'concept.composer.linkFailed';
+      const linkFailure = payload.some((attachment) => attachment.kind === 'link') ? referenceLinkFailureKey(failure) : undefined;
+      setError(t(linkFailure ?? 'concept.composer.sendFailed'));
+      const reasonKey = linkFailure ?? 'concept.composer.linkFailed';
       updateAttachments(
         attachmentsRef.current.map((attachment) =>
           attachment.kind === 'link' && sent.has(attachment.id)
@@ -688,8 +672,8 @@ function ComposerBox({
       }}
       style={maskStyle}
       className={cn(
-        'block max-h-[260px] resize-none overflow-y-auto bg-transparent text-[17px] leading-6 text-[var(--text-strong)] outline-none placeholder:text-[var(--sub)] disabled:cursor-not-allowed',
-        face === 'first' ? 'px-0 pt-1.5 pb-3.5' : inline ? 'px-1 py-2.5' : 'px-0 py-2.5',
+        'block max-h-[260px] resize-none overflow-y-auto bg-transparent text-[17px] leading-6 text-[var(--text-strong)] outline-none placeholder:text-[var(--sub)]',
+        face === 'first' ? 'px-[7px] pt-1 pb-4' : inline ? 'px-1 py-2.5' : 'px-0 py-2.5',
         inline ? 'min-w-0 flex-1' : 'w-full',
       )}
     />
@@ -731,7 +715,7 @@ function ComposerBox({
       onDrop={onDrop}
       className={cn(
         'relative flex w-full flex-col border border-[var(--border)] bg-[var(--surface)] transition-colors',
-        face === 'first' ? 'rounded-[var(--radius-input)] p-1.5' : 'gap-1.5 rounded-[var(--radius-composer)] p-1.5',
+        face === 'first' ? 'rounded-[var(--radius-input)] p-3' : 'gap-1.5 rounded-[var(--radius-composer)] p-1.5',
         dragging && 'border-dashed border-[var(--text-muted)]',
         targetSeat === null && className,
       )}
@@ -739,10 +723,7 @@ function ComposerBox({
       {referenceWait !== undefined && waitingLinkId === undefined ? (
         <WaitStatus>{t(referenceWait)}</WaitStatus>
       ) : null}
-      {card === null && attachments.length === 0 ? (
-        // The first screen keeps the chip row's room, so a picked card never moves the box.
-        face === 'first' ? <div aria-hidden data-slot="composer-attachments-room" className="mb-2 h-9" /> : null
-      ) : (
+      {card === null && attachments.length === 0 ? null : (
         <div data-slot="composer-attachments" className="mb-2 flex min-w-0 flex-col items-start gap-1">
           {card === null ? null : (
             <span data-slot="composer-action" data-kind="card" className="inline-flex max-w-full">
@@ -854,8 +835,7 @@ function ComposerBox({
         <div
           data-slot="composer-plus"
           data-hit={TOUCH_TARGET}
-          // Mirrors the send mark: the 44 target reaches 6 past the round 32, so that circle sits on the box's inner edge.
-          className="relative flex size-11 shrink-0 items-center justify-center -ml-1.5"
+          className={cn('relative flex size-11 shrink-0 items-center justify-center', face === 'chat' && '-ml-1.5')}
         >
           <IconButton
             size="compact"
@@ -1376,13 +1356,15 @@ function ValueChatResult({ snapshot }: { snapshot: ConceptSnapshot }) {
       )}
       {snapshot.error === null ? null : <FailureLine className="px-1">{t(snapshot.error)}</FailureLine>}
       {snapshot.notes.length === 0 && snapshot.unsupported.length === 0 && snapshot.pending === null ? null : (
-        <details open={snapshot.unsupported.length > 0 || snapshot.pending?.status === 'proposed'} className="max-h-48 overflow-y-auto px-1 text-[15px]">
+        <details open={snapshot.unsupported.length > 0 || snapshot.pending?.status === 'proposed'} className="px-1 text-[15px]">
           <summary className="min-h-11 cursor-pointer">{t('concept.results')}</summary>
-          {snapshot.notes.map((note, index) => <p key={`n${index}`}>{note}</p>)}
-          {snapshot.unsupported.map((text, index) => <p key={`u${index}`}>{t('concept.unsupported')}: {text}</p>)}
-          {snapshot.pending?.status === 'proposed' ? (
-            <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} catalog={snapshot.catalog} />
-          ) : null}
+          <ScrollPane label={t('concept.results')} jumpLabel={t('shell.scroll.jump')} className="max-h-48">
+            {snapshot.notes.map((note, index) => <p key={`n${index}`}>{note}</p>)}
+            {snapshot.unsupported.map((text, index) => <p key={`u${index}`}>{t('concept.unsupported')}: {text}</p>)}
+            {snapshot.pending?.status === 'proposed' ? (
+              <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} catalog={snapshot.catalog} />
+            ) : null}
+          </ScrollPane>
         </details>
       )}
     </div>

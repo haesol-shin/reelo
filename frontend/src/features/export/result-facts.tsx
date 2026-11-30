@@ -1,5 +1,3 @@
-import { forwardRef } from 'react';
-
 import { Button } from '@/components/Button/Button';
 import { Tooltip } from '@/components/Tooltip/Tooltip';
 import type { VideoView } from '@/shared/api/client';
@@ -62,8 +60,9 @@ export function ResultFacts({
   seconds,
   exact,
   tokens,
-  onShowUsage,
-  captionSave = false,
+  usageOpen,
+  usageId,
+  onToggleUsage,
 }: {
   view: VideoView;
   /** The length in seconds, or null when nothing knows it yet. */
@@ -71,9 +70,9 @@ export function ResultFacts({
   /** True once the file itself told the length. */
   exact: boolean;
   tokens: TokenCounts | null;
-  onShowUsage: () => void;
-  /** The result card keeps its own caption button; the page uses the top bar's. */
-  captionSave?: boolean;
+  usageOpen: boolean;
+  usageId: string;
+  onToggleUsage: () => void;
 }) {
   const { t, language } = useLocale();
   const caption = CAPTION_KEYS[view.video.settings.caption.mode] ?? CAPTION_KEYS.sentence;
@@ -86,7 +85,7 @@ export function ResultFacts({
       <dt>{t('export.fact.caption')}</dt>
       <dd>
         {t(caption)}
-        {captionSave ? <CaptionSave view={view} /> : null}
+        <CaptionSave view={view} />
       </dd>
       <dt>{t('export.fact.usage')}</dt>
       <dd>
@@ -96,7 +95,14 @@ export function ResultFacts({
               output: tokens.output.toLocaleString(language),
             })
           : t('export.fact.unknown')}
-        <Button variant="ghost" size="32" className="export-facts__inline" onClick={onShowUsage}>
+        <Button
+          variant="ghost"
+          size="32"
+          className="export-facts__inline"
+          aria-expanded={usageOpen}
+          aria-controls={usageOpen ? usageId : undefined}
+          onClick={onToggleUsage}
+        >
           {t('export.fact.usageOpen')}
         </Button>
       </dd>
@@ -104,55 +110,44 @@ export function ResultFacts({
   );
 }
 
-/** Where the time went and what the model calls used. What nobody measured says 미확인. */
-export const UsageSection = forwardRef<HTMLElement, {
+/** Time spent, cost and rebuild scope; tokens are shown once in the summary. */
+export function UsageSection({ id, videoId, metrics, measured }: {
+  id: string;
   videoId: string;
   metrics: Metrics | null;
   measured: JobUsage;
-  tokens: TokenCounts | null;
-}>(
-  function UsageSection({ videoId, metrics, measured, tokens }, ref) {
-    const { t, language } = useLocale();
-    const unknown = t('export.fact.unknown');
-    const unsent = useActivityUnsent(videoId);
-    const { durationMs, rebuiltCount } = measured;
-    return (
-      <section ref={ref} tabIndex={-1} data-slot="export-usage" className="export-section">
-        <h3 className="export-section__title">{t('export.usage.title')}</h3>
-        {unsent && <p role="status" className="export-muted">{t('export.usage.unsent')}</p>}
-        <dl className="export-facts">
-          <dt>{t('export.usage.active')}</dt>
-          <dd>{metrics === null ? unknown : spanText(t, metrics.active_ms)}</dd>
-          <dt>{t('export.usage.waiting')}</dt>
-          <dd>{metrics === null ? unknown : spanText(t, metrics.waiting_ms)}</dd>
-          <dt>{t('export.usage.build')}</dt>
-          <dd>{durationMs === null ? unknown : spanText(t, durationMs)}</dd>
-          <dt>{t('export.usage.tokens')}</dt>
-          <dd>
-            {tokens !== null
-              ? t('export.fact.usageValue', {
-                  input: tokens.input.toLocaleString(language),
-                  output: tokens.output.toLocaleString(language),
-                })
-              : unknown}
-          </dd>
-          <dt>{t('export.usage.cost')}</dt>
-          <dd data-slot="usage-cost">
-            {metrics === null || metrics.cost_micro_usd === null ? unknown : formatCost(metrics.cost_micro_usd)}
-          </dd>
-          <dt>{t('export.usage.rebuilt')}</dt>
-          <dd>
-            {rebuiltCount === null
-              ? unknown
-              : rebuiltCount === 0
-                ? t('export.usage.rebuiltNone')
-                : t('export.usage.rebuiltValue', { count: rebuiltCount })}
-          </dd>
-        </dl>
-      </section>
-    );
-  },
-);
+}) {
+  const { t } = useLocale();
+  const unknown = t('export.fact.unknown');
+  const unsent = useActivityUnsent(videoId);
+  const { durationMs, rebuiltCount } = measured;
+  return (
+    <section id={id} data-slot="export-usage" className="export-section">
+      <h3 className="export-section__title">{t('export.usage.title')}</h3>
+      {unsent && <p role="status" className="export-muted">{t('export.usage.unsent')}</p>}
+      <dl className="export-facts">
+        <dt>{t('export.usage.active')}</dt>
+        <dd>{metrics === null ? unknown : spanText(t, metrics.active_ms)}</dd>
+        <dt>{t('export.usage.waiting')}</dt>
+        <dd>{metrics === null ? unknown : spanText(t, metrics.waiting_ms)}</dd>
+        <dt>{t('export.usage.build')}</dt>
+        <dd>{durationMs === null ? unknown : spanText(t, durationMs)}</dd>
+        <dt>{t('export.usage.cost')}</dt>
+        <dd data-slot="usage-cost">
+          {metrics === null || metrics.cost_micro_usd === null ? unknown : formatCost(metrics.cost_micro_usd)}
+        </dd>
+        <dt>{t('export.usage.rebuilt')}</dt>
+        <dd>
+          {rebuiltCount === null
+            ? unknown
+            : rebuiltCount === 0
+              ? t('export.usage.rebuiltNone')
+              : t('export.usage.rebuiltValue', { count: rebuiltCount })}
+        </dd>
+      </dl>
+    </section>
+  );
+}
 
 /** The credit lines a CC BY track needs next to the video. */
 export function Attribution({ view }: { view: VideoView }) {

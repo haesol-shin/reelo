@@ -1,9 +1,15 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 const WIDTHS = [
   { width: 1280, height: 800 },
   { width: 1920, height: 1080 },
 ] as const;
+
+async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path, animations: 'disabled' });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
 
 async function openStage(page: Page, label: string): Promise<void> {
   const menu = page.getByRole('button', { name: '단계 열기' });
@@ -67,21 +73,96 @@ test('test_14_the_whole_video_panel_fits_at_1280_and_1920', async ({ page }) => 
   }
 });
 
-test('test_9_the_voice_list_hides_the_scrollbar_and_shows_a_44_jump', async ({ page }) => {
-  await openEdit(page);
-  await openTab(page, '영상 전체');
-  for (const size of WIDTHS) {
+for (const size of WIDTHS) {
+  test(`test_voice_keeps_both_close_controls_and_only_shows_jump_on_overflow_at_${size.width}`, async ({ page }, testInfo) => {
     await page.setViewportSize(size);
-    await page.locator('[data-slot="voice-change"]').click();
+    await openEdit(page);
+    await openTab(page, '영상 전체');
+    const trigger = page.locator('[data-slot="voice-change"]');
     const dialog = page.getByRole('dialog', { name: '목소리 고르기' });
-    await expect(dialog).toBeVisible();
+    const cancel = dialog.getByRole('button', { name: '취소', exact: true });
+    const close = dialog.getByRole('button', { name: '닫기', exact: true });
+    await trigger.click();
+    await expect(dialog.locator('[data-slot="choice-select"]')).toHaveCount(7);
     const viewport = dialog.locator('.scroll-pane__viewport');
+    const jump = dialog.locator('.scroll-pane__jump .icon-button');
     await expectHiddenScrollbar(viewport);
-    await expectJump(dialog.locator('.scroll-pane__jump .icon-button'));
-    await dialog.getByRole('button', { name: '취소' }).click();
+    await expect.poll(() => viewport.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+    await expect(jump).toHaveCount(0);
+    await expect(close).toBeVisible();
+    await expect(cancel).toBeInViewport();
+    await capture(page, testInfo, 'voice-picker');
+
+    await dialog.getByRole('button', { pressed: false, name: '소희 (한국어)', exact: true }).click();
+    await close.click();
     await expect(dialog).toBeHidden();
-  }
-});
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(dialog.getByRole('button', { pressed: true, name: '기본 목소리', exact: true })).toBeVisible();
+
+    await page.setViewportSize({ ...size, height: 460 });
+    await expect.poll(() => viewport.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(1);
+    await expectJump(jump);
+    await cancel.click();
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test(`test_sound_effect_rows_name_the_item_and_both_window_controls_close_at_${size.width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(size);
+    await openEdit(page);
+    const trigger = page.locator('[data-slot="scene-form"]').getByRole('button', { name: '효과음', exact: true });
+    const dialog = page.getByRole('dialog', { name: '효과음 추가' });
+    const rows = dialog.getByRole('region', { name: '효과음 목록' }).getByRole('button');
+    await trigger.click();
+    await expect(rows.first()).toHaveText('팝');
+    await expect(dialog.getByRole('button', { name: '팝 추가', exact: true })).toHaveCount(0);
+    await capture(page, testInfo, 'sound-effect-picker');
+
+    await dialog.getByRole('button', { name: '효과음 창 닫기', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await dialog.getByRole('button', { name: '닫기', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await dialog.getByRole('button', { name: '팝', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await trigger.click();
+    await expect(dialog.getByRole('button', { name: '팝 지우기', exact: true })).toBeVisible();
+  });
+
+  test(`test_bgm_filter_keeps_rows_in_place_when_the_track_count_changes_at_${size.width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(size);
+    await openEdit(page);
+    await openTab(page, '영상 전체');
+    await page.locator('[data-slot="bgm-change"]').click();
+    const dialog = page.getByRole('dialog', { name: /곡 고르기$/u });
+    const mood = dialog.getByRole('combobox', { name: '분위기' });
+    const rows = dialog.locator('[data-slot="choice-row"]');
+    const positions = () => dialog.evaluate((node) => {
+      const body = node.querySelector('.dialog__scroll');
+      if (body === null) throw new Error('Missing BGM dialog body');
+      return Array.from(node.querySelectorAll('[data-slot="bgm-section"] .settings-row')).map((row) =>
+        Math.round(row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop),
+      );
+    });
+
+    await mood.click();
+    await page.getByRole('option', { name: '차분하게', exact: true }).click();
+    await expect(rows).toHaveCount(3);
+    const before = await positions();
+    expect(before.length).toBeGreaterThan(2);
+    await capture(page, testInfo, 'bgm-calm');
+
+    await mood.click();
+    await page.getByRole('option', { name: '장난스럽게', exact: true }).click();
+    await expect(rows).toHaveCount(2);
+    await expect.poll(positions).toEqual(before);
+    await capture(page, testInfo, 'bgm-playful');
+  });
+}
 
 test('test_9_the_voice_listen_and_pick_buttons_are_separate', async ({ page }) => {
   await openEdit(page);

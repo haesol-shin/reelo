@@ -70,7 +70,25 @@ if (!isSettingsBody(createVideoBody) || !isSettingsBody(confirmConceptBody)) {
   throw new Error('Fixture settings are missing');
 }
 const FIXTURE_SETTINGS = createVideoBody.settings;
-const PIXEL_MANIFEST = fixtureBody('getCatalogItem') as StyleManifest;
+const catalogFixture = fixtureBody('getCatalogItem') as StyleManifest;
+const PIXEL_MANIFEST: StyleManifest = {
+  ...catalogFixture,
+  rig: {
+    ...catalogFixture.rig,
+    slots: { ...catalogFixture.rig.slots, body: ['body_hero', 'body_round'] },
+  },
+  assets: [
+    ...catalogFixture.assets,
+    {
+      id: 'body_round',
+      kind: 'part',
+      slot: 'body',
+      file: 'sprites/body_round.json',
+      sha256: '2dc0617a3f96c548c1fb9b73f6fbc07c8bb8a97a4cceab5929083c5818ba3e75',
+      license_id: 'apache',
+    },
+  ],
+};
 const CONFIRM_SETTINGS = confirmConceptBody.settings;
 const NOW = '2026-01-01T00:00:00Z';
 

@@ -85,10 +85,6 @@ async function openStage(page: Page, stage: string): Promise<void> {
       if ((await page.locator('.top-bar-status__trigger').count()) > 0) {
         await page.locator('.top-bar-status__trigger').click();
         await page.getByRole('button', { name: '완성된 영상 보기' }).click();
-        // The usage view closes the card and keeps the result panel in place.
-        const card = page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
-        await card.getByRole('button', { name: '사용량 보기' }).click();
-        await expect(card).toBeHidden();
         return;
       }
       await page.locator('[data-slot="top-bar"] [data-slot="next-action"]').click();
@@ -151,9 +147,8 @@ async function waitForJob(page: Page, jobId: string): Promise<{ result: { artifa
   return job as never;
 }
 
-/** The finished video, shown in the page or in a dialog depending on the width. */
 function resultView(page: Page): Locator {
-  return page.getByRole('region', { name: '영상 결과' }).or(page.getByRole('dialog', { name: '영상' }));
+  return page.getByRole('dialog', { name: '영상을 다 만들었어요', exact: true });
 }
 
 async function reopenResult(page: Page): Promise<void> {
@@ -189,7 +184,7 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
   await test.step('the result plays with the captions the server holds', async () => {
     const first = await waitForJob(page, firstJob);
     firstFinal = first.result.artifacts.final;
-    // The button leaves the page on the export screen, which shows the result.
+    // The completed build opens the result dialog.
     await expect(resultView(page)).toBeVisible({ timeout: 60_000 });
     const video = resultView(page).locator('video');
     const stored = await readVideo(page, session.videoId);
@@ -201,14 +196,14 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
 
     const [movie] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'mp4 내려받기' }).click(),
+      resultView(page).getByRole('button', { name: 'mp4 내려받기' }).click(),
     ]);
     expect(movie.suggestedFilename()).toMatch(/\.mp4$/);
     expect(await movie.failure()).toBeNull();
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: '자막 내려받기' }).click(),
+      resultView(page).getByRole('button', { name: '자막 내려받기' }).click(),
     ]);
     const stream = await download.createReadStream();
     const chunks: Buffer[] = [];

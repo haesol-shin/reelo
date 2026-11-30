@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { capture } from '../support/capture';
 
 const SIDEBAR = 72;
 const SENTENCE = '커피를 고르는 세 가지 기준';
@@ -23,6 +24,46 @@ test('test_10a_first_screen_is_named_by_one_column_beside_the_sidebar', async ({
 
   expect(Math.abs(box.x + box.width / 2 - (SIDEBAR + (width - SIDEBAR) / 2))).toBeLessThanOrEqual(2);
 });
+
+for (const [width, height, x, y] of [[1280, 800, 340, 218], [1920, 1080, 660, 358]] as const) {
+  test(`test_10a_home_input_matches_canon_geometry_at_${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.locator('[data-slot="first-cards"] button')).toHaveCount(3);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const input = page.locator('[data-slot="first-screen"] [data-slot="composer"]');
+    const actual = await input.evaluate((box) => {
+      const bounds = box.getBoundingClientRect();
+      const textarea = box.querySelector('textarea')!;
+      const text = textarea.getBoundingClientRect();
+      const style = getComputedStyle(textarea);
+      return {
+        x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
+        radius: parseFloat(getComputedStyle(box).borderTopLeftRadius),
+        textLeft: text.left - bounds.left + parseFloat(style.paddingLeft),
+        textTop: text.top - bounds.top + parseFloat(style.paddingTop),
+      };
+    });
+    // The desktop seat in the first-screen design, recentered beside the same sidebar at 1280.
+    const expected = { x, y, width: 672, height: 114, radius: 24, textLeft: 20, textTop: 17 };
+    const measurements = Object.entries(expected).map(([key, target]) => {
+      const value = actual[key as keyof typeof actual];
+      return { key, target, value, delta: value - target };
+    });
+    await testInfo.attach(`home-geometry-${width}.json`, {
+      body: JSON.stringify(measurements, null, 2), contentType: 'application/json',
+    });
+    if (testInfo.project.use.browserName === 'chromium') {
+      const name = `home-input-${width}.png`;
+      const path = testInfo.outputPath(name);
+      await capture(page, testInfo, path);
+      await testInfo.attach(name, { path, contentType: 'image/png' });
+    }
+    for (const { key, delta } of measurements) {
+      expect(Math.abs(delta), key).toBeLessThanOrEqual(2);
+    }
+  });
+}
 
 test('test_10a_the_input_and_card_row_share_the_672_line', async ({ page }) => {
   await page.goto('/');

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { capture } from '../support/capture';
+import { dragSecond, keyboardMoveUp } from '../support/reorder';
 
 const WIDTHS = [
   { width: 1280, height: 800 },
@@ -352,25 +353,72 @@ test('test_fx12_the_aimed_scene_takes_the_grey_card_a_label_and_a_hint_and_the_r
   await expect(direction).toHaveCount(0);
 });
 
-test('test_2_a_focused_line_shows_one_grey_border_around_the_whole_box_with_its_seconds', async ({ page }) => {
-  const screen = await openScript(page);
-  const card = sceneCards(screen).first();
-  const row = card.locator('.script-line-row').first();
-
-  await firstLine(card).focus();
-
-  const sign = await row.evaluate((el) => {
-    const style = getComputedStyle(el);
-    const input = getComputedStyle(el.querySelector('textarea')!);
-    return { style: style.outlineStyle, color: style.outlineColor, inputStyle: input.outlineStyle };
+function fieldStyle(field: Locator) {
+  return field.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return {
+      fill: style.backgroundColor,
+      radius: style.borderRadius,
+      border: style.border,
+      outline: style.outlineStyle,
+      outlineColor: style.outlineColor,
+      offset: style.outlineOffset,
+    };
   });
-  expect(sign.style).toBe('solid');
-  expect(sign.color).not.toBe('rgb(49, 130, 246)');
-  expect(sign.inputStyle).toBe('none');
-  const rowBox = (await row.boundingBox())!;
-  const seconds = (await row.locator('[data-slot="script-line-seconds"]').boundingBox())!;
-  expect(seconds.x + seconds.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
-});
+}
+
+for (const size of WIDTHS) {
+  test(`test_script_line_uses_the_text_field_surface_and_keyboard_ring_at_${size.width}`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const screen = await openScript(page, size);
+    const card = sceneCards(screen).first();
+    const input = firstLine(card);
+    const row = card.locator('.script-line-row').first();
+    const rest = await fieldStyle(row);
+    await input.click();
+    const pointer = await fieldStyle(row);
+    expect(pointer.outline).toBe('none');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(input).toBeFocused();
+    const keyboard = await fieldStyle(row);
+    expect(keyboard.outline).toBe('solid');
+    expect(keyboard.outlineColor).toBe('rgb(49, 130, 246)');
+    await capture(page, testInfo, testInfo.outputPath(`script-line-focus-${size.width}.png`));
+
+    const rowBox = (await row.boundingBox())!;
+    const seconds = (await row.locator('[data-slot="script-line-seconds"]').boundingBox())!;
+    expect(seconds.x + seconds.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+
+    await page.goto('/src/gallery/index.html?group=text-field');
+    const field = page.locator('.text-field__input').first();
+    await expect(field).toBeVisible();
+    expect(await fieldStyle(field)).toEqual(rest);
+    await field.click();
+    expect(await fieldStyle(field)).toEqual(pointer);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(field).toBeFocused();
+    expect(await fieldStyle(field)).toEqual(keyboard);
+    await expect(page.locator('.text-field__input:disabled')).toHaveCSS('cursor', 'default');
+  });
+
+  test(`test_rewrite_band_moves_along_the_working_card_at_${size.width}`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const screen = await openScript(page, size);
+    const card = sceneCards(screen).first();
+    await askAiToFix(page, card);
+
+    const band = card.locator('.script-rewrite-band rect');
+    await expect(band).toBeVisible();
+    await expect(band).toHaveCSS('stroke', 'rgb(27, 100, 218)');
+    const dashOffset = () => band.evaluate((node) => getComputedStyle(node).strokeDashoffset);
+    const initial = await dashOffset();
+    await expect.poll(dashOffset).not.toBe(initial);
+    await capture(page, testInfo, testInfo.outputPath(`script-rewrite-band-${size.width}.png`));
+    await expect(card.locator('[data-slot="script-working"]')).toBeVisible();
+  });
+}
 
 test('test_5_a_added_line_is_deleted_and_the_top_bar_undo_brings_it_back', async ({ page }) => {
   const screen = await openScript(page);
@@ -387,21 +435,37 @@ test('test_5_a_added_line_is_deleted_and_the_top_bar_undo_brings_it_back', async
   await expect(lines).toHaveCount(count + 1);
 });
 
-test('test_6_a_line_grip_reorders_the_lines_of_one_scene', async ({ page }) => {
-  const screen = await openScript(page);
-  const card = sceneCards(screen).first();
-  const lines = card.locator('[data-slot="script-line-input"]');
-  const before = await lines.evaluateAll((nodes) => nodes.map((node) => (node as HTMLTextAreaElement).value));
+for (const size of WIDTHS) {
+  test(`test_pointer_and_keyboard_reorder_whole_script_scenes_at_${size.width}`, async ({ page }, testInfo) => {
+    const screen = await openScript(page, size);
+    const cards = sceneCards(screen);
+    const grips = cards.locator('[data-slot="script-grip"]');
+    const first = (await cards.first().getAttribute('data-scene-id'))!;
+    const second = (await cards.nth(1).getAttribute('data-scene-id'))!;
+    await dragSecond(page, cards, grips.first(), testInfo, `script-scenes-drag-${size.width}.png`);
+    await expect(cards.first()).toHaveAttribute('data-scene-id', second);
+    await expect(cards.nth(1)).toHaveAttribute('data-scene-id', first);
+    await keyboardMoveUp(page, cards.nth(1), grips.nth(1));
+    await expect(cards.first()).toHaveAttribute('data-scene-id', first);
+  });
 
-  await card
-    .getByRole('button', { name: '끌어서 장면 1 대사 1 순서 바꾸기', exact: true })
-    .dragTo(card.locator('[data-slot="script-line"]').nth(1));
-
-  await expect.poll(() => lines.evaluateAll((nodes) => nodes.map((node) => (node as HTMLTextAreaElement).value))).toEqual([
-    before[1],
-    before[0],
-  ]);
-});
+  test(`test_pointer_and_keyboard_reorder_script_lines_only_within_their_scene_at_${size.width}`, async ({ page }, testInfo) => {
+    const screen = await openScript(page, size);
+    const cards = sceneCards(screen);
+    const sceneIds = () => cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-scene-id')));
+    const before = await sceneIds();
+    const rows = cards.first().locator('[data-slot="script-line"]');
+    const grips = rows.locator('[data-slot="script-line-grip"]');
+    const first = (await rows.first().getAttribute('data-line-id'))!;
+    const second = (await rows.nth(1).getAttribute('data-line-id'))!;
+    await dragSecond(page, rows, grips.first(), testInfo, `script-lines-drag-${size.width}.png`);
+    await expect(rows.first()).toHaveAttribute('data-line-id', second);
+    await expect(rows.nth(1)).toHaveAttribute('data-line-id', first);
+    await keyboardMoveUp(page, rows.nth(1), grips.nth(1));
+    await expect(rows.first()).toHaveAttribute('data-line-id', first);
+    expect(await sceneIds()).toEqual(before);
+  });
+}
 
 test('test_8a_the_rewrite_review_applies_in_place_and_undoes_once', async ({ page }) => {
   const screen = await openScript(page);

@@ -147,6 +147,7 @@ function SfxPicker({
   onAdd,
   disabled,
   items,
+  trigger,
   children,
 }: {
   open: boolean;
@@ -154,6 +155,7 @@ function SfxPicker({
   onAdd: (item: CatalogItem) => void;
   disabled: boolean;
   items: readonly CatalogItem[];
+  trigger: ReactElement;
   children: ReactNode;
 }) {
   const { t, language } = useLocale();
@@ -161,17 +163,18 @@ function SfxPicker({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
+      trigger={trigger}
       title={t('edit.sfx.title')}
-      description={t('audio.sfx.rule')}
-      label={t('edit.sfx.title')}
+      description={t('edit.sfx.hint')}
+      className="sfx-picker"
       actions={<DialogClose render={<Button variant="secondary">{t('edit.sfx.close')}</Button>} />}
     >
       <DialogClose
         render={
           <CloseButton
-            label={t('edit.sfx.close')}
+            label={t('edit.sfx.closeWindow')}
             data-slot="sfx-close"
-            className="absolute -top-3 -right-3"
+            className="sfx-picker__close focus-ring--inset"
           />
         }
       />
@@ -187,9 +190,9 @@ function SfxPicker({
                 type="button"
                 disabled={disabled}
                 onClick={() => onAdd(item)}
-                className="focus-ring flex min-h-11 items-center justify-between rounded-[var(--radius-row)] px-3 text-left text-[15px] text-[var(--text)] hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:text-[var(--text-disabled)]"
+                className="focus-ring flex min-h-11 items-center justify-between rounded-[var(--radius-row)] px-3 text-left text-[15px] text-[var(--text)] hover:bg-[var(--surface-muted)] disabled:text-[var(--text-disabled)]"
               >
-                <span>{t('edit.sfx.add', { name: item.label[language] })}</span>
+                <span>{item.label[language]}</span>
                 <Music aria-hidden size={16} className="text-[var(--text-muted)]" />
               </button>
             ))
@@ -408,52 +411,52 @@ function SceneForm({ edit, scene, host }: { edit: EditValue; scene: Scene; host:
                   </button>
                 }
               />
-              <button
-                type="button"
-                aria-label={t('edit.scene.sfx')}
-                aria-haspopup="dialog"
-                className="field-trigger field-trigger--named edit-scene-field hit-area focus-ring"
-                disabled={noVisual || edit.busy}
-                onClick={() => setPickerOpen(true)}
+              <SfxPicker
+                open={pickerOpen}
+                onOpenChange={setPickerOpen}
+                disabled={cues.length >= 2 || edit.busy}
+                items={edit.sfx}
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={t('edit.scene.sfx')}
+                    className="field-trigger field-trigger--named edit-scene-field hit-area focus-ring"
+                    disabled={noVisual || edit.busy}
+                  >
+                    {fieldContent(t('edit.scene.sfx'), cues.length === 0 ? t('edit.change.none') : sfxNames)}
+                  </button>
+                }
+                onAdd={(item) => {
+                  if (cues.length >= 2) return;
+                  edit.addSfx(scene.id, item);
+                  setPickerOpen(false);
+                }}
               >
-                {fieldContent(t('edit.scene.sfx'), cues.length === 0 ? t('edit.change.none') : sfxNames)}
-              </button>
+                <ul className="edit-cues">
+                  {cues.map((cue, index) => {
+                    const name = labelFor(t, 'edit.sfx.name', cue.sfx_id.id);
+                    return (
+                      <li key={`${cue.sfx_id.id}-${index}`}>
+                        <Music aria-hidden size={16} />
+                        <span className="truncate">{name}</span>
+                        <IconButton
+                          size="compact"
+                          label={t('edit.scene.sfxRemove', { name })}
+                          onClick={() => apply({ kind: 'sfx', cues: cues.filter((entry) => entry !== cue) })}
+                        >
+                          <Trash2 aria-hidden size={16} />
+                        </IconButton>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="edit-cues-note">{cues.length === 0 ? t('edit.scene.sfxEmpty') : t('edit.scene.sfxLimit')}</p>
+              </SfxPicker>
             </>
           }
         />
       </Swept>
 
-      <SfxPicker
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        disabled={cues.length >= 2 || edit.busy}
-        items={edit.sfx}
-        onAdd={(item) => {
-          if (cues.length >= 2) return;
-          edit.addSfx(scene.id, item);
-          setPickerOpen(false);
-        }}
-      >
-        <ul className="edit-cues">
-          {cues.map((cue, index) => {
-            const name = labelFor(t, 'edit.sfx.name', cue.sfx_id.id);
-            return (
-              <li key={`${cue.sfx_id.id}-${index}`}>
-                <Music aria-hidden size={16} />
-                <span className="truncate">{name}</span>
-                <IconButton
-                  size="compact"
-                  label={t('edit.scene.sfxRemove', { name })}
-                  onClick={() => apply({ kind: 'sfx', cues: cues.filter((entry) => entry !== cue) })}
-                >
-                  <Trash2 aria-hidden size={16} />
-                </IconButton>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="edit-cues-note">{cues.length === 0 ? t('edit.scene.sfxEmpty') : t('edit.scene.sfxLimit')}</p>
-      </SfxPicker>
     </div>
   );
 }

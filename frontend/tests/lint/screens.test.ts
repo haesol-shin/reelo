@@ -97,24 +97,13 @@ describe('screens use the approved parts', () => {
     }
   });
 
-  test('test_23_script_jump_control_takes_the_secondary_button_state_colors', () => {
-    const button = readSrc('components/Button/Button.css');
-    const script = readSrc('features/script/script.css');
-    const jump = '.script-document-pane .scroll-pane__jump .icon-button';
+  test('test_23_scroll_jump_control_has_one_style_shared_by_every_screen', () => {
+    const pane = readSrc('components/ScrollPane/ScrollPane.css');
+    const rest = declarationsOf(pane, '.scroll-pane__jump .icon-button');
+    expect(rest['box-shadow']).toBe('var(--shadow-float)');
 
-    const secondary = declarationsOf(button, '.button--secondary');
-    const hover = declarationsOf(button, ".button--secondary:hover:not(:disabled),\n.button--secondary[data-force-state~='hover']:not(:disabled)");
-    const pressed = declarationsOf(button, ".button--secondary:active:not(:disabled),\n.button--secondary[data-force-state~='pressed']:not(:disabled)");
-
-    const rest = declarationsOf(script, jump);
-    expect(rest.background).toBe(secondary.background);
-    expect(rest['border-color']).toBe(secondary['border-color']);
-    expect(rest.color).toBe(secondary.color);
-    expect(declarationsOf(script, `${jump}:hover:not(:disabled)`).background).toBe(hover.background);
-    expect(declarationsOf(script, `${jump}:active:not(:disabled)`).background).toBe(pressed.background);
-
-    // The script cards sit on the part's grey; the jump control must not match it.
-    const card = declarationsOf(script, '.script-card');
-    expect(rest.background).not.toBe(card.background);
+    for (const path of screenFiles(['.css'])) {
+      expect(readFileSync(path, 'utf8'), relative(SRC, path)).not.toContain('scroll-pane__jump');
+    }
   });
 });

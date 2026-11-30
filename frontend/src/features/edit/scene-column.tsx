@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 
 import { Card } from '@/components/Card/Card';
 import { IconButton } from '@/components/IconButton/IconButton';
+import { ReorderGrip, SortableItem, SortableList } from '@/components/ReorderList/ReorderList';
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
@@ -32,64 +33,65 @@ function SceneCard({
         src={artifactUrl(picture.id)}
         alt=""
         className="h-full w-full object-cover"
+        draggable={false}
       />
     );
 
   return (
-    <div
-      data-slot="scene-card"
-      data-scene-id={scene.id}
-      className="relative shrink-0 self-start"
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', scene.id);
-      }}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        event.preventDefault();
-        const moved = event.dataTransfer.getData('text/plain');
-        if (moved !== '' && moved !== scene.id) {
-          edit.requestReorderTo(moved, index);
-        }
-      }}
-    >
-      <Card
-        variant="scene"
-        label={scene.beat_label}
-        media={media}
-        number={number}
-        duration={t('edit.scene.estimated', { seconds: estimatedSeconds(scene) })}
-        selected={selected}
-        busy={edit.phase === 'stills'}
-        busyLabel={t('edit.scene.busy')}
-        onClick={() => edit.selectScene(scene.id)}
-        className={compact ? 'w-24' : 'edit-scene-card'}
-      />
-      {edit.unseen.includes(scene.id) ? (
-        <span
-          data-slot="scene-unseen"
-          aria-hidden="true"
-          className="absolute top-3 left-10 size-[10px] rounded-[var(--radius-pill)] bg-[var(--emphasis)]"
-        />
-      ) : null}
-      <IconButton
-        size="24"
-        label={t('edit.scene.deleteLabel', { number })}
-        onClick={() => edit.requestDelete(scene.id)}
-        className="scene-delete"
-      >
-        <Trash2 aria-hidden size={14} />
-      </IconButton>
-      {/* This mark follows the selection even when none of the pictures are ready. */}
-      {selected ? (
-        <span
-          aria-hidden="true"
-          data-slot="scene-selected"
-          className="edit-scene-selection pointer-events-none absolute inset-0 rounded-[var(--radius-content)] p-1"
-        />
-      ) : null}
-    </div>
+    <SortableItem id={scene.id} disabled={edit.scenes.length < 2}>
+      {({ setNodeRef, style, dragging, grip }) => (
+        <div
+          ref={setNodeRef}
+          style={style}
+          data-row-state={dragging ? 'dragging' : undefined}
+          data-slot="scene-card"
+          data-scene-id={scene.id}
+          className="relative isolate shrink-0 self-start"
+        >
+          <Card
+            variant="scene"
+            label={scene.beat_label}
+            media={media}
+            number={number}
+            duration={t('edit.scene.estimated', { seconds: estimatedSeconds(scene) })}
+            selected={selected}
+            busy={edit.phase === 'stills'}
+            busyLabel={t('edit.scene.busy')}
+            onClick={() => edit.selectScene(scene.id)}
+            className={compact ? 'w-24' : 'edit-scene-card'}
+          />
+          <ReorderGrip
+            {...grip}
+            aria-label={t('edit.scene.grip', { number })}
+            data-slot="edit-scene-grip"
+            className="absolute top-0 right-0"
+          />
+          {edit.unseen.includes(scene.id) ? (
+            <span
+              data-slot="scene-unseen"
+              aria-hidden="true"
+              className="absolute top-3 left-10 size-[10px] rounded-[var(--radius-pill)] bg-[var(--emphasis)]"
+            />
+          ) : null}
+          <IconButton
+            size="24"
+            label={t('edit.scene.deleteLabel', { number })}
+            onClick={() => edit.requestDelete(scene.id)}
+            className="scene-delete"
+          >
+            <Trash2 aria-hidden size={14} />
+          </IconButton>
+          {/* This mark follows the selection even when none of the pictures are ready. */}
+          {selected ? (
+            <span
+              aria-hidden="true"
+              data-slot="scene-selected"
+              className="edit-scene-selection pointer-events-none absolute inset-0 rounded-[var(--radius-content)] p-1"
+            />
+          ) : null}
+        </div>
+      )}
+    </SortableItem>
   );
 }
 
@@ -104,15 +106,17 @@ export function SceneColumn({ edit }: { edit: EditValue }) {
         <span>{t('edit.scene.list')}</span>
       </h2>
       <ScrollPane label={t('edit.scene.list')} jumpLabel={t('shell.scroll.jump')} className="-ml-1 min-h-0 flex-1">
-        <div className="flex flex-col gap-2">
-          {edit.scenes.length === 0 ? (
-            <p className="text-[15px] text-[var(--text-muted)]">{t('edit.scene.empty')}</p>
-          ) : (
-            edit.scenes.map((scene, index) => (
-              <SceneCard key={scene.id} scene={scene} index={index} edit={edit} compact={false} />
-            ))
-          )}
-        </div>
+        <SortableList ids={edit.scenes.map((scene) => scene.id)} onMove={edit.requestReorderTo}>
+          <div className="flex flex-col gap-2">
+            {edit.scenes.length === 0 ? (
+              <p className="text-[15px] text-[var(--text-muted)]">{t('edit.scene.empty')}</p>
+            ) : (
+              edit.scenes.map((scene, index) => (
+                <SceneCard key={scene.id} scene={scene} index={index} edit={edit} compact={false} />
+              ))
+            )}
+          </div>
+        </SortableList>
       </ScrollPane>
       <div className="flex justify-start pl-[26px]">
         <IconButton label={t('edit.scene.add')} onClick={edit.requestAdd}>
@@ -126,23 +130,25 @@ export function SceneColumn({ edit }: { edit: EditValue }) {
 export function SceneStrip({ edit }: { edit: EditValue }) {
   const { t } = useLocale();
   return (
-    <div
-      data-slot="scene-strip"
-      aria-label={t('edit.scene.list')}
-      className="flex w-full shrink-0 items-center gap-2 overflow-x-auto p-2 md:hidden"
-    >
-      {edit.scenes.length === 0 ? (
-        <p className="shrink-0 px-1 text-[15px] text-[var(--text-muted)]">{t('edit.scene.empty')}</p>
-      ) : (
-        edit.scenes.map((scene, index) => (
-          <div key={scene.id} className="shrink-0">
-            <SceneCard scene={scene} index={index} edit={edit} compact />
-          </div>
-        ))
-      )}
-      <IconButton label={t('edit.scene.add')} onClick={edit.requestAdd} className="shrink-0">
-        <Plus aria-hidden size={20} />
-      </IconButton>
-    </div>
+    <SortableList ids={edit.scenes.map((scene) => scene.id)} onMove={edit.requestReorderTo} horizontal>
+      <div
+        data-slot="scene-strip"
+        aria-label={t('edit.scene.list')}
+        className="flex w-full shrink-0 items-center gap-2 overflow-x-auto p-2 md:hidden"
+      >
+        {edit.scenes.length === 0 ? (
+          <p className="shrink-0 px-1 text-[15px] text-[var(--text-muted)]">{t('edit.scene.empty')}</p>
+        ) : (
+          edit.scenes.map((scene, index) => (
+            <div key={scene.id} className="shrink-0">
+              <SceneCard scene={scene} index={index} edit={edit} compact />
+            </div>
+          ))
+        )}
+        <IconButton label={t('edit.scene.add')} onClick={edit.requestAdd} className="shrink-0">
+          <Plus aria-hidden size={20} />
+        </IconButton>
+      </div>
+    </SortableList>
   );
 }

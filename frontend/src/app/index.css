@@ -24,3 +24,13 @@ body {
 #root {
   height: 100dvh;
 }
+
+[data-slot='stage-scroll'] > .scroll-pane__content {
+  min-height: 100%;
+}
+
+@media (min-width: 48rem) {
+  [data-slot='stage-scroll'] > .scroll-pane__content {
+    height: 100%;
+  }
+}

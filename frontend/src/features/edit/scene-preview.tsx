@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Film, Maximize } from 'lucide-react';
 
+import { Button } from '@/components/Button/Button';
 import { CloseButton } from '@/components/CloseButton/CloseButton';
 import { Dialog, DialogClose } from '@/components/Dialog/Dialog';
 import { PlaybackControls } from '@/components/PlaybackControls/PlaybackControls';
@@ -203,6 +204,7 @@ export function ScenePreview({ edit, collapsed }: { edit: EditValue; collapsed: 
           title={t('edit.preview.title')}
           description={scene === null ? t('edit.preview.noScene') : scene.beat_label}
           label={t('edit.preview.title')}
+          actions={<DialogClose render={<Button variant="secondary">{t('edit.preview.close')}</Button>} />}
           trigger={
             <IconButton label={t('edit.preview.expand')} className="edit-preview-expand absolute right-0">
               <Maximize aria-hidden size={20} />

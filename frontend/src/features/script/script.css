@@ -52,26 +52,6 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   --scroll-pane-floor: calc(var(--size-control) + var(--space-16) + var(--space-24));
 }
 
-/*
- * The jump control floats over the white cards, so it takes the secondary
- * button's state colors to read as a button.
- */
-.script-document-pane .scroll-pane__jump .icon-button {
-  background: var(--background);
-  border-color: var(--background);
-  color: var(--foreground);
-}
-
-.script-document-pane .scroll-pane__jump .icon-button:hover:not(:disabled) {
-  background: var(--state-hover-gray);
-  border-color: var(--state-hover-gray);
-}
-
-.script-document-pane .scroll-pane__jump .icon-button:active:not(:disabled) {
-  background: var(--state-pressed-gray);
-  border-color: var(--state-pressed-gray);
-}
-
 /* The head row rides outside the scroll area, with no line under it. */
 .script-head {
   padding: var(--layout-gutter) var(--layout-gutter) 0;
@@ -157,6 +137,11 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   background: var(--surface);
 }
 
+.script-scene[data-row-state='dragging'] .script-card,
+.script-line[data-row-state='dragging'] .script-line-row {
+  box-shadow: var(--shadow-float);
+}
+
 /* The ring stays around the card while it works, and the band travels over it. */
 .script-card[data-working='true'] {
   border-color: var(--emphasis);
@@ -229,27 +214,8 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   margin-inline-start: var(--space-8);
 }
 
-.script-grip {
-  display: inline-flex;
-  width: var(--part-grip);
-  height: var(--size-control);
-  align-items: center;
-  justify-content: center;
+.script-scene-grip {
   margin-inline-end: calc(var(--space-4) * -1);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--sub);
-  cursor: grab;
-}
-
-.script-grip:hover {
-  background: var(--state-hover-gray);
-  color: var(--foreground);
-}
-
-.script-grip:active {
-  cursor: grabbing;
 }
 
 .script-lines {
@@ -261,6 +227,7 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
 
 /* The line grip sits in the scene grip's column; the box starts at the same edge as the head's tools. */
 .script-line {
+  position: relative;
   display: grid;
   grid-template-columns: var(--part-grip) minmax(0, 1fr);
   column-gap: var(--space-8);
@@ -271,34 +238,21 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   grid-column: 2;
 }
 
-.script-line-grip {
+.script-line > .script-line-grip {
   align-self: start;
-  height: var(--script-line-h);
-  margin-inline-end: 0;
-}
-
-.script-line-grip:disabled {
-  color: var(--disabled-foreground);
-  cursor: default;
-}
-
-.script-line-grip:disabled:hover {
-  background: transparent;
+  margin-block: calc((var(--script-line-h) - var(--size-control)) / 2);
 }
 
 /* The grey line box holds the text and, at its right end, the line's seconds and delete. */
 .script-line-row {
   display: flex;
   align-items: flex-start;
-  padding-inline-end: var(--space-4);
-  border-radius: var(--radius-content);
-  background: var(--card);
+  padding-inline-end: calc(var(--space-4) - var(--part-hairline));
 }
 
-/* One sign for the whole box: the same grey border as the other text boxes, never the blue ring. */
-.script-line-row:has(.script-line-input:focus) {
-  outline: var(--part-hairline) solid var(--sub);
-  outline-offset: calc(var(--part-hairline) * -1);
+.script-line-row > * {
+  /* Keep the existing row height with the shared field border. */
+  margin-block: calc(var(--part-hairline) * -1);
 }
 
 .script-line-input {
@@ -307,9 +261,9 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   min-width: 0;
   min-height: var(--script-line-h);
   padding-block: calc(var(--space-12) / 2);
-  padding-inline: var(--space-12);
+  padding-inline: calc(var(--space-12) - var(--part-hairline));
   border: 0;
-  border-radius: var(--radius-content);
+  border-radius: inherit;
   background: transparent;
   color: var(--foreground);
   font-family: var(--font-family-sans);
@@ -346,7 +300,7 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
 
 .script-seconds {
   flex: none;
-  margin-block-start: calc((var(--script-line-h) - var(--line-height-small)) / 2);
+  margin-block-start: calc((var(--script-line-h) - var(--line-height-small)) / 2 - var(--part-hairline));
   margin-inline-end: var(--space-8);
   color: var(--sub);
   font-size: var(--font-size-small);
@@ -357,7 +311,7 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
 .script-line-delete {
   flex: none;
   margin-inline-start: auto;
-  margin-block-start: calc((var(--script-line-h) - var(--part-move)) / 2);
+  margin-block-start: calc((var(--script-line-h) - var(--part-move)) / 2 - var(--part-hairline));
 }
 
 /*
@@ -482,36 +436,29 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
 }
 
 /* The working card carries a band that travels around its edge. */
-@property --script-band {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
-.script-card[data-working='true']::before {
-  content: '';
+.script-rewrite-band {
   position: absolute;
   inset: calc(var(--part-hairline) * -1);
-  padding: var(--focus-width);
-  border-radius: inherit;
-  background: conic-gradient(
-    from var(--script-band),
-    transparent 0deg 300deg,
-    var(--progress) 340deg,
-    transparent 360deg
-  );
+  z-index: 1;
+  width: calc(100% + var(--focus-width));
+  height: calc(100% + var(--focus-width));
   pointer-events: none;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
+}
+
+.script-rewrite-band rect {
+  x: var(--part-hairline);
+  y: var(--part-hairline);
+  width: calc(100% - var(--focus-width));
+  height: calc(100% - var(--focus-width));
+  rx: var(--radius-surface);
+  stroke: var(--progress);
+  stroke-width: var(--focus-width);
+  stroke-dasharray: 20 80;
   animation: script-band calc(var(--motion-panel-duration) * 7) linear infinite;
 }
 
 @keyframes script-band {
-  to {
-    --script-band: 360deg;
-  }
+  to { stroke-dashoffset: -100; }
 }
 
 /* The step action floats over the document with no band, as the canon draws it. */
@@ -556,7 +503,7 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .script-card[data-working='true']::before {
+  .script-rewrite-band rect {
     animation: none;
   }
 }

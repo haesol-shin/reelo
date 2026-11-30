@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 
 import { useEditOptional, type EditValue } from '@/features/edit/edit-context';
 import { EditNoticeToast } from '@/features/edit/edit-notice';
@@ -8,6 +8,8 @@ import { precheckFindsProblem } from '@/features/export/model';
 import { claimAutoStart, rearmAutoStart, useExportSession, useExportState } from '@/features/export/store';
 import { PrepareNotice } from '@/features/runtime/prepare-notice';
 import { Notice } from '@/components/Notice/Notice';
+import { ReorderMessagesContext, type ReorderMessages } from '@/components/ReorderList/ReorderList';
+import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { StageScrollProvider } from '@/shared/lib/stage-scroll';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { cn } from '@/shared/lib/utils';
@@ -174,6 +176,13 @@ export function AppShell({
   children: ReactNode;
 }) {
   const { t } = useLocale();
+  const reorderMessages = useMemo<ReorderMessages>(() => ({
+    instructions: t('shell.reorder.instructions'),
+    pickedUp: (position, total) => t('shell.reorder.pickedUp', { position, total }),
+    movedTo: (position, total) => t('shell.reorder.movedTo', { position, total }),
+    droppedAt: (position, total) => t('shell.reorder.droppedAt', { position, total }),
+    cancelled: t('shell.reorder.cancelled'),
+  }), [t]);
   const { inset, keyboardOpen } = useViewportInsets();
   const [scrolled, setScrolled] = useState(false);
   const [myVideosOpen, setMyVideosOpen] = useState(false);
@@ -199,6 +208,7 @@ export function AppShell({
   };
 
   return (
+    <ReorderMessagesContext.Provider value={reorderMessages}>
     <ShellViewProvider value={view}>
       <ToastAnchor.Provider value={work}>
       <EditBridge key={videoId} active={view === 'edit' || view === 'export'} previewOnEntry={view === 'edit'} videoId={videoId}>
@@ -295,14 +305,22 @@ export function AppShell({
                 // both sides so the face sits in the middle of the room beside the chat.
                 style={stage === null ? undefined : { maxWidth: view === 'edit' ? EDIT_STAGE_MAX_WIDTH : STAGE_MAX_WIDTH }}
               >
-                <div
-                  key={view === 'edit' ? 'edit' : 'stage'}
-                  data-slot="stage-scroll"
-                  className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-                  onScroll={onScroll}
-                >
-                  <StageScrollProvider scrolled={scrolled}>{children}</StageScrollProvider>
-                </div>
+                {stage === 'edit' || stage === 'export' ? (
+                  <ScrollPane
+                    key={stage}
+                    className="min-h-0 flex-1"
+                    viewportSlot="stage-scroll"
+                    label={t(`shell.stage.${stage}`)}
+                    jumpLabel={t('shell.scroll.jump')}
+                    onScroll={onScroll}
+                  >
+                    <StageScrollProvider scrolled={scrolled}>{children}</StageScrollProvider>
+                  </ScrollPane>
+                ) : (
+                  <div data-slot="stage-scroll" className="flex min-h-0 flex-1 flex-col">
+                    <StageScrollProvider scrolled={false}>{children}</StageScrollProvider>
+                  </div>
+                )}
                 {stage !== null && composer !== null ? (
                   <div data-slot="composer-dock" className="shrink-0 px-3 pb-3 md:hidden">
                     {composer}
@@ -315,5 +333,6 @@ export function AppShell({
       </EditBridge>
       </ToastAnchor.Provider>
     </ShellViewProvider>
+    </ReorderMessagesContext.Provider>
   );
 }

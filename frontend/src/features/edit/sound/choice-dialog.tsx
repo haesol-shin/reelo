@@ -43,6 +43,7 @@ export function ChoiceDialog({
   trigger,
   details,
   showList = true,
+  listHeight,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -62,6 +63,8 @@ export function ChoiceDialog({
   trigger: ReactElement;
   details?: ReactNode;
   showList?: boolean;
+  /** Reserve the same area when a filter changes the number of rows. */
+  listHeight?: string;
 }) {
   const { t } = useLocale();
   const [draft, setDraft] = useState({ current, picked: null as string | null });
@@ -90,7 +93,7 @@ export function ChoiceDialog({
       title={title}
       description={description}
       {...(label === title ? { label } : { labelledBy: nameId })}
-      className="choice-sheet"
+      className={cn('choice-sheet', details === undefined && 'choice-sheet--list-only')}
       container={container}
       actions={
         <>
@@ -124,42 +127,44 @@ export function ChoiceDialog({
         </Notice>
       )}
       {showList && (
-        <ScrollPane label={listLabel} jumpLabel={t('shell.scroll.jump')} className="max-h-72 min-h-0">
-          <ul className="flex flex-col" data-slot="choice-list">
-            {items.length === 0 ? (
-              <li className="px-3 py-2 text-[15px] text-[var(--text-muted)]">{emptyText}</li>
-            ) : (
-              items.map((item) => {
-                const active = item.id === selected;
-                const sounding = preview.playing === item.previewKey;
-                return (
-                  <li key={item.id} className="choice-row" data-slot="choice-row">
-                    <IconButton
-                      className={cn('choice-listen', active && 'choice-listen--current')}
-                      label={t(sounding ? 'audio.preview.stopNamed' : 'audio.preview.listenNamed', {
-                        name: item.label,
-                      })}
-                      data-slot="choice-listen"
-                      onClick={() => preview.toggle(item.previewKey, item.loadPreview)}
-                    >
-                      {sounding ? <Square aria-hidden fill="currentColor" /> : <Play aria-hidden fill="currentColor" className="play-glyph" />}
-                    </IconButton>
-                    <button
-                      type="button"
-                      aria-pressed={active}
-                      data-slot="choice-select"
-                      onClick={() => setDraft({ current, picked: item.id })}
-                      className="choice-select focus-ring"
-                    >
-                      <span className="truncate">{item.label}</span>
-                      {active ? <Check aria-hidden size={20} className="shrink-0" /> : null}
-                    </button>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </ScrollPane>
+        <div className="choice-sheet__list" style={listHeight === undefined ? undefined : { height: listHeight }}>
+          <ScrollPane label={listLabel} jumpLabel={t('shell.scroll.jump')} className="h-full">
+            <ul className="flex flex-col" data-slot="choice-list">
+              {items.length === 0 ? (
+                <li className="px-3 py-2 text-[15px] text-[var(--text-muted)]">{emptyText}</li>
+              ) : (
+                items.map((item) => {
+                  const active = item.id === selected;
+                  const sounding = preview.playing === item.previewKey;
+                  return (
+                    <li key={item.id} className="choice-row" data-slot="choice-row">
+                      <IconButton
+                        className={cn('choice-listen', active && 'choice-listen--current')}
+                        label={t(sounding ? 'audio.preview.stopNamed' : 'audio.preview.listenNamed', {
+                          name: item.label,
+                        })}
+                        data-slot="choice-listen"
+                        onClick={() => preview.toggle(item.previewKey, item.loadPreview)}
+                      >
+                        {sounding ? <Square aria-hidden fill="currentColor" /> : <Play aria-hidden fill="currentColor" className="play-glyph" />}
+                      </IconButton>
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        data-slot="choice-select"
+                        onClick={() => setDraft({ current, picked: item.id })}
+                        className="choice-select focus-ring"
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {active ? <Check aria-hidden size={20} className="shrink-0" /> : null}
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          </ScrollPane>
+        </div>
       )}
       {details === undefined ? null : <div className="mt-4">{details}</div>}
     </Dialog>

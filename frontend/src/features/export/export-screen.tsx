@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/Button/Button';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
@@ -11,7 +11,7 @@ import { flushActivity } from './activity';
 import { finalArtifactId, hasTokens, jobUsageMetrics, precheckFindsProblem } from './model';
 import { PrecheckPanel } from './precheck-panel';
 import { ResultCard } from './result-card';
-import { Attribution, ResultFacts, UsageSection } from './result-facts';
+import { Attribution } from './result-facts';
 import { ResultPlayer } from './result-player';
 import { SceneRail } from './scene-rail';
 import {
@@ -45,8 +45,7 @@ const GENERATION_STAGES: Partial<Record<NonNullable<Job['progress']['stage']>, s
  * finds something to look at or a start fails, otherwise it starts the making
  * by itself;
  * while a job runs it only says so (the progress belongs to the top bar of the
- * edit step) and once the mp4 is there it shows the player, the facts, the
- * time and usage, and the result card.
+ * edit step) and once the mp4 is there it shows the preview and result card.
  */
 export function ExportScreen({
   unseen,
@@ -75,7 +74,6 @@ export function ExportScreen({
 }) {
   const { t } = useLocale();
   const state = useExportState();
-  const usage = useRef<HTMLElement>(null);
   const [playerSeconds, setPlayerSeconds] = useState<number | null>(null);
   const [submission, setSubmission] = useState<'idle' | 'starting' | 'failed' | 'not-retryable'>('idle');
   const { videoId, phase } = state;
@@ -126,17 +124,12 @@ export function ExportScreen({
     void submit(() => onStart(view.video.revision));
   });
 
-  const showUsage = () => {
-    closeCard();
-    if (state.videoId !== null) flushActivity(state.videoId);
+  const refreshUsage = () => {
+    if (videoId !== null) flushActivity(videoId);
     refreshMetrics();
-    window.requestAnimationFrame(() => {
-      usage.current?.scrollIntoView?.({ block: 'center' });
-      usage.current?.focus();
-    });
   };
 
-  /** The card closes onto the edit screen's finished video, never onto this panel again. */
+  /** Dismissing the card always goes back to the finished edit view. */
   const returnToEdit = () => {
     closeCard();
     onEdit();
@@ -246,7 +239,7 @@ export function ExportScreen({
     <>
       <div className="export-actions export-actions--start">
         <Button
-          variant="secondary"
+          variant="ghost"
           disabled={state.preset === 'saving'}
           onClick={() => saveForNextVideo(name, onSavePreset)}
         >
@@ -273,43 +266,24 @@ export function ExportScreen({
           <div data-slot="export-main" className="export-main">
             <h2 className="export-title">{t('export.card.title')}</h2>
             <ResultPlayer artifactId={artifactId} estimateSeconds={estimated} onDuration={setPlayerSeconds} />
+            {state.cardOpen ? null : <Attribution view={view} />}
           </div>
-          <div data-slot="export-panel" className="export-panel">
-            <p className="export-muted">{t('export.card.description')}</p>
-            <ResultFacts
+          {state.cardOpen && (
+            <ResultCard
+              key={artifactId}
               view={view}
+              artifactId={artifactId}
               seconds={seconds}
               exact={exact}
               tokens={tokens}
-              onShowUsage={showUsage}
+              metrics={state.metrics}
+              measured={measured}
+              onDuration={setPlayerSeconds}
+              onClose={returnToEdit}
+              onShowUsage={refreshUsage}
+              nextVideoAction={nextVideoAction}
             />
-            <div className="export-actions export-actions--start">
-              <Button variant="secondary" onClick={onEdit}>
-                {t('export.toEdit')}
-              </Button>
-            </div>
-            <UsageSection ref={usage} videoId={view.video.id} metrics={state.metrics} measured={measured} tokens={tokens} />
-            <Attribution view={view} />
-            {state.cardOpen ? null : (
-              <section data-slot="export-next" className="export-section">
-                <h3 className="export-section__title">{t('export.next.title')}</h3>
-                {nextVideoAction}
-              </section>
-            )}
-          </div>
-          <ResultCard
-            open={state.cardOpen}
-            view={view}
-            artifactId={artifactId}
-            seconds={seconds}
-            exact={exact}
-            tokens={tokens}
-            onDuration={setPlayerSeconds}
-            onClose={returnToEdit}
-            onEdit={returnToEdit}
-            onShowUsage={showUsage}
-            nextVideoAction={state.cardOpen ? nextVideoAction : null}
-          />
+          )}
           <Toast open={state.preset === 'saved'} durationMs={3000} className="export-save-toast">
             {t('export.next.saved')}
           </Toast>

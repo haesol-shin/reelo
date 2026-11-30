@@ -15,23 +15,39 @@
   word-break: keep-all;
 }
 
-.text-field__input {
+.text-field__surface {
   box-sizing: border-box;
-  width: 100%;
-  min-width: var(--size-control);
-  height: var(--size-control);
-  padding-inline: calc(var(--size-control) / 2 - var(--part-hairline));
   border: var(--part-hairline) solid var(--input);
   border-radius: var(--radius-surface);
   background: var(--card);
-  color: var(--foreground);
-  font-family: inherit;
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-small);
   outline: none;
   transition:
     border-color var(--motion-state-duration) var(--motion-ease),
     outline-color var(--motion-state-duration) var(--motion-ease);
+}
+
+.text-field__surface:focus,
+.text-field__surface:has(.text-field__control:focus),
+.text-field[data-force-state~='focus-visible'] .text-field__surface {
+  border-color: var(--sub);
+}
+
+.text-field__surface:focus-visible:not([data-pointer-focus]),
+.text-field__surface:has(.text-field__control:focus-visible:not([data-pointer-focus])),
+.text-field[data-force-state~='focus-visible'] .text-field__surface {
+  outline: var(--focus-width) solid var(--ring);
+  outline-offset: var(--focus-offset-inset);
+}
+
+.text-field__input {
+  width: 100%;
+  min-width: var(--size-control);
+  height: var(--size-control);
+  padding-inline: calc(var(--size-control) / 2 - var(--part-hairline));
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
 }
 
 .text-field__input::placeholder {
@@ -42,15 +58,9 @@
   border-color: var(--destructive);
 }
 
-/* A text input matches :focus-visible on a mouse click too, so the input shows focus
-   with the border only, the same sign as the composer. */
-.text-field__input:focus,
-.text-field[data-force-state~='focus-visible'] .text-field__input {
-  border-color: var(--sub);
-}
-
 /* Focus keeps the error border; the error sign stays while the user edits the value. */
-.text-field__input[aria-invalid='true']:focus {
+.text-field__input[aria-invalid='true']:focus,
+.text-field[data-force-state~='focus-visible'] .text-field__input[aria-invalid='true'] {
   border-color: var(--destructive);
 }
 
@@ -58,7 +68,7 @@
   border-color: var(--border);
   background: var(--muted);
   color: var(--disabled-foreground);
-  cursor: not-allowed;
+  cursor: default;
 }
 
 .text-field__input:disabled::placeholder {
@@ -87,7 +97,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .text-field__input {
+  .text-field__surface {
     transition: none;
   }
 }

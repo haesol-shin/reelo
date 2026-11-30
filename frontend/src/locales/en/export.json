@@ -43,7 +43,6 @@
   "next.save": "Use these settings for the next video",
   "next.saved": "The next video starts with these settings.",
   "next.saving": "Saving",
-  "next.title": "Next video",
   "player.approx": "About {clock}",
   "player.label": "Video preview",
   "player.unavailable": "The video could not be played",
@@ -88,7 +87,6 @@
   "usage.rebuiltValue": "{count}",
   "usage.seconds": "{seconds}s",
   "usage.title": "Time and usage",
-  "usage.tokens": "Tokens",
   "usage.unsent": "Some time hasn’t been sent or confirmed.",
   "usage.waiting": "Time you waited"
 }

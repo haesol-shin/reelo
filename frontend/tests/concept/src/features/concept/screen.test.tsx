@@ -257,14 +257,51 @@ test('test_7_the_head_row_stays_outside_the_scrolling_column', () => {
   expect(column.contains(screen.getAllByRole('heading', { level: 2 })[0] ?? null)).toBe(true);
 });
 
-test('test_8_the_reference_entry_asks_for_a_video_file_or_a_link', async () => {
+test('test_8_reference_entry_submits_only_the_selected_video', async () => {
   renderConcept();
   fireEvent.click(screen.getByRole('button', { name: '참고 영상으로 채우기' }));
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.concept-dialog')!;
+  const picker = dialog.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  expect(picker.multiple).toBe(false);
+  expect(submit.disabled).toBe(true);
 
-  const field = await screen.findByRole('button', { name: 'send', hidden: true });
-  expect(field.getAttribute('data-placeholder')).toBe('참고 영상 파일이나 링크를 넣어 주세요');
-  fireEvent.click(field);
-  expect((await screen.findByRole('alert', { hidden: true })).textContent).toBe('참고 영상 파일이나 링크를 넣어 주세요.');
+  const first = new File(['video'], 'first.mp4', { type: 'video/mp4' });
+  const second = new File(['video'], 'second.mp4', { type: 'video/mp4' });
+  fireEvent.change(picker, { target: { files: [first, second] } });
+  expect(within(dialog).getByText(/한 개만/u)).toBeTruthy();
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(picker, { target: { files: [first] } });
+  fireEvent.change(picker, { target: { files: [second] } });
+  expect(within(dialog).getByText('second.mp4 · 참고 영상')).toBeTruthy();
+  expect(within(dialog).queryByText(/first.mp4/u)).toBeNull();
+  expect(submit.disabled).toBe(false);
+
+  fireEvent.submit(dialog.querySelector('form')!);
+  await waitFor(() => expect(dialog.isConnected).toBe(false));
+  expect(api.requests.filter((request) => request.method === 'submitReference')).toHaveLength(1);
+  expect(snapshot().document.attachments).toMatchObject([{ kind: 'reference', name: second.name }]);
+});
+
+test('test_8_reference_entry_submits_a_valid_link_only_after_consent', async () => {
+  renderConcept();
+  fireEvent.click(screen.getByRole('button', { name: '참고 영상으로 채우기' }));
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.concept-dialog')!;
+  const link = within(dialog).getByLabelText<HTMLInputElement>('참고 영상 링크');
+  const form = dialog.querySelector('form')!;
+  await waitFor(() => expect(link.disabled).toBe(false));
+
+  const url = 'https://www.youtube.com/watch?v=sample';
+  fireEvent.change(link, { target: { value: `${url}#section` } });
+  fireEvent.submit(form);
+  expect(api.requests.some((request) => request.method === 'submitReference')).toBe(false);
+
+  fireEvent.click(within(dialog).getByLabelText('위험을 확인했고 링크를 받는 데 동의해요.'));
+  fireEvent.submit(form);
+  await waitFor(() => expect(dialog.isConnected).toBe(false));
+  expect(api.requests.find((request) => request.method === 'submitReference')?.payload).toMatchObject({
+    attachment: { kind: 'link', url },
+  });
 });
 
 function group(name: string): HTMLElement {

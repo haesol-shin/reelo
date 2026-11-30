@@ -6,6 +6,22 @@ export function referenceWaitKey(phase: ConceptJob['referencePhase']): string | 
   return undefined;
 }
 
+/** The server's link download failures each have their own user-facing copy. */
+const LINK_FAILURES: Record<string, true> = {
+  download_blocked: true,
+  media_invalid_input: true,
+  download_too_large: true,
+  download_failed: true,
+  url_not_allowed: true,
+  link_disabled: true,
+};
+
+export function referenceLinkFailureKey(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return undefined;
+  const { code } = error;
+  return typeof code === 'string' && Object.hasOwn(LINK_FAILURES, code) ? `concept.composer.link.${code}` : undefined;
+}
+
 /** The locale's name for a settings value, falling back to the raw value. */
 export function valueLabel(value: unknown, t: (key: string) => string): string {
   if (value === null || value === undefined) return t('concept.value.none');

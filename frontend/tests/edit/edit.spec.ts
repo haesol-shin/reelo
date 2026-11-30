@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from '../support/capture';
+import { dragSecond, keyboardMoveUp } from '../support/reorder';
 
 const SCENE_COLUMN = '[data-slot="scene-column"]';
 const SCENE_CARD = '[data-slot="scene-card"]';
@@ -287,34 +288,32 @@ test('test_ed2_the_preview_close_control_is_the_shared_close_button', async ({ p
 });
 
 
-test('test_23_dragging_a_scene_card_elsewhere_asks_first_and_shows_the_new_order', async ({
-  page,
-}) => {
-  await openEdit(page);
-  const cards = page.locator(`${SCENE_COLUMN} ${SCENE_CARD}`);
-  await expect(cards.first()).toContainText('훅');
-  const dropped = await cards.first().evaluate((node, target) => {
-    const transfer = new DataTransfer();
-    node.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: transfer }));
-    const over = document.querySelectorAll(target)[1];
-    const accepted = over?.dispatchEvent(
-      new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: transfer }),
-    );
-    over?.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
-    return accepted === false;
-  }, `${SCENE_COLUMN} ${SCENE_CARD}`);
-  expect(dropped).toBe(true);
+for (const [width, height] of [[1280, 800], [1920, 1080]] as const) {
+  test(`test_pointer_and_keyboard_reorder_full_edit_cards_after_review_at_${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await openEdit(page);
+    const cards = page.locator(`${SCENE_COLUMN} ${SCENE_CARD}`);
+    const grips = page.locator(`${SCENE_COLUMN} [data-slot="edit-scene-grip"]`);
+    await expect(cards.first()).toContainText('훅');
+    await dragSecond(page, cards, grips.first(), testInfo, `edit-scenes-drag-${width}.png`);
 
-  const dialog = page.getByRole('dialog', { name: '장면 순서를 바꿀까요?' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-slot="order-compare"]')).toContainText('1. 훅');
-  await expect(dialog.locator('[data-slot="order-compare"]')).toContainText('2. 첫 번째');
-  await expect(dialog.locator('[data-slot="rebuild-scope"]')).toContainText('최종 영상을 다시 조립해요');
-  await expect(dialog).toContainText('장면 흐름이 끊길 수 있어요');
-  await expect(cards.first()).toContainText('훅');
-  await dialog.getByRole('button', { name: '적용' }).click();
-  await expect(cards.first()).toContainText('첫 번째');
-});
+    const dialog = page.getByRole('dialog', { name: '장면 순서를 바꿀까요?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('[data-slot="order-compare"]')).toContainText('1. 훅');
+    await expect(dialog.locator('[data-slot="order-compare"]')).toContainText('2. 첫 번째');
+    await expect(dialog.locator('[data-slot="rebuild-scope"]')).toContainText('최종 영상을 다시 조립해요');
+    await expect(dialog).toContainText('장면 흐름이 끊길 수 있어요');
+    await expect(cards.first()).toContainText('훅');
+    await dialog.getByRole('button', { name: '적용' }).click();
+    await expect(cards.first()).toContainText('첫 번째');
+
+    await keyboardMoveUp(page, cards.nth(1), grips.nth(1));
+    await expect(dialog).toBeVisible();
+    await expect(cards.first()).toContainText('첫 번째');
+    await dialog.getByRole('button', { name: '적용' }).click();
+    await expect(cards.first()).toContainText('훅');
+  });
+}
 
 test('test_10a_script_confirmation_starts_at_scene_one_but_regular_navigation_resumes', async ({ page }) => {
   await openEdit(page);
@@ -384,21 +383,24 @@ test('test_23_the_sfx_picker_uses_the_shared_scroll_pane_and_stops_at_two', asyn
   await expect(jump).toBeVisible();
   // The dialog opens at a 0.98 scale, so measure the layout size, not the animated box.
   expect(await jump.evaluate((node) => (node as HTMLElement).offsetWidth)).toBe(44);
-  await picker.getByRole('button', { name: '휙 추가', exact: true }).click();
+  await picker.getByRole('button', { name: '휙', exact: true }).click();
 
   await form.getByRole('button', { name: '효과음', exact: true }).click();
-  await page.getByRole('dialog', { name: '효과음 추가' }).getByRole('button', { name: '팝 추가' }).click();
+  await picker.getByRole('button', { name: '팝', exact: true }).click();
   await form.getByRole('button', { name: '효과음', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '효과음 추가' }).getByRole('button', { name: '딩 추가', exact: true })).toBeDisabled();
+  await expect(picker.getByRole('button', { name: '딩', exact: true })).toBeDisabled();
 });
 
 test('test_10a_a_closed_modal_returns_focus_to_its_trigger', async ({ page }) => {
   await openEdit(page);
   const action = page.locator('[data-slot="next-action"]');
   await action.click();
-  await expect(page.getByRole('dialog', { name: '장면 확인' })).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: '장면 확인' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button')).toHaveText(['취소', '영상 만들기']);
+  await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: '장면 확인' })).toBeHidden();
+  await expect(dialog).toBeHidden();
   await expect(action).toBeFocused();
 });
 

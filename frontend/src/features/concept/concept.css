@@ -484,7 +484,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   width: 100%;
   max-height: calc(100dvh - 32px);
   margin: auto;
-  padding: 24px;
+  padding: var(--space-24);
   overflow: hidden;
   border: 0;
   border-radius: var(--radius-surface);
@@ -544,40 +544,147 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 .concept-dialog__actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-8);
   margin-top: 22px;
-}
-
-.concept-dialog__cancel {
-  height: var(--size-control);
-  padding: 0 20px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  color: var(--text);
-  font-size: var(--font-size-small);
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color var(--motion-state-duration) var(--motion-ease);
-}
-
-.concept-dialog__cancel:hover {
-  background: var(--state-hover-gray);
-}
-
-.concept-dialog__cancel:focus-visible {
-  outline: 2px solid var(--text-strong);
-  outline-offset: 2px;
 }
 
 .concept-dialog::backdrop {
   background: var(--overlay-dialog-scrim);
 }
 
+.concept-reference-form {
+  display: grid;
+  gap: var(--space-16);
+  color: var(--foreground);
+  font: var(--font-weight-regular) var(--font-size-small) / var(--line-height-small) var(--font-family-sans);
+}
+
+.concept-reference-form :is(h2, p) {
+  margin: 0;
+}
+
+.concept-reference-form :is(.concept-reference-form__head, .concept-reference-form__file, .concept-reference-form__link, .concept-reference-form__consent) {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.concept-reference-form__head h2 {
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-title);
+  font-weight: var(--font-weight-bold);
+}
+
+.concept-reference-form__head p,
+.concept-reference-form__consent p,
+.concept-reference-form__note {
+  color: var(--sub);
+}
+
+.concept-reference-form__file {
+  justify-items: start;
+}
+
+.concept-reference-form__picker {
+  position: relative;
+  width: 100%;
+}
+
+.concept-reference-form__picker > .button {
+  width: 100%;
+  border-radius: var(--radius-surface);
+  white-space: normal;
+}
+
+.concept-reference-form__picker > .button:not(:disabled):not(:hover):not(:active) {
+  background: var(--muted);
+}
+
+.concept-reference-form__file > .chip {
+  max-width: 100%;
+  margin-block: calc((var(--size-control) - var(--part-chip)) / 2);
+}
+
+.concept-reference-form__picker .file-drop {
+  pointer-events: none;
+  border-radius: var(--radius-surface);
+  background: var(--muted);
+}
+
+.concept-reference-form__picker :is(.file-drop__mask, .file-drop__accept) {
+  display: none;
+}
+
+.concept-reference-form__picker .file-drop__frame {
+  inset: 0;
+  flex-direction: row;
+  padding: var(--space-8);
+  border-radius: var(--radius-surface);
+}
+
+.concept-reference-form__picker .file-drop__title {
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
+.concept-reference-form__picker .file-drop__icon svg {
+  width: var(--icon-default);
+  height: var(--icon-default);
+}
+
+.concept-reference-form__divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  color: var(--sub);
+}
+
+.concept-reference-form__divider::before,
+.concept-reference-form__divider::after {
+  content: '';
+  flex: 1;
+  border-top: var(--part-hairline) solid var(--border);
+}
+
+.concept-reference-form__consent label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--size-control);
+  cursor: pointer;
+}
+
+.concept-reference-form__consent input {
+  appearance: auto;
+  flex: none;
+  width: var(--icon-inline);
+  height: var(--icon-inline);
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.concept-reference-form p[role='alert'] {
+  overflow-wrap: anywhere;
+  color: var(--destructive);
+}
+
+.concept-reference-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--size-control);
+}
+
+.concept-reference-form__progress {
+  display: grid;
+  place-items: center;
+  padding-inline: var(--space-12);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .concept-card,
-  .concept-reference-band,
-  .concept-dialog__cancel {
+  .concept-reference-band {
     transition: none;
   }
 

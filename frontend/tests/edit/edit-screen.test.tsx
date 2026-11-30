@@ -313,8 +313,15 @@ test('test_23_the_order_warning_precedes_even_an_auto_applied_server_change', as
   wrap(<EditScreen />, api);
   await screen.findByRole('heading', { name: '장면 1' });
   // The scene column is where the edit step reorders; the first card is dropped on the second.
-  const second = document.querySelectorAll<HTMLElement>('[data-slot="scene-column"] [data-slot="scene-card"]')[1]!;
-  fireEvent.drop(second, { dataTransfer: { getData: () => view.video.scene_order[0] } });
+  const grip = document.querySelector<HTMLElement>('[data-slot="scene-column"] [data-slot="edit-scene-grip"]')!;
+  const nextTick = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 20); }));
+  grip.focus();
+  fireEvent.keyDown(grip, { code: 'Space', key: ' ' });
+  await nextTick();
+  fireEvent.keyDown(document, { code: 'ArrowDown', key: 'ArrowDown' });
+  await nextTick();
+  fireEvent.keyDown(document, { code: 'Space', key: ' ' });
+  await nextTick();
   const dialog = await screen.findByRole('dialog', { name: '장면 순서를 바꿀까요?' });
   expect(within(dialog).getByText('장면 흐름이 끊길 수 있어요. 순서를 한 번 더 확인해 주세요.')).toBeTruthy();
   expect(savedOrders).toEqual([]);
@@ -525,15 +532,15 @@ test('test_23_the_sfx_picker_uses_catalog_references', async () => {
   await renderScreen();
   fireEvent.click(screen.getByRole('button', { name: '효과음' }));
   const picker = await screen.findByRole('dialog', { name: '효과음 추가' });
-  fireEvent.click(within(picker).getByRole('button', { name: '팝 추가' }));
+  fireEvent.click(within(picker).getByRole('button', { name: '팝' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '효과음 추가' })).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: '효과음' }));
   const second = await screen.findByRole('dialog', { name: '효과음 추가' });
-  fireEvent.click(within(second).getByRole('button', { name: '휙 추가' }));
+  fireEvent.click(within(second).getByRole('button', { name: '휙' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '효과음 추가' })).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: '효과음' }));
   const third = await screen.findByRole('dialog', { name: '효과음 추가' });
-  expect((within(third).getByRole('button', { name: '딩 추가' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((within(third).getByRole('button', { name: '딩' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test('test_26_a_line_has_one_caption_box_and_the_voice_follows_it', async () => {

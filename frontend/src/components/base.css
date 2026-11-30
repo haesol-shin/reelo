@@ -117,6 +117,15 @@
   content: attr(data-label);
 }
 
+/* Menus and value-field lists share their outer inset and row spacing. */
+:is(.menu-surface, .field-menu) {
+  --menu-spacing: var(--space-8);
+}
+
+:is(.menu-surface, .field-menu) :is(.menu-item, .field-item) + :is(.menu-item, .field-item) {
+  margin-top: var(--menu-spacing);
+}
+
 /*
  * A scrolling popup body keeps the owner's half-row sign: the last row stays
  * half visible and the hidden edge fades into the surface.

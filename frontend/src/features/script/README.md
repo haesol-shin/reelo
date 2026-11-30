@@ -20,7 +20,7 @@ The choices come from the concept screen's own rule. The app route reads `recomm
 
 ## Fade and scroll
 
-See the [design scroll rule](../../../../DESIGN.md#components). The document uses `ScrollPane` for the jump control; it does not expose scroll position for the fixed edge fade.
+The document uses `ScrollPane` for the edge fade and the jump control. See the [design scroll rule](../../../../DESIGN.md#components).
 
 ## Conversation contract
 
