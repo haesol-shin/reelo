@@ -8,6 +8,8 @@ import {
   mockCaptionLayout,
   mockSingleLayer,
 } from '@/shared/api/mock/caption';
+import { confirmedMockScripts, type MockScriptScene } from '@/shared/api/mock/story';
+import { markMockVideoEdited, mockEditHeads } from '@/shared/api/mock/video-settings';
 
 import { fixtureWavUrl } from './sound/fixture-wav';
 import {
@@ -708,6 +710,48 @@ function setProgress(job: Job, stage: string | null, done: number, total: number
   job.progress = { stage: stage as Job['progress']['stage'], done, total, waiting_on: null };
 }
 
+const loadedScripts = new WeakMap<VideoView, readonly MockScriptScene[]>();
+
+function applyConfirmedMockScript(view: VideoView, confirmed: Video): void {
+  const before = view.video;
+  const scenes = Object.fromEntries(confirmed.scene_order.map((id) => {
+    const scene = confirmed.scenes[id]!;
+    const prior = before.scenes[id];
+    if (prior === undefined) return [id, scene];
+    const lines = scene.lines.map((line) => {
+      const previous = prior.lines.find(({ id }) => id === line.id);
+      return previous?.display_text === line.display_text && previous.speech_text === line.speech_text ? previous : line;
+    });
+    if (prior.beat_id === scene.beat_id && prior.beat_label === scene.beat_label &&
+        lines.length === prior.lines.length && lines.every((line, index) => line === prior.lines[index])) {
+      return [id, prior];
+    }
+    const ids = new Set(lines.map(({ id }) => id));
+    return [id, {
+      ...prior, beat_id: scene.beat_id, beat_label: scene.beat_label, lines,
+      visual: prior.visual === null ? null : {
+        ...prior.visual,
+        elements: prior.visual.elements.filter(({ reveal_line_id }) => reveal_line_id === null || ids.has(reveal_line_id)),
+        sfx: prior.visual.sfx.filter(({ line_id }) => ids.has(line_id)),
+      },
+    }];
+  }));
+  if (JSON.stringify([before.scene_order, before.scenes]) === JSON.stringify([confirmed.scene_order, scenes])) return;
+  const next: Video = {
+    ...before,
+    scene_order: confirmed.scene_order,
+    scenes,
+    stage: 'script_confirmed',
+    parent_revision: before.revision,
+    revision: before.revision + 1,
+    created_at: new Date().toISOString(),
+    created_by: 'change',
+    change_id: null,
+  };
+  view.build = carryBuild(view, next);
+  view.video = next;
+}
+
 class MockEditApi implements EditApi {
   constructor(
     private readonly seedView: VideoView | null = null,
@@ -819,21 +863,33 @@ class MockEditApi implements EditApi {
     }
   }
 
+  private saveRevision(view: VideoView, next: Video): void {
+    if (this.loader !== null) next.created_at = markMockVideoEdited(next.id);
+    view.video = next;
+    if (this.loader !== null) this.fillBuild(view);
+  }
+
   async load(videoId: string): Promise<VideoView> {
-    const existing = this.views.get(videoId);
-    if (existing !== undefined) return clone(existing);
-    if (this.loader !== null) {
+    if (this.loader === null) return clone(this.seed(videoId));
+    const script = confirmedMockScripts.get(videoId);
+    let view = mockEditHeads.get(videoId);
+    if (view === undefined || loadedScripts.get(view) !== script) {
       const loaded = await this.loader(videoId);
-      const view = clone(loaded);
-      view.video.id = videoId;
-      view.build.video_id = videoId;
-      // The recorded view lists the recording's own jobs, which this mock never started and cannot read.
-      view.open_jobs = view.open_jobs.filter((id) => this.jobs.has(id));
+      if (view === undefined) {
+        view = clone(loaded);
+        view.video.id = videoId;
+        view.build.video_id = videoId;
+        mockEditHeads.set(videoId, view);
+      } else if (script !== undefined) {
+        const prior = loadedScripts.get(view);
+        if (JSON.stringify(prior) !== JSON.stringify(script)) applyConfirmedMockScript(view, loaded.video);
+      }
+      if (script !== undefined) loadedScripts.set(view, script);
       this.fillBuild(view);
-      this.views.set(videoId, view);
-      return clone(view);
     }
-    return clone(this.seed(videoId));
+    this.views.set(videoId, view);
+    // On resume only this mock instance's jobs can be polled.
+    return clone({ ...view, open_jobs: view.open_jobs.filter((id) => this.jobs.has(id)) });
   }
 
   async change(
@@ -867,7 +923,7 @@ class MockEditApi implements EditApi {
     next.change_id = plan.id;
     this.history.set(videoId, [...(this.history.get(videoId) ?? []), previous]);
     view.build = carryBuild(view, next);
-    view.video = next;
+    this.saveRevision(view, next);
     view.build.revision = next.revision;
     this.plans.set(plan.id, { ...plan, status: 'applied', applied_revision: next.revision });
     return clone(this.plans.get(plan.id)!);
@@ -887,7 +943,7 @@ class MockEditApi implements EditApi {
     next.change_id = plan.id;
     this.history.set(plan.video_id, [...(this.history.get(plan.video_id) ?? []), previous]);
     view.build = carryBuild(view, next);
-    view.video = next;
+    this.saveRevision(view, next);
     view.build.revision = next.revision;
     this.plans.set(changeId, { ...plan, status: 'applied', applied_revision: next.revision });
     return clone(next);
@@ -930,7 +986,7 @@ class MockEditApi implements EditApi {
     this.history.set(videoId, stack);
     const next = { ...restored, revision: view.video.revision + 1, created_by: 'undo' as const, change_id: null, parent_revision: view.video.revision };
     view.build = carryBuild(view, next);
-    view.video = next;
+    this.saveRevision(view, next);
     return clone(next);
   }
 
@@ -1033,6 +1089,7 @@ class MockEditApi implements EditApi {
         }
         view.build.final = mockArtifact(finalArtifact);
         view.build.srt = mockArtifact(nextId('a'));
+        if (this.loader !== null) markMockVideoEdited(view.video.id);
       }
       this.jobs.set(jobId, next);
       return clone(next);
@@ -1088,7 +1145,7 @@ class MockEditApi implements EditApi {
     const view = this.seed(videoId);
     if (baseRevision !== view.video.revision) throw new EditApiError('revision_conflict', 409, 'revision_conflict');
     const next = { ...view.video, stage: 'scenes_confirmed' as const, revision: view.video.revision + 1 };
-    view.video = next;
+    this.saveRevision(view, next);
     return clone(next);
   }
 

@@ -228,7 +228,7 @@ test('test_10a_a_local_link_shows_the_warning_and_needs_consent', async ({ page 
   const attachment = composer.locator('[data-slot="composer-attachment"]');
   await expect(attachment).toHaveCount(1);
   await expect(attachment).toContainText('youtube.com');
-  await expect(attachment).toContainText('받는 중');
+  await expect(attachment).not.toContainText('받는 중');
 });
 
 test('test_10a_dragging_turns_the_box_into_a_rounded_dotted_field', async ({ page }) => {

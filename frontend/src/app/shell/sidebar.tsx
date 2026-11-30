@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Folder, Plus, Settings, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/shared/lib/utils';
@@ -19,13 +19,7 @@ interface NavItem {
 
 const ITEMS: readonly NavItem[] = [
   { id: 'newVideo', labelKey: 'shell.nav.newVideo', icon: Plus, enabled: true },
-  {
-    id: 'myVideos',
-    labelKey: 'shell.nav.myVideos',
-    icon: Folder,
-    enabled: false,
-    reasonKey: 'shell.nav.myVideosReason',
-  },
+  { id: 'myVideos', labelKey: 'shell.nav.myVideos', icon: Folder, enabled: true },
   {
     id: 'settings',
     labelKey: 'shell.nav.settings',
@@ -42,10 +36,16 @@ const ITEMS: readonly NavItem[] = [
 export function Sidebar({
   view,
   onNewVideo,
+  onMyVideos,
+  myVideosOpen,
+  myVideosRef,
   brand,
 }: {
   view: View;
   onNewVideo: () => void;
+  onMyVideos: () => void;
+  myVideosOpen: boolean;
+  myVideosRef: Ref<HTMLButtonElement>;
   brand: ReactNode;
 }) {
   const { t } = useLocale();
@@ -56,6 +56,13 @@ export function Sidebar({
     const reason = item.reasonKey === undefined ? null : t(item.reasonKey);
     const active = item.id === 'newVideo' && view === 'first';
     const label = item.enabled || reason === null ? name : `${name} · ${t('shell.nav.soon')}`;
+    const list = item.id === 'myVideos';
+    const action = list ? onMyVideos : item.id === 'newVideo' ? onNewVideo : undefined;
+    const disclosure = list ? {
+      ref: myVideosRef,
+      'aria-controls': myVideosOpen ? 'my-videos' : undefined,
+      'aria-expanded': myVideosOpen,
+    } : {};
 
     if (inline) {
       return (
@@ -64,7 +71,8 @@ export function Sidebar({
           type="button"
           disabled={!item.enabled}
           aria-current={active ? 'page' : undefined}
-          onClick={item.id === 'newVideo' ? onNewVideo : undefined}
+          {...disclosure}
+          onClick={action}
           title={reason ?? undefined}
           className={cn(
             'flex items-center gap-2 rounded-[var(--radius-capsule)] px-3 text-[15px] text-[var(--text)] disabled:text-[var(--text-disabled)]',
@@ -86,7 +94,8 @@ export function Sidebar({
         selected={active}
         // New video is the rail's one filled action on every screen.
         className={item.id === 'newVideo' ? 'sidebar-item--primary' : undefined}
-        onClick={item.id === 'newVideo' ? onNewVideo : undefined}
+        {...disclosure}
+        onClick={action}
       >
         <item.icon aria-hidden size={20} />
       </SidebarItem>

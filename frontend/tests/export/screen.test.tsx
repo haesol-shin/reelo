@@ -249,7 +249,7 @@ test('test_10a_the_result_card_has_the_x_and_the_bottom_row_and_nothing_else_to_
 
   const names = within(card).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent);
   expect(names).toEqual(
-    expect.arrayContaining(['닫고 편집으로', '재생', '소리 끄기', '자막 내려받기', '사용량 보기', '편집으로', 'mp4 내려받기']),
+    expect.arrayContaining(['닫고 편집으로', '재생', '소리 끄기', '자막 내려받기', '사용량 보기', '이 설정 다음 영상에 쓰기', '편집으로', 'mp4 내려받기']),
   );
   for (const forbidden of ['닫기', '크게 보기', '이 영상으로 새 영상 만들기']) {
     expect(names).not.toContain(forbidden);
@@ -414,16 +414,17 @@ test('test_13_saving_for_the_next_video_is_an_explicit_action_that_sends_only_th
   const api = stubApi();
   const view = builtView();
   renderExport(view, api);
-  await closeCard();
+  const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
   expect(api.savePreset).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole('button', { name: '이 설정 다음 영상에 쓰기' }));
+  fireEvent.click(within(card).getByRole('button', { name: '이 설정 다음 영상에 쓰기' }));
 
   expect(await screen.findByText('다음 영상도 이 설정으로 시작해요.')).toBeTruthy();
   expect(api.savePreset).toHaveBeenCalledWith(view.video.project_id, {
     video_id: view.video.id,
     name: view.video.topic,
   });
+  expect(within(card).getByRole('button', { name: '이 설정 다음 영상에 쓰기' })).toBeTruthy();
 });
 
 test('test_13_a_failed_save_for_the_next_video_says_so_and_can_be_tried_again', async () => {

@@ -24,7 +24,9 @@ export function EditNextAction({ preparePercent = null }: { preparePercent?: num
   const busy = edit.phase === 'stills';
   const loaded = edit.view !== null;
   const asked = useSceneConfirmRequested(edit.video?.id ?? null);
-  const ready = loaded && edit.canStartVideo && !edit.busy && !edit.entryPreview && !running && !busy;
+  const reviewing = edit.pending !== null || edit.reorder !== null;
+  const ready = loaded && edit.canStartVideo && !edit.busy && !edit.entryPreview &&
+    !running && !busy && !reviewing && !edit.startingOutput;
 
   useEffect(() => {
     if (!asked || !ready) return;
@@ -51,22 +53,23 @@ export function EditNextAction({ preparePercent = null }: { preparePercent?: num
         onStop={edit.stopVideo}
         aria-busy={!loaded || edit.entryPreview || undefined}
         aria-disabled={!running && (!loaded || edit.entryPreview) ? true : undefined}
-        disabled={loaded && !running && (!edit.canStartVideo || edit.busy || busy)}
+        disabled={loaded && !running && (!edit.canStartVideo || edit.busy || busy || reviewing || edit.startingOutput)}
         onClick={() => {
           if (ready) setConfirmOpen(true);
         }}
       >
         {t('edit.next.make')}
       </Button>
-      <SceneConfirm
-        edit={edit}
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        onStart={() => {
-          setConfirmOpen(false);
-          edit.confirmForOutput();
-        }}
-      />
+      {confirmOpen && !reviewing ? (
+        <SceneConfirm
+          edit={edit}
+          onOpenChange={setConfirmOpen}
+          onStart={() => {
+            setConfirmOpen(false);
+            edit.confirmForOutput();
+          }}
+        />
+      ) : null}
     </>
   );
 }

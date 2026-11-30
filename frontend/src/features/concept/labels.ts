@@ -1,4 +1,10 @@
-import type { ConceptCatalog } from './types';
+import type { ConceptCatalog, ConceptJob } from './types';
+
+export function referenceWaitKey(phase: ConceptJob['referencePhase']): string | undefined {
+  if (phase === 'receiving') return 'concept.composer.linkReceiving';
+  if (phase === 'analyzing') return 'concept.composer.referenceAnalyzing';
+  return undefined;
+}
 
 /** The locale's name for a settings value, falling back to the raw value. */
 export function valueLabel(value: unknown, t: (key: string) => string): string {

@@ -67,6 +67,7 @@ export interface ChatMessage {
 }
 
 interface ChatRequest {
+  messageId: string;
   text: string;
   target: string | null;
 }
@@ -104,15 +105,18 @@ interface EditState {
   pendingSelect: string | null;
   reorder: ReorderReview | null;
   job: Job | null;
+  /** Clip work as it stood when the current generation attempt started. */
+  generationSceneIds: readonly string[];
+  outputRequest: 'stills' | 'confirm-scenes' | null;
   entryPreview: boolean;
-  /** Changed scenes are being drawn again while the user keeps editing. */
-  redrawing: boolean;
+  redrawing: readonly string[];
+  redrawn: readonly string[];
   jobReadFailed: boolean;
   confirmedForOutput: boolean;
   finishedGeneration: string | null;
   chatJob: Job | null;
   messages: readonly ChatMessage[];
-  sending: boolean;
+  activeChatMessageId: string | null;
   busy: boolean;
   sfx: readonly CatalogItem[];
   voices: readonly CatalogItem[];
@@ -140,14 +144,17 @@ const INITIAL: EditState = {
   pendingSelect: null,
   reorder: null,
   job: null,
+  generationSceneIds: [],
+  outputRequest: null,
   entryPreview: false,
-  redrawing: false,
+  redrawing: [],
+  redrawn: [],
   jobReadFailed: false,
   confirmedForOutput: false,
   finishedGeneration: null,
   chatJob: null,
   messages: [],
-  sending: false,
+  activeChatMessageId: null,
   busy: false,
   sfx: [],
   voices: [],
@@ -176,14 +183,16 @@ type EditAction =
   | { type: 'reorder-review'; review: ReorderReview | null }
   | { type: 'busy'; value: boolean }
   | { type: 'job'; job: Job | null }
-  | { type: 'redrawing'; value: boolean }
+  | { type: 'output-request'; request: EditState['outputRequest'] }
+  | { type: 'redraw-started'; ids: readonly string[] }
+  | { type: 'redraw-finished'; succeeded: boolean }
   | { type: 'entry-preview-finished' }
   | { type: 'job-read-failed' }
   | { type: 'output-confirmed'; value: boolean }
   | { type: 'generation-finished'; id: string }
   | { type: 'chat-job'; job: Job | null }
   | { type: 'message'; message: ChatMessage }
-  | { type: 'sending'; value: boolean }
+  | { type: 'sending'; messageId: string | null }
   | {
       type: 'catalog';
       sfx: readonly CatalogItem[];
@@ -221,6 +230,31 @@ function sceneProgress(job: Job | null, stage: 'still' | 'clip', sceneCount: num
   return { done: 0, total: sceneCount };
 }
 
+function scenesToGenerate(view: VideoView | null): readonly string[] {
+  return view?.video.scene_order.filter((id) => view.build.scenes[id]?.clip.state !== 'fresh') ?? [];
+}
+
+function generationProgress(job: Job | null, scenes: Scene[], planned: readonly string[]) {
+  const clip = job?.kind === 'generate' ? job.stages.find((stage) => stage.stage === 'clip') : undefined;
+  const complete = clip?.state === 'done' || job?.kind === 'generate' && job.state === 'succeeded';
+  // Live clip counters walk the full scene order, including the cache hits.
+  // The backend fills in exact rebuilt IDs on the terminal result, not on live stages.
+  const rebuild = new Set(job?.state === 'succeeded' && clip !== undefined ? clip.rebuilt_scene_ids : planned);
+  const checked = job?.kind === 'generate' && job.progress.stage === 'clip' ? job.progress.done : 0;
+  let done = 0;
+  const rows: SceneProgress[] = scenes.map((scene, index) => {
+    const kept = !rebuild.has(scene.id);
+    const finished = complete || index < checked;
+    if (!kept && finished) done += 1;
+    return {
+      id: scene.id,
+      kept,
+      state: kept || finished ? 'done' : index === checked && clip?.state === 'running' ? 'running' : 'waiting',
+    };
+  });
+  return { done, total: rebuild.size, scenes: rows };
+}
+
 function selectedFor(view: VideoView, storedScene: string | null): string | null {
   const order = view.video.scene_order;
   const stored =
@@ -240,6 +274,7 @@ function reducer(state: EditState, action: EditAction): EditState {
         selectedId: selected,
         targetId: selected,
         job: action.job,
+        generationSceneIds: action.job?.kind === 'generate' ? scenesToGenerate(action.view) : [],
         entryPreview: action.entryPreview,
         pending: action.pending,
         pendingSelect: action.pending?.target.scene_id ?? null,
@@ -300,13 +335,27 @@ function reducer(state: EditState, action: EditAction): EditState {
       return {
         ...state,
         job: action.job,
+        generationSceneIds: action.job?.kind !== 'generate' ? [] :
+          action.job.id === state.job?.id && action.job.attempt === state.job.attempt
+            ? state.generationSceneIds
+            : scenesToGenerate(state.view),
         jobReadFailed: false,
         finishedGeneration: action.job?.id === state.job?.id && action.job?.attempt === state.job?.attempt
           ? state.finishedGeneration
           : null,
       };
-    case 'redrawing':
-      return { ...state, redrawing: action.value };
+    case 'output-request':
+      return { ...state, outputRequest: action.request };
+    case 'redraw-started':
+      return { ...state, redrawing: action.ids };
+    case 'redraw-finished':
+      return {
+        ...state,
+        redrawn: action.succeeded
+          ? state.redrawing.filter((id) => stillIsReady(state.view?.build ?? null, id))
+          : [],
+        redrawing: [],
+      };
     case 'entry-preview-finished':
       return { ...state, job: null, entryPreview: false };
     case 'job-read-failed':
@@ -320,7 +369,7 @@ function reducer(state: EditState, action: EditAction): EditState {
     case 'message':
       return { ...state, messages: [...state.messages, action.message] };
     case 'sending':
-      return { ...state, sending: action.value };
+      return { ...state, activeChatMessageId: action.messageId };
     case 'catalog':
       return {
         ...state,
@@ -411,8 +460,9 @@ export interface EditValue {
   reorder: ReorderReview | null;
   phase: EditPhase;
   entryPreview: boolean;
-  /** Changed scenes are being drawn again; the edit stays open. */
+  /** The selected scene is being drawn again or has its newly drawn picture. */
   redrawing: boolean;
+  redrawn: boolean;
   canPreviewChange: boolean;
   actionError: string | null;
   /** The semantic checks the last rejected change failed, as the server lists them. */
@@ -421,10 +471,12 @@ export interface EditValue {
   /** The last voice or BGM change, until the next one. */
   notice: EditNotice | null;
   chatBusy: boolean;
+  activeChatMessageId: string | null;
   job: Job | null;
   readonly jobReadFailed: boolean;
   readonly jobWaiting: boolean;
   readonly confirmedForOutput: boolean;
+  readonly startingOutput: boolean;
   readonly finishedGeneration: string | null;
   messages: readonly ChatMessage[];
   sending: boolean;
@@ -696,7 +748,7 @@ export function EditProvider({
       if (videoId === null || revision === null) return;
       const epoch = videoEpoch.current;
       chatStopping.current = false;
-      dispatch({ type: 'sending', value: true });
+      dispatch({ type: 'sending', messageId: request.messageId });
       void api
         .sendMessage(videoId, {
           base_revision: revision,
@@ -710,7 +762,7 @@ export function EditProvider({
         })
         .catch(() => {
           if (epoch !== videoEpoch.current) return;
-          dispatch({ type: 'sending', value: false });
+          dispatch({ type: 'sending', messageId: null });
           logChatResult({ kind: 'error' });
         });
     },
@@ -941,8 +993,9 @@ export function EditProvider({
     const view = state.view;
     if (!active || videoId === null || view === null || !previewEntryEnabled.current) return;
     if (view.video.id !== videoId || view.video.revision === openedRevision.current) return;
-    if (state.loading || state.entryPreview || state.redrawing || state.pending !== null ||
-      state.reorder !== null || scenePreview.current !== null || view.open_jobs.length > 0) return;
+    if (state.loading || state.entryPreview || state.outputRequest !== null || state.confirmedForOutput ||
+      state.redrawing.length > 0 || state.pending !== null || state.reorder !== null ||
+      scenePreview.current !== null || view.open_jobs.length > 0) return;
     if (state.job !== null && (state.job.kind !== 'generate' || jobInFlight(state.job))) return;
     if (!canPreviewStage(view)) return;
     const missing = view.video.scene_order.filter(
@@ -953,23 +1006,27 @@ export function EditProvider({
     redrawKey.current = key;
     const epoch = videoEpoch.current;
     const live = () => epoch === videoEpoch.current;
-    dispatch({ type: 'redrawing', value: true });
+    dispatch({ type: 'redraw-started', ids: missing });
     void (async () => {
+      let succeeded = false;
       try {
         let job = await api.previewScenes(videoId, view.video.revision, missing);
         while (live() && jobInFlight(job)) {
           await new Promise((resolve) => window.setTimeout(resolve, 300));
           if (live()) job = await api.readJob(job.id);
         }
-        if (live()) await refresh();
+        if (live()) {
+          await refresh();
+          succeeded = job.state === 'succeeded';
+        }
       } catch {
         // The stale picture stays; the next change tries again.
       } finally {
-        if (live()) dispatch({ type: 'redrawing', value: false });
+        if (live()) dispatch({ type: 'redraw-finished', succeeded });
       }
     })();
-  }, [active, api, refresh, state.entryPreview, state.job, state.loading, state.pending, state.redrawing,
-    state.reorder, state.view, videoId]);
+  }, [active, api, refresh, state.confirmedForOutput, state.entryPreview, state.job, state.loading,
+    state.outputRequest, state.pending, state.redrawing, state.reorder, state.view, videoId]);
 
   useEffect(() => {
     const initial = state.chatJob;
@@ -985,7 +1042,7 @@ export function EditProvider({
     };
     const finish = () => {
       dispatch({ type: 'chat-job', job: null });
-      dispatch({ type: 'sending', value: false });
+      dispatch({ type: 'sending', messageId: null });
       chatStopping.current = false;
     };
     const fail = () => {
@@ -1044,11 +1101,11 @@ export function EditProvider({
   }, [active, api, logChatResult, refresh, state.chatJob]);
 
   useEffect(() => {
-    if (!active || state.view === null || state.sending || state.busy || state.entryPreview ||
+    if (!active || state.view === null || state.activeChatMessageId !== null || state.busy || state.entryPreview ||
       state.pending !== null || state.reorder !== null) return;
     const next = chatQueue.current.shift();
     if (next !== undefined) startChat(next);
-  }, [active, startChat, state.view, state.sending, state.busy, state.entryPreview, state.pending, state.reorder]);
+  }, [active, startChat, state.view, state.activeChatMessageId, state.busy, state.entryPreview, state.pending, state.reorder]);
 
   useEffect(() => {
     if (state.preview.job === null) return undefined;
@@ -1083,14 +1140,14 @@ export function EditProvider({
         : state.view.video.scenes[state.selectedId] ?? null,
     [state.selectedId, state.view],
   );
-  const phase = phaseOf(state.job, state.view, state.entryPreview, state.finishedGeneration);
-  const videoProgress = sceneProgress(state.job, 'clip', scenes.length);
-  const stillProgress = sceneProgress(state.job, 'still', scenes.length);
-  const { done, total } = videoProgress;
-  const { done: stillDone, total: stillTotal } = stillProgress;
-  const clipRunning = phase === 'video' && state.job?.stages.some(
-    (stage) => stage.stage === 'clip' && stage.state === 'running',
+  const phase = state.outputRequest === 'stills' ? 'stills' : phaseOf(state.job, state.view, state.entryPreview, state.finishedGeneration);
+  const generation = (phase === 'video' || phase === 'done') && state.job?.kind === 'generate' ? state.job : null;
+  const videoProgress = useMemo(
+    () => generationProgress(generation, scenes, generation === null ? scenesToGenerate(state.view) : state.generationSceneIds),
+    [generation, state.generationSceneIds, state.view, scenes],
   );
+  const stillProgress = sceneProgress(state.job, 'still', scenes.length);
+  const { done: stillDone, total: stillTotal } = stillProgress;
 
   const loadedVideo = state.view?.video;
   const loadedVideoId = loadedVideo?.id;
@@ -1127,22 +1184,6 @@ export function EditProvider({
   }, [active, api, layoutId, loadedVideoId, videoId]);
 
   const value = useMemo<Omit<EditValue, 'bgmWork'>>(() => {
-    // Once the run has reported what it made, a scene it did not make was kept.
-    const madeByRun = state.job?.kind === 'generate' &&
-      (state.job.state === 'succeeded' || state.job.stages.some((stage) => stage.stage === 'clip' && stage.state === 'done'))
-      ? new Set(state.job.stages.flatMap((stage) => stage.rebuilt_scene_ids))
-      : null;
-    const progressScenes: SceneProgress[] = scenes.map((scene, index) => ({
-      id: scene.id,
-      state:
-        index < done
-          ? 'done'
-          : index === done && clipRunning
-            ? 'running'
-            : 'waiting',
-      kept: index < done && madeByRun !== null && madeByRun.size > 0 && !madeByRun.has(scene.id),
-    }));
-
     const selectScene = (id: string) => {
       if (state.view?.video.scenes[id] === undefined) return;
       rememberSelection(id);
@@ -1265,7 +1306,7 @@ export function EditProvider({
       submitChange([{ op: 'set', path: `/scenes/${sceneId}/visual/sfx`, value: cues, origin: 'user' }], null, sceneId);
     };
 
-    const settingsBusy = state.busy || state.entryPreview || state.sending || state.pending !== null ||
+    const settingsBusy = state.busy || state.entryPreview || state.activeChatMessageId !== null || state.pending !== null ||
       state.reorder !== null || chatQueue.current.length > 0;
     const applySettings = (changes: readonly SettingChange[]) => {
       if (state.view === null || changes.length === 0) return;
@@ -1321,7 +1362,7 @@ export function EditProvider({
     };
 
     const requestReorder = (order: readonly string[]) => {
-      if (state.view === null || state.busy || state.entryPreview || state.sending || state.pending !== null) return;
+      if (state.view === null || state.busy || state.entryPreview || state.activeChatMessageId !== null || state.pending !== null) return;
       if (order.length !== state.view.video.scene_order.length) return;
       if (order.every((id, index) => id === state.view?.video.scene_order[index])) return;
       dispatch({ type: 'reorder-review', review: { order: [...order], revision: state.view.video.revision } });
@@ -1435,6 +1476,20 @@ export function EditProvider({
       const stage = state.view.video.stage;
       const epoch = videoEpoch.current;
       if (stage === 'script_confirmed') {
+        if (state.view.video.scene_order.every((id) => stillIsReady(state.view?.build ?? null, id))) {
+          dispatch({ type: 'output-request', request: 'confirm-scenes' });
+          void api.confirmScenes(videoId, state.view.video.revision).then(async () => {
+            if (epoch !== videoEpoch.current) return;
+            await refresh();
+            if (epoch === videoEpoch.current) dispatch({ type: 'output-confirmed', value: true });
+          }).catch(() => {
+            if (epoch === videoEpoch.current) dispatch({ type: 'action-error', error: 'edit.error.videoStart' });
+          }).finally(() => {
+            if (epoch === videoEpoch.current) dispatch({ type: 'output-request', request: null });
+          });
+          return;
+        }
+        dispatch({ type: 'output-request', request: 'stills' });
         void api
           .previewScenes(videoId, state.view.video.revision, state.view.video.scene_order)
           .then((job) => {
@@ -1445,6 +1500,9 @@ export function EditProvider({
           })
           .catch(() => {
             if (epoch === videoEpoch.current) dispatch({ type: 'action-error', error: 'edit.error.videoStart' });
+          })
+          .finally(() => {
+            if (epoch === videoEpoch.current) dispatch({ type: 'output-request', request: null });
           });
         return;
       }
@@ -1521,15 +1579,14 @@ export function EditProvider({
     const sendMessage = (text: string) => {
       const message = text.trim();
       if (message === '' || state.view === null || videoId === null) return;
-      const target = state.targetId;
-      const id = newLocalId('l');
-      dispatch({ type: 'message', message: { id: `${id}u`, role: 'user', text: message, targetId: target } });
-      if (state.sending || state.busy || state.entryPreview || state.pending !== null ||
+      const request = { messageId: `${newLocalId('l')}u`, text: message, target: state.targetId };
+      dispatch({ type: 'message', message: { id: request.messageId, role: 'user', text: message, targetId: request.target } });
+      if (state.activeChatMessageId !== null || state.busy || state.entryPreview || state.pending !== null ||
         state.reorder !== null || chatQueue.current.length > 0) {
-        chatQueue.current.push({ text: message, target });
+        chatQueue.current.push(request);
         return;
       }
-      startChat({ text: message, target });
+      startChat(request);
     };
 
     return {
@@ -1559,7 +1616,8 @@ export function EditProvider({
       changeErrors: state.changeErrors,
       dismissError: () => dispatch({ type: 'action-error', error: null }),
       notice: state.notice,
-      chatBusy: state.sending,
+      chatBusy: state.activeChatMessageId !== null,
+      activeChatMessageId: state.activeChatMessageId,
       unseen: state.unseen,
       band: state.band,
       pending: state.pending,
@@ -1567,16 +1625,18 @@ export function EditProvider({
       reorder: state.reorder,
       phase,
       entryPreview: state.entryPreview,
-      redrawing: state.redrawing,
+      redrawing: state.selectedId !== null && state.redrawing.includes(state.selectedId),
+      redrawn: state.selectedId !== null && state.redrawn.includes(state.selectedId),
       job: state.job,
       jobReadFailed: state.jobReadFailed,
       jobWaiting: (state.job !== null && jobInFlight(state.job)) ||
         (state.chatJob !== null && jobInFlight(state.chatJob)) ||
         (state.preview.job !== null && jobInFlight(state.preview.job)),
       confirmedForOutput: state.confirmedForOutput,
+      startingOutput: state.confirmedForOutput || state.outputRequest === 'confirm-scenes',
       finishedGeneration: state.finishedGeneration,
       messages: state.messages,
-      sending: state.sending,
+      sending: state.activeChatMessageId !== null,
       sfx: state.sfx,
       voices: state.voices,
       fonts: state.fonts,
@@ -1596,10 +1656,10 @@ export function EditProvider({
             startedAtMs: Date.parse(state.job.started_at),
             estimatedMs: state.view.build.estimated_ms,
             sceneCount: scenes.length,
-            scenesToBuild: scenes.filter((scene) => state.view?.build.scenes[scene.id]?.clip.state !== 'fresh').length,
+            scenesToBuild: videoProgress.total,
           }
           : null,
-      progress: { done, total, scenes: progressScenes },
+      progress: videoProgress,
       stills: { done: stillDone, total: stillTotal },
       selectScene,
       clearTarget: () => dispatch({ type: 'target', id: null }),
@@ -1641,8 +1701,6 @@ export function EditProvider({
   }, [
     active,
     api,
-    clipRunning,
-    done,
     layoutId,
     logChatResult,
     phase,
@@ -1656,8 +1714,8 @@ export function EditProvider({
     state,
     stillDone,
     stillTotal,
-    total,
     videoId,
+    videoProgress,
   ]);
 
   const bgmWork = useBgmWork(value);
@@ -1698,6 +1756,7 @@ export const EMPTY_EDIT_VALUE: EditValue = {
   dismissError: () => undefined,
   notice: null,
   chatBusy: false,
+  activeChatMessageId: null,
   unseen: [],
   band: null,
   pending: null,
@@ -1706,10 +1765,12 @@ export const EMPTY_EDIT_VALUE: EditValue = {
   phase: 'idle',
   entryPreview: false,
   redrawing: false,
+  redrawn: false,
   job: null,
   jobReadFailed: false,
   jobWaiting: false,
   confirmedForOutput: false,
+  startingOutput: false,
   finishedGeneration: null,
   messages: [],
   sending: false,

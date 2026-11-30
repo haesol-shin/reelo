@@ -17,12 +17,10 @@ export const SceneConfirmNoticeContext = createContext<ReactNode>(null);
 
 export function SceneConfirm({
   edit,
-  open,
   onOpenChange,
   onStart,
 }: {
   edit: EditValue;
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   onStart: () => void;
 }) {
@@ -32,7 +30,7 @@ export function SceneConfirm({
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       title={t('edit.confirm.title')}
       description={t('edit.confirm.description')}

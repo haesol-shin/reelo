@@ -60,8 +60,7 @@ function StartVideo() {
   return (
     <button
       onClick={() => {
-        edit.acknowledgeOutput();
-        void edit.generateVideo(revision);
+        void edit.generateVideo(revision).finally(edit.acknowledgeOutput);
       }}
     >
       start

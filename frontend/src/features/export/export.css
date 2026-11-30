@@ -280,6 +280,13 @@
   font-weight: var(--font-weight-bold);
 }
 
+.export-result__next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-16);
+}
+
 .export-result__actions {
   display: flex;
   justify-content: flex-end;

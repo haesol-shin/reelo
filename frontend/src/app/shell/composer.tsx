@@ -12,6 +12,7 @@ import {
 import { AlertTriangle, Check, FileText, Film, Info, Link2, Music, Plus, RotateCw, X } from 'lucide-react';
 
 import type { Language } from '@/shared/api/client';
+import { referenceWaitKey } from '@/features/concept/labels';
 import { chatProposal, isConceptLockedPath } from '@/features/concept/model';
 import {
   applyConceptPlan,
@@ -36,7 +37,7 @@ import {
   validateReferenceUrl,
   type Deployment,
 } from '@/features/concept/attachments';
-import type { Attachment, ConceptSnapshot } from '@/features/concept/types';
+import type { Attachment, ConceptJob, ConceptSnapshot } from '@/features/concept/types';
 import { requestedRegister, sceneNumber as scriptSceneNumber, sceneObjectParticle } from '@/features/script/model';
 import {
   clearTarget as clearScriptTarget,
@@ -63,6 +64,7 @@ import { Tag } from '@/components/Tag/Tag';
 import { Tooltip } from '@/components/Tooltip/Tooltip';
 import { ValueField } from '@/components/ValueField/ValueField';
 import { cn } from '@/shared/lib/utils';
+import { WaitStatus } from '@/shared/lib/wait-status';
 
 import './composer.css';
 import { useShellView } from './shell-view';
@@ -132,6 +134,7 @@ interface ComposerBoxProps {
   /** Read once on mount; the box always owns its attachment list afterwards. */
   initialAttachments?: Attachment[];
   onAttachmentsChange?: (attachments: Attachment[]) => void;
+  referencePhase?: ConceptJob['referencePhase'];
   onEditBgm?: (file: File, isAudio: boolean) => void;
   editBgmBusy?: boolean;
   /** One more row for the `+` menu, for an action that belongs to the open step. */
@@ -157,11 +160,13 @@ function AttachmentChip({
   disabled,
   onRemove,
   onRetry,
+  referenceWait,
 }: {
   attachment: Attachment;
   disabled: boolean;
   onRemove: () => void;
   onRetry: () => void;
+  referenceWait?: string;
 }) {
   const { t } = useLocale();
   const showsDuration = attachment.kind === 'reference' || attachment.kind === 'bgm';
@@ -210,7 +215,7 @@ function AttachmentChip({
         ? t('concept.composer.durationUnknown')
         : formatDurationMs(attachment.durationMs)
       : null,
-    attachment.state === 'receiving' ? t('concept.composer.linkReceiving') : null,
+    referenceWait ?? null,
   ].filter((part) => part !== null);
 
   return (
@@ -219,9 +224,10 @@ function AttachmentChip({
       data-kind={attachment.kind}
       data-attachment-state={attachment.state}
       className="inline-flex max-w-full"
+      role={referenceWait === undefined ? undefined : 'status'}
     >
       <Chip
-        state={attachment.state === 'receiving' ? 'loading' : 'default'}
+        state={referenceWait === undefined ? 'default' : 'loading'}
         lead={<AttachmentIcon kind={attachment.kind} />}
         remove={remove}
       >
@@ -354,6 +360,7 @@ function ComposerBox({
   textOnly = false,
   initialAttachments,
   onAttachmentsChange,
+  referencePhase,
   onEditBgm,
   editBgmBusy = false,
   menuAction,
@@ -385,6 +392,9 @@ function ComposerBox({
     (textOnly ? value.trim() !== '' && attachments.length === 0 : value.trim() !== '' || attachments.length > 0);
   const discoveredDeployment = useDeployment(deployment === undefined);
   const policy = linkPolicy(deployment ?? discoveredDeployment);
+  const referenceWait = referenceWaitKey(referencePhase);
+  const attachedLinks = submitting ? attachments.filter((attachment) => attachment.kind === 'link') : [];
+  const waitingLinkId = attachedLinks.length === 1 ? attachedLinks[0].id : undefined;
 
   const updateAttachments = useCallback(
     (next: Attachment[]) => {
@@ -578,7 +588,7 @@ function ComposerBox({
         kind: 'link',
         name: host,
         url: checked.url,
-        state: 'receiving',
+        state: 'ready',
       },
     ]);
     setLinkOpen(false);
@@ -598,10 +608,10 @@ function ComposerBox({
     const payload: Attachment[] = attachmentsRef.current.map((attachment) =>
       attachment.kind === 'link' ? { ...attachment, state: 'ready' } : { ...attachment },
     );
+    const sent = new Set(payload.map((attachment) => attachment.id));
     try {
       await onSubmit?.(payload);
       // Files dropped or read while the send ran were not in the payload; keep them.
-      const sent = new Set(payload.map((attachment) => attachment.id));
       updateAttachments(attachmentsRef.current.filter((attachment) => !sent.has(attachment.id)));
     } catch (failure) {
       const code = payload.some((attachment) => attachment.kind === 'link') ? errorCode(failure) : null;
@@ -610,7 +620,7 @@ function ComposerBox({
       const reasonKey = known ? `concept.composer.link.${code}` : 'concept.composer.linkFailed';
       updateAttachments(
         attachmentsRef.current.map((attachment) =>
-          attachment.kind === 'link' && attachment.state === 'receiving'
+          attachment.kind === 'link' && sent.has(attachment.id)
             ? { ...attachment, state: 'failed', failure: reasonKey }
             : attachment,
         ),
@@ -624,7 +634,7 @@ function ComposerBox({
   const retryAttachment = (id: string) => {
     updateAttachments(
       attachmentsRef.current.map((attachment) =>
-        attachment.id === id ? { ...attachment, state: 'receiving', failure: undefined } : attachment,
+        attachment.id === id ? { ...attachment, state: 'ready', failure: undefined } : attachment,
       ),
     );
     void submit();
@@ -710,6 +720,7 @@ function ComposerBox({
       data-slot="composer"
       data-state={onSubmit === undefined ? 'placeholder' : 'active'}
       data-dragging={dragging ? 'true' : undefined}
+      data-reference-phase={referencePhase}
       data-target={targetChip === null ? undefined : 'scene'}
       data-keyboard-focus={keyboardFocus ? 'true' : undefined}
       onDragOver={(event) => {
@@ -725,6 +736,9 @@ function ComposerBox({
         targetSeat === null && className,
       )}
     >
+      {referenceWait !== undefined && waitingLinkId === undefined ? (
+        <WaitStatus>{t(referenceWait)}</WaitStatus>
+      ) : null}
       {card === null && attachments.length === 0 ? (
         // The first screen keeps the chip row's room, so a picked card never moves the box.
         face === 'first' ? <div aria-hidden data-slot="composer-attachments-room" className="mb-2 h-9" /> : null
@@ -752,6 +766,7 @@ function ComposerBox({
             <AttachmentChip
               key={attachment.id}
               attachment={attachment}
+              referenceWait={referenceWait !== undefined && attachment.id === waitingLinkId ? t(referenceWait) : undefined}
               disabled={busy}
               onRemove={() =>
                 updateAttachments(
@@ -1321,6 +1336,7 @@ export function PlaceholderComposer({
         onSubmit={(attachments) => sendConcept(snapshot.draft, attachments)}
         disabled={snapshot.busy || snapshot.readState === 'queued' || snapshot.readState === 'waiting'}
         deployment={deployment}
+        referencePhase={snapshot.job?.referencePhase}
         menuAction={snapshot.document.confirmed
           ? undefined
           : { label: t('concept.entry.style'), onSelect: requestConceptStyleEntry }}
@@ -1333,7 +1349,8 @@ function ValueChatResult({ snapshot }: { snapshot: ConceptSnapshot }) {
   const { t } = useLocale();
   const settings = snapshot.document.settings;
   const jobLabel =
-    snapshot.job === null
+    snapshot.job === null || snapshot.job.referencePhase !== undefined ||
+      (snapshot.job.kind === 'reference' && snapshot.job.state === 'running')
       ? null
       : t(
           {

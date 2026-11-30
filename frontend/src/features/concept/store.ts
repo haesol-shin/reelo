@@ -72,7 +72,6 @@ const ASSISTANT_PLAN_SOURCES: Readonly<Partial<Record<Plan['source'], true>>> = 
 };
 
 const LOCAL_PLAN_PREFIX = 'local_plan_';
-const MAX_POLLS = 20;
 
 interface EditRecord {
   path: string;
@@ -625,6 +624,19 @@ export async function beginConcept(input: ConceptStartInput): Promise<ConceptDoc
 
   await startExtras(session, input.attachments ?? []);
   return created;
+}
+
+/** Opens the saved concept without creating a video or writing any settings. */
+export async function resumeConcept(videoId: string, signal: AbortSignal): Promise<void> {
+  const token = ++startToken;
+  const currentEpoch = epoch;
+  const document = await api.load(videoId);
+  if (signal.aborted || token !== startToken || currentEpoch !== epoch) return;
+  const session = createSession(document);
+  sessions.set(videoId, session);
+  activeId = videoId;
+  emit();
+  void loadCatalog(session).catch(() => undefined);
 }
 
 async function startExtras(session: SessionState, attachments: readonly Attachment[]): Promise<void> {
@@ -1226,7 +1238,11 @@ export async function createConceptStyle(
   emit();
   try {
     if (session.dirty) await saveSelections(session);
-    const job = await api.submitStyle(session.document.id, prompt, attachment);
+    const job = await api.submitStyle(session.document.id, prompt, attachment, (reference) => {
+      if (sessions.get(session.document.id) !== session) return;
+      addJob(session, reference);
+      emit();
+    });
     await runJob(session, job, generation, attachment === undefined ? [] : [attachment]);
   } catch (error) {
     if (sessions.get(session.document.id) === session) {
@@ -1378,18 +1394,16 @@ async function runJob(
   let job = initialJob;
   addJob(session, job);
   emit();
-  let polls = 0;
   while (job.state === 'queued' || job.state === 'running') {
-    polls += 1;
-    if (polls > MAX_POLLS) {
-      setError(session, ERROR_JOB);
-      emit();
-      throw new Error(ERROR_JOB);
-    }
     if (sessions.get(session.document.id) !== session) {
       return job;
     }
-    job = await api.getJob(job.id);
+    try {
+      job = await api.getJob(job.id);
+    } catch (error) {
+      updateJob(session, { id: job.id, kind: job.kind, state: 'failed' });
+      throw error;
+    }
     if (sessions.get(session.document.id) !== session) {
       return job;
     }

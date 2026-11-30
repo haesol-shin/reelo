@@ -121,6 +121,7 @@ eachWidth('test_10a_the_result_card_is_814_wide_and_stacks_the_facts_from_the_to
     expect(names).not.toContain(forbidden);
   }
   expect(names).toContain('닫고 편집으로');
+  await expect(card.getByRole('button', { name: '이 설정 다음 영상에 쓰기' })).toBeVisible();
 
   const labels = await card.locator('dt').allTextContents();
   expect(labels).toEqual(['길이', '형식', '자막', '사용량']);

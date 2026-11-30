@@ -1,6 +1,9 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
-import { createMockEditApi, type EditApi, type Job } from '@/features/edit/api';
+import { createEditApi, createMockEditApi, type EditApi, type Job } from '@/features/edit/api';
+import { createMockScriptApi } from '@/features/script/api';
+import { createProject, createVideo, pairSession, resetTransport, submitDraft } from '@/shared/api/client';
+import { installMockApi } from '@/shared/api/mock';
 
 import { makeView } from './fixtures';
 
@@ -51,6 +54,36 @@ test('a rebuild after one scene changed records and keeps only that scene', asyn
   expect(done.build.scenes[first]?.still.state).toBe('fresh');
   expect(done.build.final.state).toBe('fresh');
   expect(done.build.srt.state).toBe('fresh');
+});
+
+test('a script reconfirmation updates the same mock edit session without rebuilding untouched scenes', async () => {
+  vi.stubEnv('VITE_API_MODE', 'mock');
+  installMockApi();
+  try {
+    await pairSession('paircode-0123456789');
+    const project = await createProject({ language: 'ko' });
+    const created = await createVideo(project.id);
+    await submitDraft(created.id, { base_revision: created.revision, message: '길 찾기', card_id: null });
+    const scriptApi = createMockScriptApi();
+    const script = await scriptApi.open('ko', { id: `${created.id}#1`, topic: '길 찾기', script: null });
+    const confirmed = await scriptApi.confirm(script);
+    const editApi = createEditApi();
+    const firstView = await editApi.load(created.id);
+    const [firstScene, secondScene] = firstView.video.scene_order;
+    await settle(editApi, await editApi.generate(created.id, firstView.video.revision));
+
+    const scriptScene = confirmed.scenes[confirmed.scene_order[0]!]!;
+    scriptScene.lines[0] = { ...scriptScene.lines[0]!, display_text: '정류장부터 찾아요', speech_text: '정류장부터 찾아요' };
+    await scriptApi.confirm(confirmed);
+
+    const updated = await editApi.load(created.id);
+    expect(updated.video.scenes[firstScene!]!.lines[0]?.display_text).toBe('정류장부터 찾아요');
+    expect(updated.build.scenes[firstScene!]?.clip.state).not.toBe('fresh');
+    expect(updated.build.scenes[secondScene!]?.clip.state).toBe('fresh');
+  } finally {
+    resetTransport();
+    vi.unstubAllEnvs();
+  }
 });
 
 test('a request about the wording of a line becomes a proposal with a preview', async () => {

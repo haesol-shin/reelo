@@ -11,7 +11,6 @@ import { waitingPercent } from '@/features/runtime/prepare';
 import { useScript } from '@/features/script/store';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { MenuButton } from '@/components/MenuButton/MenuButton';
-import { Tag } from '@/components/Tag/Tag';
 import { TopBarItem } from '@/components/TopBarItem/TopBarItem';
 
 import { useEditPrepare } from './edit-prepare';
@@ -54,11 +53,12 @@ function EditAction() {
 
 /**
  * The video's name after undo. The bar cuts a long name short, so the
- * menu heads with the whole name; it starts a new video as the rail does when
- * the frame hands it that action, and the video list waits with its reason
- * until that screen exists.
+ * menu heads with the whole name and offers the same actions as the rail.
  */
-function VideoTitle({ onNewVideo }: { onNewVideo?: () => void }) {
+function VideoTitle({ onNewVideo, onMyVideos }: {
+  onNewVideo?: () => void;
+  onMyVideos?: () => void;
+}) {
   const { t } = useLocale();
   const concept = useConcept();
   const title = concept?.document.topic.trim() ?? '';
@@ -71,17 +71,11 @@ function VideoTitle({ onNewVideo }: { onNewVideo?: () => void }) {
       triggerTip={t('shell.title.open')}
       items={[
         ...(onNewVideo === undefined ? [] : [{ value: 'new', label: t('shell.nav.newVideo') }]),
-        {
-          value: 'list',
-          label: t('shell.nav.myVideos'),
-          unavailable: true,
-          unavailableName: `${t('shell.nav.myVideos')} · ${t('shell.nav.soon')}`,
-          tag: <Tag>{t('shell.nav.soon')}</Tag>,
-        },
+        ...(onMyVideos === undefined ? [] : [{ value: 'list', label: t('shell.nav.myVideos') }]),
       ]}
-      note={t('shell.nav.myVideosReason')}
       onSelect={(value) => {
         if (value === 'new') onNewVideo?.();
+        if (value === 'list') onMyVideos?.();
       }}
     />
   );
@@ -111,12 +105,14 @@ export function TopBar({
   videoId = null,
   onStage,
   onNewVideo,
+  onMyVideos,
   status,
 }: {
   view: View;
   videoId?: string | null;
   onStage: (stage: Stage) => void;
   onNewVideo?: () => void;
+  onMyVideos?: () => void;
   status?: ReactNode;
 }) {
   if (view === 'first') return null;
@@ -131,7 +127,7 @@ export function TopBar({
       {/* The name sits 12 after undo. */}
       <div className="hidden min-w-0 gap-3 md:flex">
         <HistoryButtons view={view} />
-        <VideoTitle onNewVideo={onNewVideo} />
+        <VideoTitle onNewVideo={onNewVideo} onMyVideos={onMyVideos} />
       </div>
       <div className="shrink-0 md:hidden">
         <StageMenu current={stage} onSelect={onStage} />

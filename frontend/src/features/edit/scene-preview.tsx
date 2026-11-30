@@ -7,6 +7,7 @@ import { PlaybackControls } from '@/components/PlaybackControls/PlaybackControls
 import { IconButton } from '@/components/IconButton/IconButton';
 import { VideoPreview } from '@/components/VideoPreview/VideoPreview';
 import { useLocale } from '@/shared/lib/i18n/locale';
+import { WaitStatus } from '@/shared/lib/wait-status';
 
 import { artifactUrl } from './api';
 import type { EditValue } from './edit-context';
@@ -63,6 +64,9 @@ function StillFrame({
   // The last picture stays while the new one is made; only a scene with no picture at all shows the empty state.
   const stale = ready && state !== 'fresh';
   const building = state === 'building' || ((edit.entryPreview || edit.redrawing) && (state === 'missing' || state === 'stale'));
+  const wait = building
+    ? t(edit.redrawing ? 'edit.preview.redrawing' : 'edit.preview.building')
+    : null;
   const number = sceneNumber(edit.video, edit.selectedId);
 
   return (
@@ -88,26 +92,8 @@ function StillFrame({
             alt=""
             className="h-full w-full object-cover"
           />
-          {stale ? (
-            <p
-              data-slot="preview-stale"
-              role="status"
-              className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 rounded-[var(--radius-media)] bg-[var(--overlay-caption)] px-[10px] py-1 text-[13px] leading-[18px] text-[var(--text-strong)]"
-            >
-              {building ? <span className="spinner" aria-hidden="true" /> : null}
-              {building ? t('edit.preview.redrawing') : t('edit.preview.changed')}
-            </p>
-          ) : null}
         </div>
-      ) : building ? (
-        <div
-          data-state="building"
-          className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-[var(--text-muted)]"
-        >
-          <span className="spinner text-[var(--emphasis)]" aria-hidden="true" />
-          <p className="text-[15px]" role="status">{t('edit.preview.building')}</p>
-        </div>
-      ) : (
+      ) : building ? null : (
         <div
           data-state={state}
           className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-[var(--text-muted)]"
@@ -120,6 +106,22 @@ function StillFrame({
                 ? t('edit.preview.failed')
                 : t('edit.preview.missing')}
           </p>
+        </div>
+      )}
+      {ready && wait === null && (stale || edit.redrawn) ? (
+        <p
+          data-slot={stale ? 'preview-stale' : 'preview-redrawn'}
+          role="status"
+          className="pointer-events-none absolute top-3 left-3 rounded-[var(--radius-media)] bg-[var(--overlay-caption)] px-[10px] py-1 text-[13px] leading-[18px] text-[var(--text-strong)]"
+        >
+          {t(stale ? 'edit.preview.changed' : 'edit.preview.redrawn')}
+        </p>
+      ) : null}
+      {wait === null ? null : (
+        <div data-slot="preview-wait" className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+          <div className="rounded-[var(--radius-media)] bg-[var(--overlay-caption)] px-3 py-2">
+            <WaitStatus>{wait}</WaitStatus>
+          </div>
         </div>
       )}
       {ready ? caption : null}

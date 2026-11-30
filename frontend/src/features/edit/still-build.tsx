@@ -24,7 +24,7 @@ export function StillBuild({ edit }: { edit: EditValue }) {
       description={t('edit.stills.description')}
       label={t('edit.stills.title')}
       actions={
-        <Button variant="ghost" onClick={edit.cancelStills}>
+        <Button variant="ghost" disabled={edit.job?.kind !== 'preview'} onClick={edit.cancelStills}>
           {t('edit.stills.cancel')}
         </Button>
       }

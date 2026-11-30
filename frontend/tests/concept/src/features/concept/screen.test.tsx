@@ -373,8 +373,10 @@ test('test_6_the_cards_wait_with_the_first_draft_under_the_chat_phrase', async (
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
 
-  const wait = screen.getByText('문장으로 컨셉 초안을 쓰고 있어요. 다 쓰면 값이 바뀔 수 있어요.', { selector: 'p[role="status"] span' });
-  expect(wait).toBeTruthy();
+  const wait = document.querySelector('[data-slot="concept-draft-wait"] [role="status"]');
+  expect(wait?.querySelector('.spinner')).toBeTruthy();
+  expect(wait?.textContent).toBe('문장으로 컨셉 초안을 쓰고 있어요. 다 쓰면 값이 바뀔 수 있어요.');
+  expect(document.querySelector('#concept-confirm-note')?.textContent).toBe(wait?.textContent);
   expect(document.querySelectorAll('.concept-card .skeleton').length).toBe(document.querySelectorAll('.concept-card:not(.concept-card--free)').length);
 
   act(() => setConceptDraftQueued(snapshot().document.id, false));

@@ -25,6 +25,7 @@ export function ScriptRoute({
   videoId = null,
   serverVideoId = null,
   draftState = 'ready',
+  writing = false,
   topic = null,
   userScript = null,
   language = 'ko',
@@ -33,6 +34,7 @@ export function ScriptRoute({
   videoId?: string | null;
   serverVideoId?: string | null;
   draftState?: ScriptDraftState;
+  writing?: boolean;
   topic?: string | null;
   userScript?: string | null;
   language?: Language;
@@ -43,6 +45,7 @@ export function ScriptRoute({
       videoId={videoId}
       serverVideoId={serverVideoId}
       draftState={draftState}
+      writing={writing}
       topic={topic}
       userScript={userScript}
       language={language}

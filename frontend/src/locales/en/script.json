@@ -28,6 +28,7 @@
   "line.seconds": "About {seconds}s",
   "line.tooLong": "A line can hold up to 300 characters.",
   "loading": "Loading the script.",
+  "writing": "Writing the script.",
   "next": "Check the script and go to edit",
   "reason.duplicateOrder": "The scene order repeats a scene.",
   "reason.empty": "A line is empty. Write text in every line.",

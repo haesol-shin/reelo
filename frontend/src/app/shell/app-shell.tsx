@@ -16,6 +16,7 @@ import { useViewportInsets } from '@/shared/lib/visual-viewport';
 import { ConversationLog } from './conversation';
 import { EditBridge } from './edit-bridge';
 import { ToastAnchor } from '@/components/Toast/Toast';
+import { MyVideosPanel } from './my-videos-panel';
 import { EditPrepareNotice, EditPrepareProvider, useEditPrepare } from './edit-prepare';
 import { ShellViewProvider } from './shell-view';
 import { Sidebar } from './sidebar';
@@ -100,11 +101,13 @@ function ExportHandoff({ videoId, view, draftWaiting, onStage }: {
 
   useEffect(() => {
     if (editForVideo === null) return;
-    if (editForVideo.confirmedForOutput) {
+    if (view === 'edit' && editForVideo.confirmedForOutput && !starting) {
       // A new confirmation starts the making again; coming back to the result never does.
       if (videoId !== null) rearmAutoStart(videoId);
+      setStarting(true);
+    } else if (view !== 'edit' && starting) {
       editForVideo.acknowledgeOutput();
-      if (view === 'edit') setStarting(true);
+      setStarting(false);
     }
     const finished = editForVideo.finishedGeneration;
     if (finished != null) {
@@ -114,14 +117,18 @@ function ExportHandoff({ videoId, view, draftWaiting, onStage }: {
         if (view === 'edit' && editForVideo.job?.state !== 'cancelled') onStage('export');
       }
     }
-  }, [editForVideo, onStage, videoId, view]);
+  }, [editForVideo, onStage, starting, videoId, view]);
 
   return starting && view === 'edit' && videoId !== null && editForVideo !== null ? (
     <EditStart
       videoId={videoId}
       edit={editForVideo}
-      onDone={() => setStarting(false)}
+      onDone={() => {
+        editForVideo.acknowledgeOutput();
+        setStarting(false);
+      }}
       onProblem={() => {
+        editForVideo.acknowledgeOutput();
         setStarting(false);
         onStage('export');
       }}
@@ -141,6 +148,7 @@ export function AppShell({
   sentence = null,
   brand,
   onNewVideo,
+  onOpenProject,
   onStage,
   draftWaiting = false,
   header,
@@ -155,6 +163,7 @@ export function AppShell({
   sentence?: string | null;
   brand: ReactNode;
   onNewVideo: () => void;
+  onOpenProject: (projectId: string) => void;
   onStage: (stage: Stage) => void;
   draftWaiting?: boolean;
   header?: ReactNode;
@@ -167,6 +176,16 @@ export function AppShell({
   const { t } = useLocale();
   const { inset, keyboardOpen } = useViewportInsets();
   const [scrolled, setScrolled] = useState(false);
+  const [myVideosOpen, setMyVideosOpen] = useState(false);
+  const myVideosTrigger = useRef<HTMLButtonElement>(null);
+  const closeMyVideos = () => {
+    setMyVideosOpen(false);
+    myVideosTrigger.current?.focus();
+  };
+  const newVideo = () => {
+    if (myVideosOpen) closeMyVideos();
+    onNewVideo();
+  };
   const stage: Stage | null = view === 'first' ? null : view;
   const [work, setWork] = useState<HTMLElement | null>(null);
 
@@ -187,14 +206,36 @@ export function AppShell({
         <EditNoticeToast />
         <main
           data-screen="app"
-          className="flex w-full overflow-hidden bg-[var(--surface)] md:bg-[var(--background)]"
+          className="relative flex w-full overflow-hidden bg-[var(--surface)] md:bg-[var(--background)]"
+          onClickCapture={(event) => {
+            if (!myVideosOpen || !(event.target instanceof Element)) return;
+            if (event.target.closest('[data-slot="sidebar"]') !== null &&
+                !myVideosTrigger.current?.contains(event.target)) closeMyVideos();
+          }}
           // A phone keyboard covers the bottom of the layout viewport without
           // resizing it, so the shell gives up exactly the covered height. The dock
           // then ends at the top of the keys instead of riding over the stage.
           style={{ height: keyboardOpen ? `calc(100dvh - ${inset}px)` : '100dvh' }}
         >
           {announcer}
-          <Sidebar view={view} onNewVideo={onNewVideo} brand={brand} />
+          <Sidebar
+            view={view}
+            onNewVideo={newVideo}
+            onMyVideos={() => myVideosOpen ? closeMyVideos() : setMyVideosOpen(true)}
+            myVideosOpen={myVideosOpen}
+            myVideosRef={myVideosTrigger}
+            brand={brand}
+          />
+          {myVideosOpen ? (
+            <MyVideosPanel
+              onClose={closeMyVideos}
+              onNewVideo={newVideo}
+              onOpenProject={(id) => {
+                closeMyVideos();
+                onOpenProject(id);
+              }}
+            />
+          ) : null}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <EditPrepareProvider active={view === 'edit'}>
               <SceneConfirmNoticeContext.Provider value={<SceneConfirmVoiceNotice />}>
@@ -202,7 +243,8 @@ export function AppShell({
                   view={view}
                   videoId={videoId}
                   onStage={onStage}
-                  onNewVideo={onNewVideo}
+                  onNewVideo={newVideo}
+                  onMyVideos={() => setMyVideosOpen(true)}
                   status={keyboardOpen ? jobStatus : null}
                 />
               </SceneConfirmNoticeContext.Provider>

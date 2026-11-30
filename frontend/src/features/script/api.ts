@@ -1,5 +1,6 @@
 import type { Language } from '@/shared/api/client';
-import { confirmedMockScripts } from '@/shared/api/mock/story';
+import { confirmedMockScripts, type MockScriptScene } from '@/shared/api/mock/story';
+import { markMockVideoEdited } from '@/shared/api/mock/video-settings';
 
 import { createSyntheticDocument } from './fixture';
 import {
@@ -68,6 +69,7 @@ export class MockScriptApi implements ScriptApi {
   readonly requests: ScriptRequest[] = [];
 
   private readonly rewriteDelayMs: number;
+  private readonly saved = new WeakMap<readonly MockScriptScene[], ScriptDocument>();
 
   constructor(options: MockScriptApiOptions = {}) {
     this.rewriteDelayMs = Math.max(0, options.rewriteDelayMs ?? REWRITE_DELAY_MS);
@@ -82,6 +84,11 @@ export class MockScriptApi implements ScriptApi {
     target: ScriptTarget = { id: null, topic: null, script: null },
   ): Promise<ScriptDocument> {
     this.record('open');
+    if (target.id !== null) {
+      const rows = confirmedMockScripts.get(target.id.split('#')[0] ?? target.id);
+      const saved = rows === undefined ? undefined : this.saved.get(rows);
+      if (saved !== undefined) return Promise.resolve({ ...cloneDocument(saved), id: target.id });
+    }
     return Promise.resolve(createSyntheticDocument(language, target));
   }
 
@@ -143,19 +150,19 @@ export class MockScriptApi implements ScriptApi {
     // The mock video read lays this over its story, so the edit step opens on
     // the confirmed order and lines. A session id is `<video id>#<attempt>`, and
     // a seeded scene's number is its place in the story.
-    confirmedMockScripts.set(
-      document.id.split('#')[0] ?? document.id,
-      document.scene_order.map((sceneId) => ({
-        story: maxEntityNumber([sceneId], 's') - 1,
-        lines: document.scenes[sceneId]?.lines.map((line) => line.display_text) ?? [],
-      })),
-    );
-    if (isConfirmed(document)) {
-      return Promise.resolve(cloneDocument(document));
-    }
+    const videoId = document.id.split('#')[0] ?? document.id;
+    const rows = document.scene_order.map((sceneId) => ({
+      story: maxEntityNumber([sceneId], 's') - 1,
+      lines: document.scenes[sceneId]?.lines.map((line) => line.display_text) ?? [],
+    }));
+    confirmedMockScripts.set(videoId, rows);
+    markMockVideoEdited(videoId);
     const next = cloneDocument(document);
-    next.stage = 'script_confirmed';
-    next.revision += 1;
+    if (!isConfirmed(next)) {
+      next.stage = 'script_confirmed';
+      next.revision += 1;
+    }
+    this.saved.set(rows, cloneDocument(next));
     return Promise.resolve(next);
   }
 

@@ -35,7 +35,6 @@ interface Problem {
 
 const NO_TARGET = { scene_id: null, pointer: null } as const;
 const POLL_MS = 400;
-const MAX_POLLS = 300;
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /** Settings objects that the server changes as one value, never member by member. */
@@ -369,15 +368,25 @@ export class HttpConceptApi implements ConceptApi {
     return this.readComposite(id);
   }
 
-  async submitStyle(videoId: string, prompt: string, attachment?: Attachment): Promise<ConceptJob> {
-    let useReference = false;
+  async submitStyle(
+    videoId: string, prompt: string, attachment?: Attachment, onReferenceJob?: (job: ConceptJob) => void,
+  ): Promise<ConceptJob> {
     if (attachment !== undefined) {
-      const source = await this.submitReference(videoId, attachment);
-      const done = await this.settle(source.id);
-      if (done.state !== 'succeeded') {
-        throw new ConceptApiError('internal', 500, 'The reference could not be analyzed');
+      let source = await this.submitReference(videoId, attachment);
+      onReferenceJob?.(source);
+      while (source.state === 'queued' || source.state === 'running') {
+        try {
+          source = await this.getJob(source.id);
+        } catch (error) {
+          onReferenceJob?.({ id: source.id, kind: source.kind, state: 'failed' });
+          throw error;
+        }
+        onReferenceJob?.(source);
       }
-      useReference = true;
+      if (source.state !== 'succeeded') {
+        const reason = source.result?.unsupported.find((entry) => entry.startsWith('error.'));
+        throw new ConceptApiError(reason?.slice('error.'.length) ?? 'internal', 500, 'The reference could not be analyzed');
+      }
     }
     const video = await this.head(videoId);
     const job = await call<ServerJob>('POST', '/styles', {
@@ -385,7 +394,7 @@ export class HttpConceptApi implements ConceptApi {
       base_revision: video.revision,
       base_style: video.settings.visual.art_style,
       instruction: prompt,
-      use_reference: useReference,
+      use_reference: attachment !== undefined,
     });
     return this.toJob(job);
   }
@@ -399,6 +408,7 @@ export class HttpConceptApi implements ConceptApi {
   }
 
   async getJob(jobId: string): Promise<ConceptJob> {
+    await sleep(POLL_MS);
     return this.composites.has(jobId) ? this.readComposite(jobId) : this.readJob(jobId);
   }
 
@@ -487,15 +497,6 @@ export class HttpConceptApi implements ConceptApi {
     return this.toJob(await call<ServerJob>('GET', `/jobs/${encode(jobId)}`));
   }
 
-  private async settle(jobId: string): Promise<ConceptJob> {
-    for (let poll = 0; poll < MAX_POLLS; poll += 1) {
-      const job = await this.readJob(jobId);
-      if (job.state === 'succeeded' || job.state === 'failed') return job;
-      await sleep(POLL_MS);
-    }
-    throw new ConceptApiError('internal', 504, 'The job did not end');
-  }
-
   private async toJob(job: ServerJob): Promise<ConceptJob> {
     const base = { id: job.id, kind: toKind(job.kind), state: toState(job.state) };
     if (base.state === 'succeeded') {
@@ -503,6 +504,14 @@ export class HttpConceptApi implements ConceptApi {
     }
     if (base.state === 'failed') {
       return { ...base, result: { plan: null, notes: [], unsupported: [job.error === null ? 'error.internal' : `error.${job.error.code}`] } };
+    }
+    if (job.kind === 'reference' && base.state === 'running') {
+      const stage = job.stages.at(-1);
+      if (stage?.stage === 'ref_fetch' && stage.state === 'running') {
+        if (job.progress.waiting_on === 'download') return { ...base, referencePhase: 'receiving' };
+      } else if (stage !== undefined) {
+        return { ...base, referencePhase: 'analyzing' };
+      }
     }
     return base;
   }
@@ -528,7 +537,9 @@ export class HttpConceptApi implements ConceptApi {
     const parts = await Promise.all(entry.parts.map((partId) => this.readJob(partId)));
     const kind = parts[0]?.kind ?? 'chat';
     if (parts.some((part) => part.state === 'queued' || part.state === 'running')) {
-      return { id, kind, state: 'running' };
+      const referencePhase = parts.some((part) => part.referencePhase === 'receiving')
+        ? 'receiving' : parts.find((part) => part.referencePhase !== undefined)?.referencePhase;
+      return { id, kind, state: 'running', ...(referencePhase === undefined ? {} : { referencePhase }) };
     }
     const results = parts.flatMap((part) => (part.result === undefined ? [] : [part.result]));
     const video = await this.head(entry.videoId);
