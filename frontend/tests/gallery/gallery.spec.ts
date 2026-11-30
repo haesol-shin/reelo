@@ -1760,7 +1760,7 @@ test('test_10a_toast_open_transition_runs', async ({ page }) => {
   });
 
   await page.getByRole('button', { name: '알림 열기' }).click();
-  await expect(page.getByRole('status')).toHaveAttribute('data-state', 'open');
+  await expect(page.locator('.toast-surface')).toHaveAttribute('data-state', 'open');
   await page.waitForFunction(() => {
     const state = window as Window & { __toastTransitions?: string[] };
     return (state.__toastTransitions ?? []).includes('opacity:open');
