@@ -15,7 +15,7 @@ from app.ports import AppError, Proposal
 from app.schemas.api import CreateVideoRequest
 from app.schemas.change import Op, SetScriptOp, Target
 from app.schemas.common import Origin
-from app.schemas.settings import STORY_BEATS, STORY_STRUCTURE, LockKey
+from app.schemas.settings import STORY_BEATS, STORY_STRUCTURE, LockKey, LockState
 from app.schemas.video import Video
 from app.services.project import state
 from app.services.project.service import ProjectService
@@ -50,6 +50,10 @@ def _commit(service: ProjectService, video: Video, *ops: Op) -> Video:
 
 def _video(service: ProjectService) -> Video:
     return _commit(service, new_video(service), set_op(COUNT_PATH, 5, Origin.card))
+
+
+def _story_lock(video: Video, value: LockState) -> Op:
+    return set_op("/settings/locks", {**video.settings.locks, LockKey.story_structure: value})
 
 
 def _beat_values(labels: list[str]) -> list[dict[str, str]]:
@@ -112,7 +116,8 @@ def test_1_chat_beats_define_script_and_scene_order(service: ProjectService) -> 
 
 
 def test_2_locked_story_keeps_both_settings(service: ProjectService) -> None:
-    video = _commit(service, _video(service), set_op("/settings/locks/story_structure", "locked"))
+    video = _video(service)
+    video = _commit(service, video, _story_lock(video, LockState.locked))
     assert not _chat(service, video, LABELS).ops
     candidate = state.apply(video, [set_op(BEATS_PATH, _beat_values(LABELS))], Origin.user)
     assert candidate.locked_keys == [LockKey.story_structure]
@@ -157,7 +162,7 @@ def test_5_new_video_drops_beats_if_the_structure_varies(service: ProjectService
     video = _video(service)
     video = _commit(
         service, video, *_chat(service, video, LABELS).ops,
-        set_op("/settings/locks/story_structure", "varied"),
+        _story_lock(video, LockState.varied),
     )
     following = service.create_video(
         video.project_id, CreateVideoRequest(from_video_id=video.id, preset_id=None)
