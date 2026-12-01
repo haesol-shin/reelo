@@ -17,8 +17,9 @@ from pydantic import ValidationError
 from app.caption_layout import FRAME_HEIGHT, FRAME_WIDTH, clamp_place
 from app.ports import CatalogPort, UnknownCatalogId
 from app.schemas.change import SetOp
-from app.schemas.common import CaptionMode, CharacterRole, Origin
+from app.schemas.common import CaptionMode, CharacterRole, Language, Origin
 from app.schemas.settings import (
+    STORY_BEATS,
     STORY_STRUCTURE,
     CaptionPlace,
     LockKey,
@@ -27,9 +28,10 @@ from app.schemas.settings import (
     protects_story_beats,
 )
 from app.schemas.video import STAGE_ORDER, Video, VideoStage
-from app.services.reference.vision import ReferenceValues
+from app.services.reference.vision import STORY_ROLES, ReferenceValues
 
 SETTINGS = "/settings"
+CARD_ID = "/format/card_id"
 MIN_SCENES = 3
 MAX_SCENES = 20
 
@@ -77,6 +79,43 @@ def _role_fits(video: Video, style: Any, role: CharacterRole) -> bool:
     return video.settings.visual.character is not None
 
 
+def _story_blocked(video: Video) -> bool:
+    """A story the user owns, locked or confirmed is never replaced by a reference."""
+    origins = video.settings.origins
+    return (
+        not _concept_open(video)
+        or _locked(video, LockKey.story_structure)
+        or any(
+            higher_origin_pointers(origins, pointer, Origin.reference)
+            for pointer in (STORY_BEATS, STORY_STRUCTURE, CARD_ID)
+        )
+        or protects_story_beats(origins, STORY_STRUCTURE, Origin.reference)
+    )
+
+
+def _story_beats(
+    video: Video, values: ReferenceValues, built: Built
+) -> list[dict[str, str]] | None:
+    """The reference's story as numbered beats named by the app, or None when kept out."""
+    roles = values.story_roles
+    if roles is None:
+        return None
+    if _story_blocked(video):
+        built.kept_user_values.append(SETTINGS + STORY_BEATS)
+        return None
+    settings = video.settings
+    if len(roles) > settings.format.scene_count and (
+        video.scene_order
+        or higher_origin_pointers(settings.origins, "/format/scene_count", Origin.card)
+    ):
+        return None
+    korean = settings.language is Language.ko
+    return [
+        {"beat_id": f"b{index}", "label": STORY_ROLES[role].ko if korean else STORY_ROLES[role].en}
+        for index, role in enumerate(roles, 1)
+    ]
+
+
 def build(video: Video, values: ReferenceValues, scene_count: int, catalog: CatalogPort) -> Built:
     """Ops for the values this reference may set, and the pointers the user kept."""
     built = Built()
@@ -120,19 +159,25 @@ def build(video: Video, values: ReferenceValues, scene_count: int, catalog: Cata
         if proposed is not None and proposed != current and allowed(pointer, key):
             built.ops.append(op(pointer, proposed.value))
 
+    beats = _story_beats(video, values, built)
     structure = values.story_structure
     pointer = SETTINGS + STORY_STRUCTURE
     if (
-        structure is not None
+        beats is None
+        and structure is not None
+        and settings.format.story_beats is None
         and (
             structure != settings.format.story_structure
             or protects_story_beats(settings.origins, STORY_STRUCTURE, Origin.reference)
         )
-        and _concept_open(video)
         and _get(catalog, "story_structure", structure) is not None
-        and allowed(pointer, LockKey.story_structure)
     ):
-        built.ops.append(op(pointer, structure))
+        if _story_blocked(video):
+            built.kept_user_values.append(pointer)
+        else:
+            built.ops.append(op(pointer, structure))
+    if beats is not None:
+        built.ops.append(op(SETTINGS + STORY_BEATS, beats))
 
     role = values.character_role
     pointer = "/settings/format/character_role"
@@ -144,10 +189,15 @@ def build(video: Video, values: ReferenceValues, scene_count: int, catalog: Cata
     ):
         built.ops.append(op(pointer, role.value))
 
-    if not video.scene_order and scene_count != settings.format.scene_count:
+    floor = 0 if beats is None else len(beats)
+    raised = beats is not None and len(beats) > settings.format.scene_count
+    if not video.scene_order and (scene_count != settings.format.scene_count or raised):
         pointer = "/settings/format/scene_count"
-        if allowed(pointer, None):
-            built.ops.append(op(pointer, min(MAX_SCENES, max(MIN_SCENES, scene_count))))
+        value = min(MAX_SCENES, max(MIN_SCENES, scene_count))
+        if raised:
+            value = max(value, floor)
+        if value >= floor and allowed(pointer, None):
+            built.ops.append(op(pointer, value))
 
     _layout_and_captions(video, values, catalog, style, built, allowed, op)
     _caption_place(video, values, built, allowed, op)

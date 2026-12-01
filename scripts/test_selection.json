@@ -17,7 +17,9 @@
     ],
     "core/app/llm/": [
       "tests/llm",
-      "tests/runtime"
+      "tests/reference",
+      "tests/runtime",
+      "tests/tools"
     ],
     "core/app/plugins/art_styles/": [
       "tests/plugins",
@@ -72,7 +74,8 @@
     "core/app/services/reference/": [
       "tests/e2e",
       "tests/llm",
-      "tests/reference"
+      "tests/reference",
+      "tests/story"
     ],
     "core/app/services/render/": [
       "tests/assemble",

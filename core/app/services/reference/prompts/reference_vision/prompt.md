@@ -1,6 +1,6 @@
 ---
 route: reference_vision
-version: 4
+version: 5
 data_variables: [transcript, allowed]
 schema_ref: app.services.reference.vision.ReferenceValues
 basis:
@@ -26,8 +26,9 @@ basis:
 
 # Instructions
 
-- 화면 프레임은 영상 전체에서 시간 순서대로 고른 것이다. 장면이 바뀌는 방식과 글자 배치, 캐릭터가 보이는지를 함께 본다. 한 프레임만으로는 판단하지 않는다.
+- 화면 프레임은 영상의 장면 구간마다 시간 순서대로 고른 것이다. 장면이 바뀌는 방식과 글자 배치, 캐릭터가 보이는지를 함께 본다. 한 프레임만으로는 판단하지 않는다.
 - `story_structure`와 `layout`은 `allowed`의 목록에 있는 id만 쓴다. 목록 밖 id는 앱이 버리므로 가장 가까운 목록의 id를 고르거나 비운다.
+- `story_roles`는 영상이 이야기를 펼치는 순서를 `allowed.story_roles` ID로 적는다. 2개에서 6개를 순서대로 쓰고, 근거가 약하면 null이다. 목록 밖 말이나 영상 속 문구는 쓰지 않는다.
 - `character_role`은 화면에 말하는 캐릭터가 보이면 presenter, 캐릭터가 이야기의 대상으로만 나오면 subject, 캐릭터가 없으면 none이다.
 - `humor`는 농담이나 과장이 반복되면 light, 아니면 none이다.
 - `progress_mode`는 번호가 붙은 순서(첫째, 1, 2, 3)가 화면에 보이면 numbered, 단계 이름만 보이면 phases, 둘 다 없으면 none이다.
@@ -50,4 +51,4 @@ basis:
 
 # Output
 
-필드는 story_structure, layout, character_role, register, humor, progress_mode, caption_mode, caption_place, caption_box, bgm_mood, palette, subject_frames다. 값이 없으면 null이고 palette와 subject_frames는 빈 목록이다. `caption_place`는 y_top, y_bottom, x_left, x_right, align을 가진 객체다. `caption_box`는 shape, fill, opacity, radius를 가진 객체다.
+필드는 story_structure, story_roles, layout, character_role, register, humor, progress_mode, caption_mode, caption_place, caption_box, bgm_mood, palette, subject_frames다. 값이 없으면 null이고 palette와 subject_frames는 빈 목록이다. `story_roles`는 ID 문자열의 목록이다. `caption_place`는 y_top, y_bottom, x_left, x_right, align을 가진 객체다. `caption_box`는 shape, fill, opacity, radius를 가진 객체다.

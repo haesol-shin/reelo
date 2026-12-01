@@ -9,8 +9,10 @@ import {
   applySettingsOps,
   cardIdForSettings,
   changeCard,
+  CARD_PRESETS,
   changeConceptValue,
   cloneSettings,
+  markCardChosen,
   getSettingsValue,
   isConceptLockedPath,
   isStyleInstruction,
@@ -590,7 +592,10 @@ function commitChange(
   session.document = { ...session.document, settings: result.settings };
   session.dirty = true;
   forgetChanged(session, changed);
-  markEdited(session, changed);
+  // A card picked again changes only its origin, which still counts as an edit to save.
+  const originOnly = changed.length === 0
+    && before.origins['/format/card_id'] !== result.settings.origins['/format/card_id'];
+  markEdited(session, originOnly ? ['/format/card_id'] : changed);
   clearError(session);
   emit();
   return changed;
@@ -604,7 +609,10 @@ function commitChange(
  */
 function withPickedCard(created: ConceptDocument, input: ConceptStartInput): ConceptDocument {
   const cardId = input.cardId ?? null;
-  if (cardId === null || cardIdForSettings(created.settings) === cardId) {
+  if (
+    cardId === null
+    || (created.settings.format.card_id === cardId && created.settings.format.story_structure === CARD_PRESETS[cardId]?.storyStructure)
+  ) {
     return created;
   }
   const picked = changeCard(created.settings, cardId, input.duration ?? created.settings.target_duration_s, null);
@@ -922,7 +930,11 @@ export function chooseCard(id: string): string[] {
   }
   const settings = session.document.settings;
   if (cardIdForSettings(settings) === id) {
-    return [];
+    // The card is already shown: keep what it filled and record only the user's pick.
+    if (settings.format.card_id === id && settings.origins['/format/card_id'] === 'user') {
+      return [];
+    }
+    return commitChange(session, markCardChosen(settings, id));
   }
   return commitChange(session, changeCard(settings, id, settings.target_duration_s, session.catalog));
 }

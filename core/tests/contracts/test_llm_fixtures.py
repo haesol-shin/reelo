@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -10,9 +11,13 @@ import pytest
 from app.llm.common import validate_output
 from app.llm.providers.fixture.adapter import FixtureLlm, request_digest
 from app.ports import LlmPart, LlmRequest, LlmTask
+from tests.reference.vision_recording import synthetic_frames
 
 LLM_ROOT = Path(__file__).resolve().parents[3] / "fixtures" / "llm"
 STORY_TASKS = ("draft", "script", "split", "scene_data", "chat", "precheck")
+# A recording stores only the digest of an image part. The synthetic frames are rebuilt
+# byte for byte, so a digest that names none of them has no input to replay with.
+FRAMES = {hashlib.sha256(frame).hexdigest(): frame for frame in synthetic_frames()}
 
 
 class _NotCancelled:
@@ -30,16 +35,20 @@ def _recordings() -> list[Path]:
     return sorted(LLM_ROOT.glob("*/*.json"))
 
 
+def _part(part: dict) -> LlmPart:
+    if part["kind"] == "png":
+        assert part["png_sha256"] in FRAMES, "recorded image is not a synthetic frame"
+        return LlmPart(kind="png", png=FRAMES[part["png_sha256"]])
+    return LlmPart(kind=part["kind"], text=part.get("text"))
+
+
 def _request(payload: dict) -> LlmRequest:
     request = payload["request"]
     return LlmRequest(
         task=LlmTask(request["task"]),
         route=request["route"],
         system=request["system"],
-        parts=[
-            LlmPart(kind=part["kind"], text=part.get("text"))
-            for part in request["parts"]
-        ],
+        parts=[_part(part) for part in request["parts"]],
         output_schema=request["output_schema"],
         max_output_tokens=request["max_output_tokens"],
     )

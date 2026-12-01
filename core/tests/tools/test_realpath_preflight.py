@@ -12,6 +12,7 @@ from urllib.request import Request
 
 import pytest
 
+from app.llm.schema_prompt import schema_instruction
 from app.settings import RuntimeFile, Settings
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -119,7 +120,9 @@ def test_preflight_validates_one_schema_reply_per_route(
             assert request.full_url == "https://gateway.invalid/v1/chat/completions"
             payload = json.loads(request.data)
             assert payload["model"] == "model"
-            assert payload["response_format"]["json_schema"]["schema"] == preflight.PROBE_SCHEMA
+            assert schema_instruction(preflight.PROBE_SCHEMA) in payload["messages"][0]["content"]
+            if "response_format" in payload:
+                assert payload["response_format"]["json_schema"]["schema"] == preflight.PROBE_SCHEMA
             requests.append(payload["model"])
             content = '{"ready":true}' if valid else '{"ready":"synthetic-secret"}'
             return io.BytesIO(json.dumps({"choices": [{"message": {"content": content}}]}).encode())

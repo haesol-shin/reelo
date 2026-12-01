@@ -23,6 +23,11 @@ from app.llm.common import (
 from app.llm.schema_prompt import schema_instruction
 from app.ports import AppSettings, CancelToken, CredentialResolver, LlmRequest
 
+# Routes whose answer is checked field by field by the caller. A strict response schema
+# makes the provider refuse the whole reply for one bad field, so these get the schema in
+# the system text only and are validated against it after the reply.
+LENIENT_ROUTES = frozenset({"reference_vision"})
+
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
 
@@ -120,7 +125,7 @@ def _request_payload(req: LlmRequest, route: ResolvedRoute) -> dict[str, Any]:
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": parts}],
     }
-    if req.output_schema is not None:
+    if req.output_schema is not None and req.route not in LENIENT_ROUTES:
         payload["response_format"] = {"type": "json_schema", "json_schema": {
             "name": "response", "strict": True, "schema": req.output_schema,
         }}

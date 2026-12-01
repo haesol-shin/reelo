@@ -34,6 +34,8 @@ from typing import Any
 FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "llm"
 MAX_BODY_BYTES = 8 * 1024 * 1024
 DATA_URL = "data:image/png;base64,"
+LENIENT_TASKS = frozenset({"reference_vision"})
+"""Tasks whose route sends its schema in the system text only (no `response_format`)."""
 _ENTITY_ID = re.compile(r"(?<![0-9a-z_])[a-z]{1,2}_[0-7][0-9a-hjkmnp-tv-z]{25}(?![0-9a-z_])")
 
 
@@ -73,8 +75,7 @@ def _key(system: str, parts: list[dict[str, str]], schema: Any) -> str:
     return hashlib.sha256(_canonical([system, parts, schema]).encode("utf-8")).hexdigest()
 
 
-def recorded_key(request: dict[str, Any]) -> str:
-    """Match key of a recorded request, from its stored text and schema."""
+def _recorded_parts(request: dict[str, Any]) -> list[dict[str, str]]:
     parts = request["parts"]
     order = id_order(part.get("text") for part in parts)
     normalized: list[dict[str, str]] = []
@@ -85,7 +86,25 @@ def recorded_key(request: dict[str, Any]) -> str:
         if part.get("png_sha256") is not None:
             item["png_sha256"] = part["png_sha256"]
         normalized.append(item)
-    return _key(request["system"], normalized, request.get("output_schema"))
+    return normalized
+
+
+def recorded_key(request: dict[str, Any]) -> str:
+    """Match key of a recorded request, from its stored text and schema."""
+    return _key(request["system"], _recorded_parts(request), request.get("output_schema"))
+
+
+def lenient_key(request: dict[str, Any]) -> str | None:
+    """Match key of the request as a route without a response schema puts it on the wire.
+
+    Such a route (`reference_vision`) carries its schema only in the system text, so the
+    wire has no `response_format` and the key covers the whole system text.
+    """
+    schema = request.get("output_schema")
+    if schema is None:
+        return None
+    system = request["system"] + "\n\n" + schema_instruction(schema)
+    return _key(system, _recorded_parts(request), None)
 
 
 class WireError(ValueError):
@@ -146,6 +165,8 @@ class Recording:
         self.system = str(request["system"])
         self.ids = id_order(part.get("text") for part in request["parts"])
         self.key = recorded_key(request)
+        # The route sends no response schema, so the wire shows the schema as system text.
+        self.wire_key = (lenient_key(request) if self.task in LENIENT_TASKS else None) or self.key
 
 
 def load_recordings(root: Path) -> list[Recording]:
@@ -168,6 +189,8 @@ class RecordedLlm:
         self.by_key: dict[str, list[Recording]] = {}
         for recording in self.recordings:
             self.by_key.setdefault(recording.key, []).append(recording)
+            if recording.wire_key != recording.key:
+                self.by_key.setdefault(recording.wire_key, []).append(recording)
         self.served: list[str] = []
         self.unmatched: list[str] = []
         self._lock = threading.Lock()

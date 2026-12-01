@@ -108,7 +108,7 @@ test('test_a_picked_card_shows_when_the_server_opens_the_video_with_the_default_
   await beginConcept({ topic: '합성 주제', language: 'ko', cardId: 'what_if' });
   expect(current().document.settings.format.card_id).toBe('what_if');
   expect(current().document.settings.format.story_structure).toBe('hypothetical');
-  expect(current().document.settings.origins['/format/card_id']).toBe('card');
+  expect(current().document.settings.origins['/format/card_id']).toBe('user');
 
   await reloadConcept(current().document.id, true);
   expect(current().document.settings.format.card_id).toBeNull();
@@ -425,21 +425,121 @@ test('test_direct_and_single_chat_changes_keep_only_the_immediately_previous_sta
   expect(current().canUndo).toBe(false);
 });
 
-test('test_reference_plan_preserves_user_values_until_confirmation', async () => {
+function pendingPaths(): string[] {
+  return (current().pending?.ops ?? []).flatMap((op) => (op.op === 'set' ? [op.path] : []));
+}
+
+test('test_3_reference_plan_keeps_a_story_the_user_chose', async () => {
   await beginConcept({ topic: '참고' });
   await reloadConceptCatalog();
   chooseConcept('/format/story_structure', 'hypothetical');
   await analyzeConceptReference(reference());
 
-  expect(current().document.settings.format.story_structure).toBe('hypothetical');
   const pending = current().pending;
   expect(pending?.status).toBe('proposed');
-  expect(pending?.requires_confirmation).toBe(true);
-  expect(pending?.effects.overwrites_user_values).toContain('/format/story_structure');
+  expect(pendingPaths()).not.toContain('/format/story_beats');
+  expect(pendingPaths()).not.toContain('/format/story_structure');
+  expect(pending?.effects.overwrites_user_values).not.toContain('/format/story_structure');
 
   await applyConceptPlan();
   expect(current().document.confirmed).toBe(false);
-  expect(current().document.settings.format.story_structure).toBe('single_analogy');
+  expect(current().document.settings.format.story_structure).toBe('hypothetical');
+  expect(current().document.settings.format.story_beats ?? null).toBeNull();
+});
+
+test('test_3_reference_beats_are_stored_with_the_reference_origin_and_keep_the_card', async () => {
+  await beginConcept({ topic: '참고' });
+  await reloadConceptCatalog();
+  const before = current().document.settings.format;
+  await analyzeConceptReference(reference());
+
+  const op = current().pending?.ops.find((entry) => entry.op === 'set' && entry.path === '/format/story_beats');
+  expect(op).toMatchObject({ origin: 'reference' });
+  expect(pendingPaths()).not.toContain('/format/story_structure');
+  await applyConceptPlan();
+
+  const { format, origins } = current().document.settings;
+  expect(format.story_beats?.map((beat) => beat.beat_id)).toEqual(['b1', 'b2', 'b3', 'b4', 'b5']);
+  expect(format.story_beats?.map((beat) => beat.label)).toEqual(['질문', '통념', '뒤집기', '이유', '넓히기']);
+  expect(origins['/format/story_beats']).toBe('reference');
+  expect(format.story_structure).toBe(before.story_structure);
+  expect(format.card_id).toBe(before.card_id);
+});
+
+test('test_3_a_card_picked_again_is_saved_as_the_users_and_guards_the_story', async () => {
+  await beginConcept({ topic: '같은 카드' });
+  await reloadConceptCatalog();
+  const shown = current().document.settings.format.story_structure;
+  chooseCard('just_three');
+  expect(current().document.settings.origins['/format/card_id']).toBe('user');
+  expect(current().document.settings.format.story_structure).toBe(shown);
+
+  // Picking the shown card again changes nothing more.
+  expect(chooseCard('just_three')).toEqual([]);
+
+  await analyzeConceptReference(reference());
+  const saved = api.requests.filter((request) => request.method === 'save').at(-1);
+  const savedSettings = saved?.payload.settings as Settings;
+  expect(savedSettings.origins['/format/card_id']).toBe('user');
+  expect(savedSettings.format.card_id).toBe('just_three');
+  expect(pendingPaths()).not.toContain('/format/story_beats');
+  expect(pendingPaths()).not.toContain('/format/story_structure');
+});
+
+test('test_3_picking_the_card_the_draft_wrote_again_marks_it_as_the_users_and_survives_the_read', async () => {
+  await beginConcept({ topic: '다시 고르기' });
+  await reloadConceptCatalog();
+  const stored = api.sessions.get(current().document.id);
+  if (stored === undefined) throw new Error('The mock session is missing');
+  stored.settings.format.card_id = 'its_like';
+  stored.settings.format.story_structure = 'single_analogy';
+  stored.settings.origins['/format/card_id'] = 'llm';
+  stored.settings.origins['/format/story_structure'] = 'card';
+  await reloadConcept(stored.id, true);
+  expect(current().document.settings.origins['/format/card_id']).toBe('llm');
+
+  chooseCard('its_like');
+  expect(current().document.settings.origins['/format/card_id']).toBe('user');
+  expect(current().document.settings.origins['/format/story_structure']).toBe('card');
+  expect(current().document.settings.format.layout.id).toBe(stored.settings.format.layout.id);
+
+  // A later read keeps the pick instead of the server's older origin.
+  await reloadConcept(stored.id);
+  expect(current().document.settings.origins['/format/card_id']).toBe('user');
+});
+
+test('test_3_a_locked_story_gets_no_story_op_from_a_reference', async () => {
+  await beginConcept({ topic: '잠금' });
+  await reloadConceptCatalog();
+  toggleConceptLock('story_structure');
+  await analyzeConceptReference(reference());
+  expect(pendingPaths()).not.toContain('/format/story_beats');
+  expect(pendingPaths()).not.toContain('/format/story_structure');
+});
+
+test('test_3_beats_over_the_scene_count_raise_it_only_below_the_users_rank', async () => {
+  await beginConcept({ topic: '장면 수' });
+  await reloadConceptCatalog();
+  const stored = api.sessions.get(current().document.id);
+  if (stored === undefined) throw new Error('The mock session is missing');
+  stored.settings.format.scene_count = 3;
+  stored.settings.origins['/format/scene_count'] = 'card';
+  await reloadConcept(stored.id, true);
+  await analyzeConceptReference(reference());
+  const counts = current().pending?.ops.filter((op) => op.op === 'set' && op.path === '/format/scene_count') ?? [];
+  expect(counts).toHaveLength(1);
+  expect(counts[0]).toMatchObject({ value: 5, origin: 'reference' });
+  expect(pendingPaths()).toContain('/format/story_beats');
+  await applyConceptPlan();
+
+  await beginConcept({ topic: '사용자 장면 수' });
+  await reloadConceptCatalog();
+  chooseConcept('/format/scene_count', 3);
+  await analyzeConceptReference(reference());
+  // The beats are dropped; the nearest card stays as the fallback while there are none.
+  expect(pendingPaths()).not.toContain('/format/story_beats');
+  expect(pendingPaths()).not.toContain('/format/scene_count');
+  expect(pendingPaths()).toContain('/format/story_structure');
 });
 
 test('test_missing_style_assets_offer_an_explicit_replacement_plan', async () => {

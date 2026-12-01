@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -16,10 +17,13 @@ from app.llm.common import ResolvedRoute
 from app.llm.providers.fixture import adapter as fixture
 from app.llm.providers.openai_compat.adapter import _request_payload
 from app.ports import LlmPart, LlmRequest, LlmTask
+from tests.reference.vision_recording import synthetic_frames
 
 REPO = Path(__file__).resolve().parents[3]
 RECORDINGS = sorted((REPO / "fixtures" / "llm").glob("*/*.json"))
 ROUTE = ResolvedRoute("recorded", "low", 60.0, 0)
+
+FRAMES = {hashlib.sha256(frame).hexdigest(): frame for frame in synthetic_frames()}
 
 
 def load_module(name: str) -> ModuleType:
@@ -34,10 +38,16 @@ def load_module(name: str) -> ModuleType:
 stub_module = load_module("smoke_llm")
 
 
+def _part_of(part: dict[str, Any]) -> LlmPart:
+    if part["kind"] == "png":
+        return LlmPart(kind="png", png=FRAMES[part["png_sha256"]])
+    return LlmPart(kind=part["kind"], text=part.get("text"))
+
+
 def request_of(path: Path) -> tuple[dict[str, Any], LlmRequest]:
     data = json.loads(path.read_text(encoding="utf-8"))
     record = data["request"]
-    parts = [LlmPart(kind=p["kind"], text=p.get("text")) for p in record["parts"]]
+    parts = [_part_of(p) for p in record["parts"]]
     request = LlmRequest(
         task=LlmTask(record["task"]), route=record["route"], system=record["system"],
         parts=parts, output_schema=record["output_schema"],
@@ -50,17 +60,19 @@ def new_id(old: str, number: int) -> str:
     return f"{old.split('_')[0]}_{'0' * 24}{number:02d}"
 
 
-def test_21_recordings_exist_and_none_carries_an_image() -> None:
+def test_21_recordings_exist_and_only_synthetic_frames_are_images() -> None:
     assert RECORDINGS
     for path in RECORDINGS:
         record = json.loads(path.read_text(encoding="utf-8"))["request"]
-        assert all(part["kind"] == "text" for part in record["parts"]), path.name
+        for part in record["parts"]:
+            if part["kind"] != "text":
+                assert part["kind"] == "png" and part["png_sha256"] in FRAMES, path.name
 
 
 def test_21_stub_id_rules_equal_the_fixture_adapter_over_every_recording() -> None:
     for path in RECORDINGS:
         data, request = request_of(path)
-        texts = [part.text for part in request.parts]
+        texts = [part.text for part in request.parts if part.text is not None]
         order = fixture._id_order(texts)
         assert stub_module.id_order(texts) == order, path
         mapping = {old: new_id(old, number) for number, old in enumerate(order)}
@@ -85,7 +97,7 @@ def test_21_stub_keys_collide_only_between_synthetic_recordings_of_different_tas
         _data, request = request_of(path)
         system, parts, schema = stub_module.wire_parts(_request_payload(request, ROUTE))
         key, _order = stub_module.wire_key(system, parts, schema)
-        assert key == recording.key, path
+        assert key == recording.wire_key, path
 
 
 def test_21_stub_answers_every_recording_with_live_ids_bound_into_the_text() -> None:
@@ -98,7 +110,8 @@ def test_21_stub_answers_every_recording_with_live_ids_bound_into_the_text() -> 
         live = LlmRequest(
             task=request.task, route=request.route, system=request.system,
             parts=[
-                LlmPart(kind="text", text=stub_module.bind_ids(part.text or "", mapping))
+                part if part.png is not None
+                else LlmPart(kind="text", text=stub_module.bind_ids(part.text or "", mapping))
                 for part in request.parts
             ],
             output_schema=request.output_schema, max_output_tokens=request.max_output_tokens,

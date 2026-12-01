@@ -12,7 +12,7 @@ The change review lists values before and after, affected locks, user values bei
 
 ## Fine-tune
 
-See [SPEC §4](../../../../docs/SPEC.md#4-세부-조정-fine-tune) for 세부 조정. The value rows under the story and character groups (「구성과 말투」, 「캐릭터 꾸미기」) read and write the active settings snapshot. They belong to the whole video, so picking another card keeps a value the user chose. Each group ends with a 「직접 쓰기」 card; pressing it sets the store's `target`, which puts the group chip above the conversation box.
+See [SPEC §4](../../../../docs/SPEC.md#4-세부-조정-fine-tune) for 세부 조정. The value rows under the story and character groups (「구성과 말투」, 「캐릭터 꾸미기」) read and write the active settings snapshot. They belong to the whole video, so picking another card keeps a value the user chose. Picking a card, even the one already shown, stores the card as the user's own and keeps the values it filled; a reference then leaves the story alone. Each group ends with a 「직접 쓰기」 card; pressing it sets the store's `target`, which puts the group chip above the conversation box.
 
 ## Input
 

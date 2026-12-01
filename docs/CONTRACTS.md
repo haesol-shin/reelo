@@ -398,6 +398,7 @@ class LlmPort(Protocol):
 - 외부 LLM 전송 목록의 원본: 재료 글, 대본, 대화 문장(chat text), 참고 영상에서 추출한 프레임과 받아쓴 대사, 그림체 회차가 만든 합성 프레임뿐이다. 분석이 남긴 참고 프레임(최대 4장)은 새 그림체 요청의 1회차에 다시 보내는 같은 자료다. 2·3회차에는 같은 프레임, 직전 회차 합성 프레임 1장, 그 프레임을 그린 직전 회차 코드(`frame_code`)를 보낸다. 합성 프레임은 회차 사이에만 쓰고 저장하지 않는다. 최초 안내는 [SPEC 8b](SPEC.md#8b-참고-영상-자동-분석-reference-analysis)를 따른다.
 - 참고 자료와 사용자 글은 데이터 part로만 보낸다. system prompt나 설정 파일에 넣지 않는다.
 - LLM 출력은 typed patch와 코드 문자열로만 받는다. 서버가 허용 필드, scene ID, base revision, lock, catalog ID를 다시 검사한다.
+- `reference_vision`의 `story_roles`는 `question`, `hook`, `belief`, `twist`, `problem`, `cause`, `reason`, `example`, `evidence`, `compare`, `steps`, `result`, `warning`, `story`, `widen`, `summary`, `action` 중 2~6개를 영상의 순서대로 받거나 `null`을 받는다. 허용 ID 밖의 문자열이나 잘못된 목록은 이 필드만 버린다. 설정과 후속 대본 요청에는 `b1`부터 순서대로 부여한 단계 ID와 대상 영상 언어의 앱 소유 이름만 넣는다. 이름의 원본은 [`STORY_ROLES`](../core/app/services/reference/vision.py)다.
 - LLM이 URL, 실행 명령, dependency, host 경로를 등록하지 못한다.
 - CLI adapter는 앱 전용 빈 CWD에서 실행한다. 사용자와 프로젝트 settings를 불러오지 않는다. 내장 tools, MCP, hooks, plugins를 끈다. 정확한 flag는 실제 설치 버전에서 확인한 값만 쓴다. 권한 우회 flag는 쓰지 않는다.
 - CLI prompt는 stdin으로 보낸다. 환경변수는 allowlist다. API key 환경변수는 CLI process에 넘기지 않는다.

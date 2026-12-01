@@ -161,6 +161,7 @@
   "confirm": "정하고 대본 만들기",
   "confirm.title": "이 컨셉으로 정할까요?",
   "confirm.help": "정하고 나면 이 영상의 컨셉은 바뀌지 않아요. 다른 컨셉은 새 영상에서 정할 수 있어요.",
+  "confirm.fromReference": "참고 영상",
   "confirmBlocked.pending": "참고 영상에서 찾은 값을 적용하거나 취소한 뒤에 정할 수 있어요.",
   "job.style": "그림체 작업",
   "job.reference": "참고 영상 분석",

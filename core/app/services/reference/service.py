@@ -351,8 +351,9 @@ class ReferenceService:
             )
             if not frames:
                 raise self._invalid(link=link, reason="no_frames")
-            sent = [path.read_bytes() for path in _spread(frames, vision.MAX_FRAMES)]
-            cuts = measure.scene_count(frames)
+            cuts = measure.frame_cuts(frames)
+            indexes = measure.scene_samples(len(frames), cuts, vision.MAX_FRAMES)
+            sent = [frames[index].read_bytes() for index in indexes]
         ctx.progress(done=2, total=STEPS)
         wav: Path | None = None
         segments: list[Segment] = []
@@ -364,7 +365,7 @@ class ReferenceService:
             facts = measure.audio_facts(wav, segments)
         ctx.progress(done=3, total=STEPS)
         transcript = "\n".join(item.text for item in segments)
-        return _Observed(info, sent, cuts, facts, transcript)
+        return _Observed(info, sent, len(cuts) + 1, facts, transcript)
 
     def _ask(self, seen: _Observed, ctx: JobContext) -> vision.ReferenceValues:
         allowed = {
