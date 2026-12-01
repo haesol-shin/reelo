@@ -1,0 +1,21 @@
+{
+  "operationId": "getReferenceFrame",
+  "method": "GET",
+  "path_template": "/api/v1/videos/{vid}/reference/frames/{n}",
+  "path": "/api/v1/videos/v_0hzb7bexv28termtt2ypc6trzt/reference/frames/0",
+  "request": {
+    "path": {
+      "vid": "v_0hzb7bexv28termtt2ypc6trzt",
+      "n": 0
+    },
+    "query": {},
+    "headers": {},
+    "body": null,
+    "multipart": null
+  },
+  "response": {
+    "status": 200,
+    "media_type": "image/png",
+    "body": null
+  }
+}

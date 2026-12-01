@@ -167,6 +167,7 @@ schema 검사 뒤 `services/project`의 의미 검사기가 다음을 거절한�
 | POST `/videos/{vid}/precheck` | `BaseRevision` | 202 Job `precheck` | 409 `scenes_not_confirmed` | 예 |
 | POST `/videos/{vid}/generate` | `BaseRevision` | 202 Job `generate` | 409 `scenes_not_confirmed`, 503 `runtime_not_ready` | 예 |
 | POST `/videos/{vid}/references` | multipart `file`, `base_revision` | 202 Job `reference` | 413 `payload_too_large`, 415 `unsupported_media` | 예 |
+| GET `/videos/{vid}/reference/frames/{n}` | 없음 | 200 `image/png`, head revision의 `reference.style.frames[n]`(n은 0~3), `Cache-Control: private, no-cache` | 404 `not_found` (요약이나 style 없음, n이 보관 프레임 수 이상, 파일 없음, `hosted` 배포) | 아니오 |
 | POST `/videos/{vid}/references/link` | `LinkRequest` | 202 Job `reference` | 403 `link_disabled`, 422 `url_not_allowed` | 예 |
 | POST `/styles` | `StyleRequest` | 202 Job `style` | 409, 503 | 예 |
 | POST `/templates` | `TemplateRequest` | 202 Job `template` | 409, 503 | 예 |

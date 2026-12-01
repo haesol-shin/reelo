@@ -1232,9 +1232,14 @@ export async function confirmConcept(): Promise<boolean> {
   }
 }
 
+/**
+ * Starts a style job. `useReference` asks for the look the analyzed reference
+ * video already keeps; the instruction then is the app's own fixed sentence.
+ */
 export async function createConceptStyle(
   prompt: string,
   attachment?: Attachment,
+  options: { useReference?: boolean } = {},
 ): Promise<void> {
   const session = requireSession();
   if (session.document.confirmed) {
@@ -1261,7 +1266,7 @@ export async function createConceptStyle(
       if (sessions.get(session.document.id) !== session) return;
       addJob(session, reference);
       emit();
-    });
+    }, options.useReference === true);
     await runJob(session, job, generation, attachment === undefined ? [] : [attachment]);
   } catch (error) {
     if (sessions.get(session.document.id) === session) {
@@ -1476,6 +1481,11 @@ function applyJobResult(
   }
   if (result.revision !== undefined) {
     session.document = { ...session.document, revision: result.revision };
+  }
+  // The server keeps the analyzed look before it proposes values, so a plan the
+  // user rejects or that changes nothing still leaves the look in place.
+  if (result.reference !== undefined) {
+    session.document = { ...session.document, reference: result.reference };
   }
   if (result.attachments !== undefined) {
     session.document = {

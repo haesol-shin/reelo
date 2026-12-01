@@ -462,6 +462,42 @@ test('test_4_cards_have_fixed_height_selection_and_no_outline', async ({ page })
   expect(Array.from(title).length).toBeLessThanOrEqual(CARD_TITLE_LIMIT);
 });
 
+test('test_12_the_reference_style_card_sits_before_write_your_own_and_makes_a_style_from_the_kept_look', async ({ page }) => {
+  const concept = await start(page);
+  const group = concept.locator('[data-group="style"]');
+  await expect(group.getByRole('button', { name: '이 영상 느낌으로', exact: true })).toHaveCount(0);
+
+  await concept.getByRole('button', { name: '참고 영상으로 채우기', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '참고 영상으로 채우기', exact: true });
+  await dialog.getByRole('textbox').fill('https://www.youtube.com/watch?v=sample');
+  await dialog.getByRole('checkbox').press('Space');
+  await dialog.getByRole('button', { name: '분석 시작', exact: true }).click();
+  const review = page.getByRole('region', { name: '바뀌는 값과 영향' });
+  await expect(review).toBeVisible({ timeout: 10_000 });
+  await expect(group.getByRole('button', { name: '이 영상 느낌으로', exact: true })).toHaveCount(0);
+  await review.getByRole('button', { name: '적용', exact: true }).click();
+
+  const card = group.getByRole('button', { name: '이 영상 느낌으로', exact: true });
+  const free = group.getByRole('button', { name: '직접 쓰기', exact: true });
+  await expect(card).toBeVisible();
+  await expect(card).not.toHaveAttribute('aria-pressed', /.*/u);
+  await expect(card).toContainText('참고 영상 그림체를 만들어요');
+  const cardBox = (await card.boundingBox())!;
+  const freeBox = (await free.boundingBox())!;
+  expect(Math.round(cardBox.width)).toBe(216);
+  expect(Math.round(cardBox.height)).toBe(222);
+  expect(Math.round(freeBox.x - (cardBox.x + cardBox.width))).toBe(12);
+  expect(Math.round(freeBox.y)).toBe(Math.round(cardBox.y));
+  const picture = (await card.locator('.concept-card__picture').boundingBox())!;
+  expect([Math.round(picture.width), Math.round(picture.height)]).toEqual([200, 150]);
+
+  await card.click();
+  await expect(group.locator('[data-card="reference-style"]')).toBeVisible();
+  const chosen = group.locator('.concept-card[aria-pressed="true"]');
+  await expect(chosen).toHaveCount(1, { timeout: 10_000 });
+  await expect(chosen).not.toHaveAttribute('aria-label', '픽셀');
+});
+
 test('test_5_concept_and_reference_documents_use_the_scroll_pane', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const concept = await start(page);

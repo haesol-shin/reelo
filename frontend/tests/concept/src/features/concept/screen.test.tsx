@@ -9,14 +9,18 @@ import {
   beginConcept,
   chooseConcept,
   configureConceptApi,
+  confirmConcept,
+  createConceptStyle,
   getConceptSnapshot,
   reloadConcept,
+  rejectConceptPlan,
   reloadConceptCatalog,
   resetConceptSessions,
   sendConcept,
   setConceptDraftQueued,
   setConceptTarget,
 } from '@/features/concept/store';
+import type { Attachment } from '@/features/concept/types';
 import { LocaleProvider } from '@/shared/lib/i18n/locale';
 
 let api: MockConceptApi;
@@ -541,4 +545,189 @@ test('test_11_the_card_list_leaves_a_request_result_to_the_conversation', async 
   await screen.findByRole('heading', { name: '컨셉' });
   expect(screen.queryByText(/완료/u, { selector: '[role="status"]' })).toBeNull();
   expect(screen.queryByRole('region', { name: '바뀌는 값과 영향' })).toBeNull();
+});
+
+const REFERENCE_LINK: Attachment = {
+  id: 'a_ref', kind: 'link', name: 'example.invalid', url: 'https://www.youtube.com/watch?v=abc123', state: 'ready',
+};
+
+const referenceCard = () => screen.queryByRole('button', { name: '이 영상 느낌으로' });
+const styleCards = () => [...document.querySelectorAll<HTMLElement>('[data-group="style"] .concept-card')]
+  .map((card) => card.getAttribute('aria-label'));
+
+async function analyze(): Promise<void> {
+  await act(async () => {
+    await analyzeConceptReference(REFERENCE_LINK);
+  });
+}
+
+test('test_12_the_reference_style_card_waits_for_a_kept_look_and_for_the_plan_to_be_settled', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  expect(referenceCard()).toBeNull();
+
+  await analyze();
+  expect(snapshot().pending).not.toBeNull();
+  expect(referenceCard()).toBeNull();
+
+  await act(async () => {
+    await applyConceptPlan();
+  });
+  const names = styleCards();
+  expect(names.at(-1)).toBe('직접 쓰기');
+  expect(names.at(-2)).toBe('이 영상 느낌으로');
+  const card = referenceCard()!;
+  expect(card.hasAttribute('aria-pressed')).toBe(false);
+  expect(card.textContent).toContain('참고 영상 그림체를 만들어요');
+});
+
+test('test_12_a_rejected_or_empty_reference_plan_still_leaves_the_card', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  expect(referenceCard()).toBeNull();
+
+  act(() => rejectConceptPlan());
+  expect(referenceCard()).not.toBeNull();
+
+  // Once its values are applied, a second analysis proposes nothing new: the plan is null and the look stays.
+  await analyze();
+  await act(async () => {
+    await applyConceptPlan();
+  });
+  await analyze();
+  expect(snapshot().pending).toBeNull();
+  expect(snapshot().job?.result?.plan).toBeNull();
+  expect(referenceCard()).not.toBeNull();
+});
+
+test('test_12_the_reference_style_card_is_off_once_the_concept_is_confirmed', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  act(() => rejectConceptPlan());
+  expect((referenceCard() as HTMLButtonElement).disabled).toBe(false);
+
+  await act(async () => {
+    await confirmConcept();
+  });
+  expect((referenceCard() as HTMLButtonElement).disabled).toBe(true);
+});
+
+test.each([
+  ['ko', '참고 영상의 그림체를 따라 해 주세요', '이 영상 느낌으로'],
+  ['en', 'Follow the drawing style of the reference video.', 'Like this video'],
+] as const)('test_12_the_reference_style_card_asks_for_the_kept_look_once_without_an_upload_%s', async (language, instruction, name) => {
+  render(
+    <LocaleProvider language={language} setLanguage={() => undefined}>
+      <ConceptScreen ComposerComponent={Composer} />
+    </LocaleProvider>,
+  );
+  await screen.findByRole('heading', { name: language === 'ko' ? '컨셉' : 'Concept' });
+  await analyze();
+  act(() => rejectConceptPlan());
+  const before = api.requests.length;
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name }));
+  });
+  await waitFor(() => expect(snapshot().job?.state).toBe('succeeded'));
+
+  const sent = api.requests.slice(before);
+  expect(sent.filter((request) => request.method === 'submitStyle')).toHaveLength(1);
+  expect(sent.find((request) => request.method === 'submitStyle')?.payload)
+    .toMatchObject({ prompt: instruction, attachment: null, useReference: true });
+  expect(sent.some((request) => request.method === 'submitReference' || request.method === 'message')).toBe(false);
+});
+
+test('test_12_a_style_job_waits_in_the_group_head_and_the_card_picture_only', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  act(() => rejectConceptPlan());
+  // The job is held where the screen sees it queued, until the test lets it poll on.
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const poll = api.getJob.bind(api);
+  vi.spyOn(api, 'getJob').mockImplementation(async (id) => { await gate; return poll(id); });
+
+  let started: Promise<void> = Promise.resolve();
+  await act(async () => {
+    started = createConceptStyle('참고 영상의 그림체를 따라 해 주세요', undefined, { useReference: true });
+    await Promise.resolve();
+  });
+  const head = document.querySelector('[data-group="style"] .concept-group__head')!;
+  await waitFor(() => expect(within(head as HTMLElement).getByText('그림체 작업')).toBeTruthy());
+  const card = document.querySelector<HTMLElement>('[data-card="reference-style"]')!;
+  expect(card.querySelector('.concept-card__picture img')).toBeNull();
+  const others = [...document.querySelectorAll<HTMLElement>('[data-group="style"] .concept-card')].filter((entry) => entry !== card);
+  expect(others.every((entry) => entry.querySelector('.concept-card__picture img') !== null
+    || entry.classList.contains('concept-card--free'))).toBe(true);
+
+  await act(async () => {
+    release();
+    await started;
+  });
+  await waitFor(() => expect(within(head as HTMLElement).queryByText('그림체 작업')).toBeNull());
+  // The style was not the user's own pick, so the result applies by itself and sits before this card.
+  expect(snapshot().pending).toBeNull();
+  const active = snapshot().catalog!.styles.find((item) => item.ref.id === snapshot().document.settings.visual.art_style.id)!;
+  expect(active.ref.id).toMatch(/^style_gen_/u);
+  const names = styleCards();
+  expect(names.at(-2)).toBe('이 영상 느낌으로');
+  expect(names.at(-3)).toBe(active.manifest.label.ko);
+  expect(document.querySelector('[data-card="reference-style"]')!.querySelector('img')).not.toBeNull();
+  expect(screen.getByRole('button', { name: active.manifest.label.ko }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('test_12_a_style_the_user_chose_waits_for_a_review_before_the_kept_look_replaces_it', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  act(() => rejectConceptPlan());
+  const flat = api.catalogValue().styles.find((item) => item.ref.id === 'flat')!.ref;
+  act(() => chooseConcept('/visual/art_style', flat));
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '이 영상 느낌으로' }));
+  });
+  await waitFor(() => expect(snapshot().job?.state).toBe('succeeded'));
+
+  expect(snapshot().pending?.requires_confirmation).toBe(true);
+  expect(snapshot().document.settings.visual.art_style.id).toBe('flat');
+  expect(referenceCard()).toBeNull();
+  await act(async () => {
+    await applyConceptPlan();
+  });
+  expect(snapshot().document.settings.visual.art_style.id).toMatch(/^style_gen_/u);
+  expect(styleCards().at(-2)).toBe('이 영상 느낌으로');
+});
+
+test('test_12_the_picture_is_the_first_kept_frame_and_falls_back_to_the_palette', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  act(() => rejectConceptPlan());
+
+  const picture = () => document.querySelector<HTMLElement>('[data-card="reference-style"] .concept-card__picture')!;
+  const image = picture().querySelector('img')!;
+  expect(image.getAttribute('src')).toBe(`/api/v1/videos/${snapshot().document.id}/reference/frames/0`);
+
+  fireEvent.error(image);
+  expect(picture().querySelector('img')).toBeNull();
+  expect(picture().querySelectorAll('[data-slot="concept-reference-palette"] > span')).toHaveLength(3);
+});
+
+test('test_12_a_style_job_that_lost_its_kept_frames_shows_the_usual_failure', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  act(() => rejectConceptPlan());
+  storedDocument().reference = null;
+
+  await act(async () => {
+    await createConceptStyle('참고 영상의 그림체를 따라 해 주세요', undefined, { useReference: true }).catch(() => undefined);
+  });
+
+  expect(screen.getByRole('alert').textContent).toContain('작업을 마치지 못했어요');
 });

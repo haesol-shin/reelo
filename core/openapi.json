@@ -9877,6 +9877,76 @@
         "summary": "Create Previews"
       }
     },
+    "/api/v1/videos/{vid}/reference/frames/{n}": {
+      "get": {
+        "description": "A frame the head revision's reference kept; the file name never comes from the caller.",
+        "operationId": "getReferenceFrame",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A kept frame of the reference, as a PNG."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request body or parameters do not match the contract."
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unexpected server failure."
+          },
+          "501": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The service behind this route is not implemented yet."
+          }
+        },
+        "summary": "Get Reference Frame"
+      }
+    },
     "/api/v1/videos/{vid}/references": {
       "post": {
         "description": "Stage the bounded upload before queuing; only the private job input holds its path.",

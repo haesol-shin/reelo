@@ -332,6 +332,29 @@ async def upload_reference(
             _sync_directory(folder)
 
 
+@router.get(
+    "/videos/{vid}/reference/frames/{n}",
+    operation_id="getReferenceFrame",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "A kept frame of the reference, as a PNG.",
+            "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+)
+def get_reference_frame(request: Request, vid: str, n: int) -> Response:
+    """A frame the head revision's reference kept; the file name never comes from the caller."""
+    app = runtime(request)
+    if app.settings.deployment == "hosted":
+        raise AppError("not_found")
+    video = app.services.project.view(vid)
+    data = app.services.reference.kept_frame(video, n)
+    if data is None:
+        raise AppError("not_found")
+    return Response(data, media_type="image/png", headers={"Cache-Control": "private, no-cache"})
+
+
 @router.post(
     "/videos/{vid}/references/link",
     operation_id="linkReference",

@@ -312,6 +312,17 @@ class ReferenceService:
             video.project_id, video.id, reference.id, reference.style.frames
         )
 
+    def kept_frame(self, video: Video, index: int) -> bytes | None:
+        """One stored frame of the video's reference, or ``None`` when it is not there."""
+        reference = video.reference
+        if reference is None or reference.style is None:
+            return None
+        names = reference.style.frames
+        if not 0 <= index < len(names):
+            return None
+        found = self.frames.get(video.project_id, video.id, reference.id, [names[index]])
+        return found[0] if found else None
+
     def prune_frames(self, video: Video) -> None:
         """Delete every kept-frame folder the video's reference does not use."""
         reference = video.reference

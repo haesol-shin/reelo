@@ -140,7 +140,8 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   column-gap: var(--space-12);
 }
 
-.concept-group__head [data-slot='concept-draft-wait'] {
+.concept-group__head [data-slot='concept-draft-wait'],
+.concept-group__head [data-slot='concept-style-wait'] {
   margin-bottom: var(--space-8);
 }
 /* A card group is one row that scrolls sideways. The edge with more cards is cut
@@ -305,6 +306,17 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   height: 150px;
   border-radius: var(--radius-media);
   object-fit: cover;
+}
+
+/* The kept palette stands in for a frame that cannot be read. */
+.concept-card__palette {
+  display: flex;
+  width: 200px;
+  height: 150px;
+}
+
+.concept-card__palette > span {
+  flex: 1 1 0;
 }
 
 .concept-card[aria-pressed="true"] .concept-card__picture {
