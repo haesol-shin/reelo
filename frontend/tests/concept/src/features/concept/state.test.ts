@@ -10,6 +10,7 @@ import {
   beginConcept,
   chooseCard,
   chooseConcept,
+  conceptJobShown,
   confirmConcept,
   configureConceptApi,
   createConceptStyle,
@@ -17,7 +18,9 @@ import {
   acknowledgeConceptChanged,
   loadConceptDeployment,
   reloadConcept,
+  markConceptJobShown,
   reloadConceptCatalog,
+  rejectConceptPlan,
   resetConcept,
   resetConceptSessions,
   sendConcept,
@@ -1001,4 +1004,57 @@ test('test_8_a_login_only_link_fails_with_the_download_blocked_code', async () =
 
   const youtube: Attachment = { ...link, id: 'a_yt', name: 'youtube.com', url: 'https://www.youtube.com/watch?v=abc123' };
   await expect(sendConcept('', [youtube])).resolves.toBeUndefined();
+});
+
+const REFERENCE: Attachment = {
+  id: 'a_ref', kind: 'link', name: 'example.invalid', url: 'https://www.youtube.com/watch?v=abc123', state: 'ready',
+};
+
+test('test_13_an_ended_plan_takes_its_notes_unsupported_lines_and_error_with_it', async () => {
+  await beginConcept({ topic: '정리' });
+  await reloadConceptCatalog();
+  await sendConcept('장면 중심으로, 설명체로');
+  expect(current().pending).not.toBeNull();
+  expect(current().notes.length).toBeGreaterThan(0);
+  rejectConceptPlan();
+  expect(current().pending).toBeNull();
+  expect(current().notes).toEqual([]);
+  expect(current().unsupported).toEqual([]);
+  expect(current().error).toBeNull();
+
+  // A plan that went stale leaves its error until the user closes it.
+  await analyzeConceptReference(REFERENCE);
+  const stored = api.sessions.get(current().document.id)!;
+  stored.revision += 1;
+  await reloadConcept(stored.id);
+  await expect(applyConceptPlan()).rejects.toThrow();
+  expect(current().error).not.toBeNull();
+  rejectConceptPlan();
+  expect(current().error).toBeNull();
+
+  await analyzeConceptReference(REFERENCE);
+  expect(current().notes.length).toBeGreaterThan(0);
+  await applyConceptPlan();
+  expect(current().notes).toEqual([]);
+  expect(current().unsupported).toEqual([]);
+});
+
+test('test_16_a_job_success_is_shown_once_and_a_cancelled_plan_never_shows_it', async () => {
+  await beginConcept({ topic: '한 번' });
+  await reloadConceptCatalog();
+  await analyzeConceptReference(REFERENCE);
+  const job = current().job;
+  expect(job?.state).toBe('succeeded');
+  expect(conceptJobShown(job!.id)).toBe(false);
+  rejectConceptPlan();
+  expect(conceptJobShown(job!.id)).toBe(true);
+
+  await analyzeConceptReference(REFERENCE);
+  const next = current().job!;
+  expect(next.id).not.toBe(job!.id);
+  expect(conceptJobShown(next.id)).toBe(false);
+  await applyConceptPlan();
+  expect(conceptJobShown(next.id)).toBe(false);
+  markConceptJobShown(next.id);
+  expect(conceptJobShown(next.id)).toBe(true);
 });

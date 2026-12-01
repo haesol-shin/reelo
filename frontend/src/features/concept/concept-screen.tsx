@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type DragEvent, type ReactNode, type RefObject } from 'react';
-import { Check, ChevronLeft, ChevronRight, Film, Image, Plus, Video, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Film, Image, Plus, Video } from 'lucide-react';
 
 import { Button } from '@/components/Button/Button';
 import { Chip } from '@/components/Chip/Chip';
@@ -22,11 +22,11 @@ import { cardIdForSettings, SHORT_OPTIONS } from './model';
 import { storyPicture, storyPictureSrcSet, stylePicture, stylePictureSrcSet } from './pictures';
 import {
   acknowledgeConceptChanged, analyzeConceptReference, applyConceptPlan, chooseCard, chooseConcept,
-  conceptPathTouches, confirmConcept, conceptApiIsMock, createConceptStyle, ensureConcept,
-  loadConceptDeployment, rejectConceptPlan, reloadConcept, reloadConceptCatalog, setConceptTarget, undoConcept, useConcept, useConceptStyleEntry,
+  conceptPathTouches, confirmConcept, conceptApiIsMock, createConceptStyle, ensureConcept, getConceptSnapshot,
+  loadConceptDeployment, rejectConceptPlan, RETRYABLE_PLAN_ERRORS, reloadConcept, reloadConceptCatalog, setConceptTarget, undoConcept, useConcept, useConceptStyleEntry,
 } from './store';
 import { STORY_BEATS } from './types';
-import type { Attachment, ConceptCatalog, ConceptChange, ConceptGroup, Plan, Settings, Slot } from './types';
+import type { Attachment, ConceptCatalog, ConceptChange, ConceptGroup, Plan, Slot } from './types';
 import './concept.css';
 
 const STORIES = STORY_CARD_ORDER;
@@ -46,16 +46,10 @@ export interface EntryComposerProps {
   disabled: boolean;
 }
 
-function read(settings: Settings, path: string): unknown {
-  return path.split('/').filter(Boolean).reduce<unknown>((value, key) =>
-    value !== null && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined,
-  settings);
-}
-
 /** The concept windows share their dialog surface, scrolling and close behavior. */
-function DialogWindow({ title, children, initialFocus, locked = false, onClose }: {
+function DialogWindow({ title, children, initialFocus, locked = false, testId, onClose }: {
   title: string; children: ReactNode; initialFocus: RefObject<HTMLButtonElement | null>;
-  locked?: boolean; onClose: () => void;
+  locked?: boolean; testId?: string; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { t } = useLocale();
@@ -70,7 +64,7 @@ function DialogWindow({ title, children, initialFocus, locked = false, onClose }
     };
   }, [initialFocus]);
   return (
-    <dialog ref={dialog} aria-label={title} className="concept-dialog" onCancel={(event) => {
+    <dialog ref={dialog} aria-label={title} className="concept-dialog" data-testid={testId} onCancel={(event) => {
       event.preventDefault();
       if (!locked) onClose();
     }} onClick={(event) => {
@@ -294,53 +288,156 @@ function TuneField({ name, label, path, options, value, disabled, changed, class
   );
 }
 
-export function ChangeReview({ plan, settings, busy, catalog = null }: {
-  plan: Plan; settings: Settings; busy: boolean; catalog?: ConceptCatalog | null;
+/** The window a plan came from, kept while that plan is open; null when a chat or a card made it. */
+type PlanOrigin = 'reference' | 'style' | null;
+
+const STORY_PATHS = ['/format/story_structure', '/format/card_id', STORY_BEATS];
+
+interface PlanRow {
+  /** The row's field: one row per displayed field, not per op. */
+  field: string;
+  name: string;
+  value: string;
+}
+
+/** A character's preset or part names, never the raw slot keys. */
+function characterLabel(value: unknown, t: (key: string) => string): string {
+  if (typeof value !== 'object' || value === null || !('slots' in value)) return valueLabel(value, t);
+  const { preset_id: preset, slots } = value as { preset_id?: unknown; slots: Record<string, unknown> };
+  if (typeof preset === 'string') return valueLabel(preset, t);
+  const parts = Object.values(slots).filter((part) => part !== null && part !== undefined);
+  return parts.length === 0 ? t('concept.value.none') : parts.map((part) => valueLabel(part, t)).join(', ');
+}
+
+/** The new values of a plan, one row per field the user sees. */
+function planRows(
+  plan: Plan, t: (key: string) => string, language: 'ko' | 'en', catalog: ConceptCatalog | null,
+): PlanRow[] {
+  const show = (value: unknown) => catalogStyleName(catalog, value, language) ?? valueLabel(value, t);
+  const paths = plan.ops.flatMap((op) => op.op === 'set' ? [op.path.replace(/^\/settings/u, '')] : []);
+  const hasStory = paths.some((path) => STORY_PATHS.includes(path));
+  const rows = new Map<string, PlanRow>();
+  const story: Partial<Record<'beats' | 'card' | 'structure', string>> = {};
+  plan.ops.forEach((op, index) => {
+    if (op.op !== 'set') {
+      rows.set(`op:${index}`, { field: op.op, name: t('concept.plan.other'), value: t(`concept.operation.${op.op}`) });
+      return;
+    }
+    const path = op.path.replace(/^\/settings/u, '');
+    if (STORY_PATHS.includes(path) || (hasStory && path === '/format/scene_count')) {
+      if (path === STORY_BEATS) story.beats = valueLabel(op.value, t);
+      if (path === '/format/card_id') {
+        const key = `concept.card.${String(op.value)}`;
+        story.card = t(key) === key ? valueLabel(op.value, t) : t(key);
+      }
+      if (path === '/format/story_structure') story.structure = valueLabel(op.value, t);
+      if (!rows.has('story')) rows.set('story', { field: 'story', name: t('concept.story'), value: '' });
+      return;
+    }
+    if (path === '/visual/character') {
+      rows.set(path, { field: path, name: t('concept.field.visual.character'), value: characterLabel(op.value, t) });
+      return;
+    }
+    const slot = /^\/visual\/character\/slots\/(\w+)$/u.exec(path);
+    if (slot !== null) {
+      rows.set(path, { field: path, name: t(`concept.slot.${slot[1]}`), value: valueLabel(op.value, t) });
+      return;
+    }
+    const key = `concept.field.${path.split('/').filter(Boolean).join('.')}`;
+    rows.set(path, { field: path, name: t(key) === key ? path : t(key), value: show(op.value) });
+  });
+  const storyRow = rows.get('story');
+  if (storyRow !== undefined) storyRow.value = story.beats ?? story.card ?? story.structure ?? t('concept.value.none');
+  return [...rows.values()];
+}
+
+/** The muted lines under the rows: what could not be done, what is rebuilt, what is touched, and why it is asked. */
+function planExtras(plan: Plan, unsupported: readonly string[], t: (key: string) => string): string[] {
+  const rebuild = [
+    plan.effects.script ? t('concept.review.script') : '',
+    plan.effects.scene_ids_text.length ? t('concept.review.text') : '',
+    plan.effects.scene_ids_tts.length ? t('concept.review.tts') : '',
+    plan.effects.scene_ids_render.length ? t('concept.review.render') : '',
+    plan.effects.mix ? t('concept.review.mix') : '',
+    plan.effects.assemble ? t('concept.review.assemble') : '',
+  ].filter(Boolean);
+  const name = (path: string) => {
+    const key = `concept.field.${path.replace(/^\/settings/u, '').split('/').filter(Boolean).join('.')}`;
+    return t(key) === key ? path : t(key);
+  };
+  return [
+    ...unsupported.map((text) => `${t('concept.unsupported')}: ${text}`),
+    ...(rebuild.length === 0 ? [] : [`${t('concept.review.rebuild')}: ${rebuild.join(', ')}`]),
+    ...(plan.effects.locked_keys.length === 0 ? []
+      : [`${t('concept.review.locks')}: ${plan.effects.locked_keys.map((key) => t(`concept.field.${key}`)).join(', ')}`]),
+    ...(plan.effects.overwrites_user_values.length === 0 ? []
+      : [`${t('concept.review.overwrites')}: ${plan.effects.overwrites_user_values.map(name).join(', ')}`]),
+    ...plan.confirmation_reasons.map((reason) => t(`concept.reason.${reason}`)),
+    ...plan.warnings.map((warning) => t(`concept.warning.${warning.code}`)),
+  ];
+}
+
+/**
+ * The one place a proposed plan shows: a center window with the new values.
+ * It closes only by its buttons; a plan that cannot be applied any more
+ * offers 「닫기」 alone, which drops the plan so it never blocks the step.
+ */
+function PlanWindow({ plan, catalog, busy, error, origin, unsupported }: {
+  plan: Plan; catalog: ConceptCatalog | null; busy: boolean;
+  error: string | null; origin: PlanOrigin; unsupported: readonly string[];
 }) {
   const { t, language } = useLocale();
-  // A style shows the name its card shows, not its id.
-  const show = (value: unknown) => catalogStyleName(catalog, value, language) ?? valueLabel(value, t);
-  // A fresh result opens in view, so its buttons are never left below the fold.
-  const actions = useRef<HTMLDivElement>(null);
+  const apply = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const dead = plan.status === 'stale' || (error !== null && !RETRYABLE_PLAN_ERRORS.includes(error));
+  const failure = error ?? (plan.status === 'stale' ? 'concept.error.stale' : null);
+  // Focus goes to the first enabled button each time the window opens, the plan
+  // changes, or an apply attempt ends in a new state.
   useEffect(() => {
-    actions.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [plan.id]);
-  const name = (path: string) => {
-    const normalized = path.replace(/^\/settings/u, '');
-    if (normalized === '/format/story_structure' || normalized === '/format/card_id' || normalized === STORY_BEATS) return t('concept.story');
-    const key = `concept.field.${normalized.split('/').filter(Boolean).join('.')}`;
-    return t(key) === key ? normalized : t(key);
-  };
+    if (busy) return;
+    (dead ? close.current : apply.current)?.focus();
+  }, [plan.id, dead, error, busy]);
+  const title = origin === 'reference' ? t('concept.reference')
+    : origin === 'style' ? t('concept.entry.startStyle') : t('concept.plan.title');
+  const rows = planRows(plan, t, language, catalog);
+  const extras = planExtras(plan, unsupported, t);
   return (
-    <section className="concept-review" aria-label={t('concept.review.title')}>
-      <h3 className="font-bold">{t('concept.review.title')}</h3>
-      <ul className="list-disc pl-5">
-        {plan.ops.map((op, index) => <li key={index}>{op.op === 'set'
-          ? `${name(op.path)}: ${show(read(settings, op.path.replace(/^\/settings/u, '')))} → ${show(op.value)}`
-          : t(`concept.operation.${op.op}`)}</li>)}
-      </ul>
-      <p>{t('concept.review.locks')}: {plan.effects.locked_keys.length === 0 ? t('concept.value.none') : plan.effects.locked_keys.map((key) => t(`concept.field.${key}`)).join(', ')}</p>
-      <p>{t('concept.review.overwrites')}: {plan.effects.overwrites_user_values.length === 0 ? t('concept.value.none') : plan.effects.overwrites_user_values.map(name).join(', ')}</p>
-      <p>{t('concept.review.rebuild')}: {[
-        plan.effects.script ? t('concept.review.script') : '',
-        plan.effects.scene_ids_text.length ? t('concept.review.text') : '',
-        plan.effects.scene_ids_tts.length ? t('concept.review.tts') : '',
-        plan.effects.scene_ids_render.length ? t('concept.review.render') : '',
-        plan.effects.mix ? t('concept.review.mix') : '',
-        plan.effects.assemble ? t('concept.review.assemble') : '',
-      ].filter(Boolean).join(', ') || t('concept.value.none')}</p>
-      <p>{t('concept.review.stageUnchanged')}</p>
-      {plan.confirmation_reasons.map((reason) => <p key={reason}>{t(`concept.reason.${reason}`)}</p>)}
-      {plan.warnings.map((warning, index) => <p key={index}>{t(`concept.warning.${warning.code}`)}</p>)}
-      <div ref={actions} className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" disabled={busy} iconStart={<X aria-hidden size={16} />} onClick={rejectConceptPlan}>{t('concept.keep')}</Button>
-        <Button disabled={busy} iconStart={<Check aria-hidden size={16} />} onClick={() => void applyConceptPlan()}>{t('concept.apply')}</Button>
+    <DialogWindow title={title} initialFocus={dead ? close : apply} locked testId="plan-window" onClose={rejectConceptPlan}>
+      <div className="concept-reference-form concept-plan">
+        <header className="concept-reference-form__head">
+          <h2>{title}</h2>
+          <p>{origin === 'reference' ? t('concept.plan.help.reference') : t('concept.plan.help')}</p>
+        </header>
+        {dead ? null : (
+          <dl className="concept-plan__rows">
+            {rows.map((row) => (
+              <div key={row.field} data-testid="plan-row" data-field={row.field}>
+                <dt>{row.name}</dt>
+                <dd><span data-testid="plan-value" className="concept-plan__value">{row.value}</span></dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {dead || extras.length === 0 ? null : (
+          <div className="concept-plan__extras">
+            {extras.map((line, index) => <p key={index} data-testid="plan-extra" className="concept-reference-form__note">{line}</p>)}
+          </div>
+        )}
+        {failure === null ? null : <p role="alert">{failure.startsWith('concept.') ? t(failure) : failure}</p>}
+        <footer data-testid="plan-actions" className="concept-reference-form__actions">
+          {dead ? <Button ref={close} disabled={busy} onClick={rejectConceptPlan}>{t('concept.plan.close')}</Button> : (
+            <>
+              <Button variant="secondary" disabled={busy} onClick={rejectConceptPlan}>{t('concept.cancel')}</Button>
+              <Button ref={apply} disabled={busy} onClick={() => void applyConceptPlan().catch(() => undefined)}>{t('concept.apply')}</Button>
+            </>
+          )}
+        </footer>
       </div>
-    </section>
+    </DialogWindow>
   );
 }
 
-function ReferenceEntry({ onClose }: { onClose: () => void }) {
+function ReferenceEntry({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { t } = useLocale();
   const snapshot = useConcept();
   const deployment = useLoad(loadConceptDeployment);
@@ -407,7 +504,7 @@ function ReferenceEntry({ onClose }: { onClose: () => void }) {
     setAnalysisError(undefined);
     try {
       await analyzeConceptReference(attachment);
-      onClose();
+      onDone();
     } catch (error) {
       setAnalysisError(attachment.kind === 'link'
         ? referenceLinkFailureKey(error) ?? 'concept.error.jobFailed'
@@ -500,8 +597,8 @@ function ReferenceEntry({ onClose }: { onClose: () => void }) {
   );
 }
 
-function StyleEntry({ onClose, ComposerComponent }: {
-  onClose: () => void;
+function StyleEntry({ onClose, onDone, ComposerComponent }: {
+  onClose: () => void; onDone: () => void;
   ComposerComponent: ComponentType<EntryComposerProps>;
 }) {
   const { t } = useLocale();
@@ -520,7 +617,7 @@ function StyleEntry({ onClose, ComposerComponent }: {
     setSubmitting(true);
     try {
       await createConceptStyle(prompt.trim(), references[0]);
-      onClose();
+      onDone();
     } finally { setSubmitting(false); }
   };
   return (
@@ -539,14 +636,23 @@ function StyleEntry({ onClose, ComposerComponent }: {
  * The concept step. Confirming the concept hands the video to the script
  * step through `onConfirmed`, so the confirm button keeps its word.
  */
-export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConversation = false }: {
+export function ConceptScreen({ ComposerComponent, onConfirmed }: {
   ComposerComponent: ComponentType<EntryComposerProps>; onConfirmed?: (scriptRebuilt: boolean) => void;
-  /** The conversation box shows a request's result and its proposal, so the card list does not repeat them. */
-  resultsInConversation?: boolean;
 }) {
   const { t, language } = useLocale();
   const snapshot = useConcept();
   const [entry, setEntry] = useState<'reference' | 'style' | null>(null);
+  // The window that made the open plan names it; a plan from a chat or a card has none.
+  const [planOrigin, setPlanOrigin] = useState<PlanOrigin>(null);
+  const planOpen = snapshot?.pending != null;
+  useEffect(() => {
+    if (!planOpen) setPlanOrigin(null);
+  }, [planOpen]);
+  // An entry that left a plan closes first; the plan window then opens in its place.
+  const finishEntry = (from: 'reference' | 'style') => {
+    setPlanOrigin(getConceptSnapshot()?.pending != null ? from : null);
+    setEntry(null);
+  };
   const [confirming, setConfirming] = useState(false);
   const styleEntry = useConceptStyleEntry();
   // A stale count from an earlier visit must not open the window; only a new ask does.
@@ -652,7 +758,6 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
   const confirmBlocked = snapshot.pending !== null
     ? 'concept.confirmBlocked.pending'
     : readingDraft ? 'shell.conversation.conceptWaiting' : null;
-  const referenceWait = referenceWaitKey(snapshot.job?.referencePhase);
   return (
     <section data-slot="concept-screen" className="concept-screen" aria-label={t('concept.title')}>
       <ScrollPane label={t('concept.document')} jumpLabel={t('shell.scroll.jump')} className="concept-content"
@@ -679,7 +784,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
           </Button>
         </div>}
         {snapshot.readNotice === null ? null : <p role="status">{t(snapshot.readNotice)}</p>}
-        {snapshot.error === null ? null : <div role="alert" className="concept-review">
+        {snapshot.error === null || snapshot.pending !== null ? null : <div role="alert" className="concept-review">
           <p>{snapshot.error.startsWith('concept.') ? t(snapshot.error) : snapshot.error}</p>
           {snapshot.error === 'concept.error.catalog' ? (
             <Button variant="ghost" disabled={snapshot.loading} onClick={() => void reloadConceptCatalog()}>
@@ -783,15 +888,6 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
           ? <p role="status">{t('concept.weakCombination')}</p> : null}
         {settings.extra_instructions.length ? <div><h3 className="font-bold">{t('concept.extra')}</h3>
           {settings.extra_instructions.map((instruction, index) => <Chip key={index}>{instruction}</Chip>)}</div> : null}
-        {resultsInConversation ? null : <section aria-live="polite" className="flex flex-col gap-2">
-          {referenceWait !== undefined ? <WaitStatus>{t(referenceWait)}</WaitStatus>
-            : snapshot.job === null ? null : <p role="status">{t(`concept.job.${snapshot.job.kind}`)}: {t(`concept.job.${snapshot.job.state}`)}</p>}
-          {snapshot.notes.map((note, index) => <p key={`n${index}`}>{note}</p>)}
-          {snapshot.unsupported.length ? <div><h3 className="font-bold">{t('concept.unsupported')}</h3>
-            {snapshot.unsupported.map((text, index) => <p key={index}>{text}</p>)}</div> : null}
-        </section>}
-        {resultsInConversation || snapshot.pending?.status !== 'proposed' ? null
-          : <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} catalog={catalog} />}
       </ScrollPane>
       {doc.confirmed ? null : <footer className="concept-footer">
         {confirmBlocked === null ? null : <p id="concept-confirm-note" role="status" className="concept-footer-note">{t(confirmBlocked)}</p>}
@@ -800,8 +896,12 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
           aria-describedby={confirmBlocked === null ? undefined : 'concept-confirm-note'}
           onClick={() => setConfirming(true)}>{t('concept.confirm')}</Button>
       </footer>}
-      {entry === 'reference' ? <ReferenceEntry onClose={() => setEntry(null)} /> : null}
-      {entry === 'style' ? <StyleEntry onClose={() => setEntry(null)} ComposerComponent={ComposerComponent} /> : null}
+      {entry === 'reference' ? <ReferenceEntry onClose={() => setEntry(null)} onDone={() => finishEntry('reference')} /> : null}
+      {entry === 'style' ? <StyleEntry onClose={() => setEntry(null)} onDone={() => finishEntry('style')} ComposerComponent={ComposerComponent} /> : null}
+      {entry === null && !confirming && snapshot.pending !== null
+        ? <PlanWindow plan={snapshot.pending} catalog={catalog} busy={snapshot.busy}
+          error={snapshot.error === 'concept.error.catalog' ? null : snapshot.error} origin={planOrigin}
+          unsupported={[...new Set([...snapshot.pending.unsupported, ...snapshot.unsupported])]} /> : null}
       {confirming ? <Modal title={t('concept.confirm.title')} onClose={() => setConfirming(false)}
         actions={<Button disabled={frozen || readingDraft || snapshot.pending !== null} onClick={() => void confirmConcept().then((scriptRebuilt) => {
           setConfirming(false);

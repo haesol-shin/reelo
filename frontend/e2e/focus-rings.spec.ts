@@ -22,7 +22,7 @@ const composer = (page: Page) => page.locator('[data-slot="composer"]').filter({
 const composerInput = (page: Page) => composer(page).locator('[data-slot="composer-input"]');
 const sceneCheck = (page: Page) => dialog(page, '장면 확인');
 const conceptCheck = (page: Page) => dialog(page, '이 컨셉으로 정할까요?');
-const review = (page: Page) => page.getByRole('region', { name: '바뀌는 값과 영향' });
+const review = (page: Page) => page.getByTestId('plan-window');
 const myVideos = (page: Page) => page.getByRole('region', { name: '내 영상', exact: true });
 const myVideosOpener = (page: Page) => button(page.locator('[data-slot="sidebar"]'), '내 영상');
 

@@ -33,9 +33,30 @@ function composer(page: Page): Locator {
   return page.locator(width < 768 ? '[data-slot="composer-dock"]' : '[data-slot="conversation"]');
 }
 
+/** The one window a pending plan shows in, over the whole page. */
+function planWindow(page: Page): Locator {
+  return page.getByTestId('plan-window');
+}
+
 async function applyIfNeeded(concept: Locator): Promise<void> {
-  const apply = concept.getByRole('button', { name: '적용', exact: true });
-  if (await apply.isVisible()) await apply.click();
+  const window = planWindow(concept.page());
+  const apply = window.getByRole('button', { name: '적용', exact: true });
+  if (await apply.isVisible()) {
+    await apply.click();
+    await expect(window).toHaveCount(0);
+  }
+}
+
+/** Opens the reference window, sends a link and waits for the plan window. */
+async function analyzeReference(page: Page, concept: Locator): Promise<Locator> {
+  await concept.getByRole('button', { name: '참고 영상으로 채우기', exact: true }).click();
+  const entry = page.getByRole('dialog', { name: '참고 영상으로 채우기', exact: true });
+  await entry.getByRole('textbox').fill('https://www.youtube.com/watch?v=sample');
+  await entry.getByRole('checkbox').press('Space');
+  await entry.getByRole('button', { name: '분석 시작', exact: true }).click();
+  const window = planWindow(page);
+  await expect(window).toBeVisible({ timeout: 10_000 });
+  return window;
 }
 
 /** The value row under a card group, by its title. */
@@ -397,10 +418,10 @@ test('test_6_style_jobs_review_values_without_confirming_concept', async ({ page
   const dialog = page.getByRole('dialog', { name: '그림체를 말로 만들기' });
   await dialog.getByRole('textbox').fill('눈을 가늘게');
   await dialog.getByRole('button', { name: '그림체 만들기', exact: true }).click();
-  const review = composer(page).getByRole('region', { name: '바뀌는 값과 영향' });
+  const review = planWindow(page);
   await expect(review).toBeVisible();
+  await expect(review).toHaveAttribute('aria-label', '그림체 만들기');
   await expect(review).toContainText('그림체');
-  await expect(review).toContainText('확정 상태는 바뀌지 않아요.');
   await review.getByRole('button', { name: '적용', exact: true }).click();
   await expect(review).toHaveCount(0);
   await expect(concept.getByRole('button', { name: '픽셀', exact: true })).toHaveAttribute('aria-pressed', 'false');
@@ -467,15 +488,10 @@ test('test_12_the_reference_style_card_sits_before_write_your_own_and_makes_a_st
   const group = concept.locator('[data-group="style"]');
   await expect(group.getByRole('button', { name: '이 영상 느낌으로', exact: true })).toHaveCount(0);
 
-  await concept.getByRole('button', { name: '참고 영상으로 채우기', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '참고 영상으로 채우기', exact: true });
-  await dialog.getByRole('textbox').fill('https://www.youtube.com/watch?v=sample');
-  await dialog.getByRole('checkbox').press('Space');
-  await dialog.getByRole('button', { name: '분석 시작', exact: true }).click();
-  const review = page.getByRole('region', { name: '바뀌는 값과 영향' });
-  await expect(review).toBeVisible({ timeout: 10_000 });
+  const review = await analyzeReference(page, concept);
   await expect(group.getByRole('button', { name: '이 영상 느낌으로', exact: true })).toHaveCount(0);
   await review.getByRole('button', { name: '적용', exact: true }).click();
+  await expect(review).toHaveCount(0);
 
   const card = group.getByRole('button', { name: '이 영상 느낌으로', exact: true });
   const free = group.getByRole('button', { name: '직접 쓰기', exact: true });
@@ -589,4 +605,140 @@ test('test_23_captures_synthetic_concept_at_each_supported_width', async ({ page
     await expect(page.getByText(/이야기 방식은 .+ 골랐어요\./u)).toBeVisible({ timeout: 10_000 });
     await capture(page, testInfo, `tests/concept/screens/concept-${width}.png`);
   }
+});
+
+/** The boxes of the approved center window, measured from its own top left (1920 and 1280 pictures agree). */
+const WINDOW = { width: 480, bandX: 148, bandWidth: 308, bandHeight: 36, firstBandY: 100, rowStep: 48, cancelX: 308, applyX: 386, buttonWidth: 70, buttonHeight: 44 };
+
+for (const [width, height] of [[1920, 1080], [1280, 800]] as const) {
+  test(`test_24_the_reference_plan_window_matches_the_approved_picture_at_${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const concept = await start(page);
+    const window = await analyzeReference(page, concept);
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await expect(window).toHaveAttribute('aria-label', '참고 영상으로 채우기');
+    await expect(window.getByText('참고 영상에서 찾은 값이에요', { exact: true })).toBeVisible();
+
+    const rows = window.getByTestId('plan-row');
+    const count = await rows.count();
+    expect(count).toBeGreaterThanOrEqual(3);
+    await expect(rows.first()).toContainText('이야기 방식');
+    await expect(window.getByTestId('plan-value').first()).toContainText('→');
+    // Only the new values: nothing struck through anywhere in the window.
+    expect(await window.evaluate((node) => [node, ...node.querySelectorAll('*')]
+      .some((element) => getComputedStyle(element).textDecorationLine.includes('line-through')))).toBe(false);
+    await expect(window.getByRole('button', { name: '적용', exact: true })).toBeFocused();
+
+    // Window: 480 wide, centered; every band 308x36 at the same offsets as the picture; no extra line, so the footer sits 38 higher.
+    const box = (await window.boundingBox())!;
+    expect(Math.round(box.width)).toBe(WINDOW.width);
+    expect(Math.round(box.x)).toBe((width - WINDOW.width) / 2);
+    expect(Math.round(box.height)).toBe(WINDOW.firstBandY + WINDOW.rowStep * count - 12 + 16 + WINDOW.buttonHeight + 24);
+    expect(Math.abs(box.y - (height - box.height) / 2)).toBeLessThanOrEqual(1);
+    for (let index = 0; index < count; index += 1) {
+      const band = (await window.getByTestId('plan-value').nth(index).boundingBox())!;
+      expect([Math.round(band.x - box.x), Math.round(band.y - box.y), Math.round(band.width), Math.round(band.height)])
+        .toEqual([WINDOW.bandX, WINDOW.firstBandY + WINDOW.rowStep * index, WINDOW.bandWidth, WINDOW.bandHeight]);
+      const label = (await rows.nth(index).locator('dt').boundingBox())!;
+      expect(Math.round(label.x - box.x)).toBe(24);
+    }
+    const actions = (await window.getByTestId('plan-actions').boundingBox())!;
+    expect(Math.round(actions.y - box.y)).toBe(WINDOW.firstBandY + WINDOW.rowStep * count - 12 + 16);
+    const cancel = (await window.getByRole('button', { name: '취소', exact: true }).boundingBox())!;
+    const apply = (await window.getByRole('button', { name: '적용', exact: true }).boundingBox())!;
+    expect([Math.round(cancel.x - box.x), Math.round(apply.x - box.x)]).toEqual([WINDOW.cancelX, WINDOW.applyX]);
+    expect([Math.round(cancel.width), Math.round(apply.width), Math.round(apply.height)])
+      .toEqual([WINDOW.buttonWidth, WINDOW.buttonWidth, WINDOW.buttonHeight]);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    expect(await window.locator('.scroll-pane__viewport').evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true);
+
+    // Nothing of the plan stays in the chat.
+    const chat = composer(page);
+    await expect(chat).not.toContainText('바뀌는 값');
+    await expect(chat).not.toContainText('참고 영상에서 찾은 값');
+    await expect(chat).not.toContainText('요청 결과');
+    await expect(chat.locator('[data-slot="composer-status"]')).toHaveCount(0);
+    await expect(concept.getByText('바뀌는 값을 적용하거나 취소한 뒤에 정할 수 있어요.', { exact: true })).toBeVisible();
+    await expect(concept.getByRole('button', { name: '정하고 대본 만들기', exact: true })).toBeDisabled();
+  });
+}
+
+test('test_24_the_plan_window_closes_only_by_its_buttons', async ({ page }) => {
+  const concept = await start(page);
+  const window = await analyzeReference(page, concept);
+  await page.keyboard.press('Escape');
+  await expect(window).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(window).toBeVisible();
+  await expect(window.getByRole('button', { name: '적용', exact: true })).toBeEnabled();
+});
+
+test('test_24_apply_sets_the_values_and_announces_the_job_once', async ({ page }) => {
+  const concept = await start(page);
+  const window = await analyzeReference(page, concept);
+  await window.getByRole('button', { name: '적용', exact: true }).click();
+  await expect(window).toHaveCount(0);
+  const status = composer(page).locator('[data-slot="composer-status"]');
+  await expect(status).toHaveText('다 됐어요.');
+  await expect(composer(page)).not.toContainText('처리하지 못한 내용');
+  await expect(valueRow(concept, '구성과 말투').getByRole('combobox', { name: '유머', exact: true })).toContainText('가볍게');
+  await expect(concept.getByRole('button', { name: '정하고 대본 만들기', exact: true })).toBeEnabled();
+
+  // The announcement is for that job only: a new visit to the step does not show it again.
+  await move(page, '편집');
+  await expect(page.locator('[data-slot="edit-stage"]')).toBeVisible();
+  await move(page, '컨셉');
+  await expect(page.locator('[data-slot="concept-screen"]')).toBeVisible();
+  await expect(composer(page).locator('[data-slot="composer-status"]')).toHaveCount(0);
+});
+
+test('test_24_cancel_applies_nothing_and_does_not_announce_the_job', async ({ page }) => {
+  const concept = await start(page);
+  const humor = valueRow(concept, '구성과 말투').getByRole('combobox', { name: '유머', exact: true });
+  const before = await humor.innerText();
+  const window = await analyzeReference(page, concept);
+  await window.getByRole('button', { name: '취소', exact: true }).click();
+  await expect(window).toHaveCount(0);
+  expect(await humor.innerText()).toBe(before);
+  await expect(composer(page).locator('[data-slot="composer-status"]')).toHaveCount(0);
+  await expect(concept.getByRole('button', { name: '정하고 대본 만들기', exact: true })).toBeEnabled();
+});
+
+test('test_24_a_chat_request_with_several_values_opens_the_same_window', async ({ page }) => {
+  const concept = await start(page);
+  const input = composer(page);
+  await input.getByRole('textbox').fill('장면 중심으로, 설명체로');
+  await input.getByRole('button', { name: '보내기', exact: true }).click();
+  const window = planWindow(page);
+  await expect(window).toBeVisible();
+  await expect(window).toHaveAttribute('aria-label', '바뀌는 값');
+  await expect(window.getByText('확인한 뒤 적용해 주세요', { exact: true })).toBeVisible();
+  await expect(window.getByTestId('plan-row').locator('dt')).toHaveText(['화면 구성', '말투']);
+  await expect(window.getByTestId('plan-value')).toHaveText(['장면 중심', '설명체']);
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(input).not.toContainText('바뀌는 값');
+  await window.getByRole('button', { name: '적용', exact: true }).click();
+  await expect(window).toHaveCount(0);
+  await expect(valueRow(concept, '구성과 말투').getByRole('combobox', { name: '말투', exact: true })).toContainText('설명체');
+});
+
+test('test_24_the_plan_window_fits_the_phone_dock_layout', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 900 });
+  // The dock hides the chat lines, so the draft's reply cannot be the sign that it settled.
+  await page.goto('/');
+  await page.getByRole('textbox', { name: '만들고 싶은 영상을 한 문장으로 적어 주세요' }).fill('별이 보이는 이유');
+  await page.getByRole('button', { name: '보내기', exact: true }).click();
+  const concept = page.locator('[data-slot="concept-screen"]');
+  await expect(concept.getByRole('button', { name: '딱 3가지만', exact: true })).toBeVisible();
+  await expect(concept.getByRole('button', { name: '참고 영상으로 채우기', exact: true })).toBeEnabled({ timeout: 10_000 });
+  const window = await analyzeReference(page, concept);
+  const box = (await window.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(700);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  await expect(window.getByRole('button', { name: '적용', exact: true })).toBeFocused();
+  await expect(composer(page)).not.toContainText('바뀌는 값');
+  await window.getByRole('button', { name: '적용', exact: true }).click();
+  await expect(window).toHaveCount(0);
 });
