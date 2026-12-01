@@ -6,6 +6,11 @@ export function artifactUrl(artifactId: string): string {
   return artifactId.startsWith('data:image/') ? artifactId : `${API_BASE}/artifacts/${encodeURIComponent(artifactId)}`;
 }
 
+/** A frame the analysis kept of a video's reference, read from the same origin as the page. */
+export function referenceFrameUrl(videoId: string, index: number): string {
+  return `${API_BASE}/videos/${encodeURIComponent(videoId)}/reference/frames/${index}`;
+}
+
 export type RuntimeStatus =
   paths['/api/v1/runtime']['get']['responses']['200']['content']['application/json'];
 export type Problem = components['schemas']['Problem'];

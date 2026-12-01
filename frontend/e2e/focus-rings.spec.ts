@@ -205,6 +205,12 @@ group('reference video and custom art style', setupConcept, [
   ...(['invalid', 'consent', 'ready', 'review'] as const).map((mode): State => [
     `concept-reference-${mode}`, (page) => referenceLink(page, mode),
   ]),
+  ['concept-reference-applied', async (page) => {
+    await referenceLink(page, 'review');
+    await activate(button(review(page), '적용'));
+    await expect(review(page)).toBeHidden();
+    await expect(button(page, '이 영상 느낌으로')).toBeVisible();
+  }],
   ['concept-style-window', async (page) => { await styleWindow(page, '파스텔 색의 평면 그림체'); }],
   ['concept-style-review', async (page) => {
     const style = await styleWindow(page, '눈을 가늘게');

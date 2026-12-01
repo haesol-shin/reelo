@@ -39,6 +39,12 @@ export interface ConceptCatalog {
   fonts?: PinnedRef[];
 }
 
+/** What the server kept of an analyzed reference: how many frames and the palette, never the frames. */
+export interface ConceptReference {
+  palette: string[];
+  frames: number;
+}
+
 export interface ConceptDocument {
   id: string;
   projectId: string;
@@ -47,6 +53,8 @@ export interface ConceptDocument {
   confirmed: boolean;
   settings: Settings;
   attachments: Attachment[];
+  /** The kept look of the applied reference video, or null while none is kept. */
+  reference: ConceptReference | null;
 }
 
 export interface ConceptResult {
@@ -57,6 +65,8 @@ export interface ConceptResult {
   revision?: number;
   /** The materials the server holds once the job has ended. */
   attachments?: Attachment[];
+  /** The kept reference look once the job has ended: the server's own, so a new analysis shows at once. */
+  reference?: ConceptReference | null;
 }
 
 export interface ConceptJob {

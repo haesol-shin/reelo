@@ -48,6 +48,7 @@ OPERATIONS = {
     "runPrecheck",
     "generateVideo",
     "uploadReference",
+    "getReferenceFrame",
     "linkReference",
     "createStyle",
     "createTemplate",

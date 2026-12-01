@@ -20,6 +20,7 @@ import {
   cloneSettings,
   getSettingsValue,
   normalizeDuration,
+  originOf,
   planImpact,
   planTouchesLockedFields,
   recommendedSceneCount,
@@ -194,8 +195,10 @@ export interface ConceptApi {
   save(videoId: string, settings: Settings): Promise<ConceptDocument>;
   confirm(videoId: string, baseRevision: number): Promise<ConceptDocument & { scriptRebuilt?: boolean }>;
   message(videoId: string, text: string, attachments: Attachment[], target?: Target): Promise<ConceptJob>;
+  /** `useReference` asks for the look the video already keeps; no file is sent. */
   submitStyle(
     videoId: string, prompt: string, attachment?: Attachment, onReferenceJob?: (job: ConceptJob) => void,
+    useReference?: boolean,
   ): Promise<ConceptJob>;
   submitReference(videoId: string, attachment: Attachment): Promise<ConceptJob>;
   getJob(jobId: string): Promise<ConceptJob>;
@@ -263,6 +266,11 @@ function syntheticDigest(seed: string): string {
     output += value.toString(16).padStart(8, '0');
   }
   return output;
+}
+
+/** The analysis keeps the look before it proposes values, so the mock does the same. */
+function keepReference(document: ConceptDocument): void {
+  document.reference = { palette: ['#2f6fed', '#f2c14e', '#1b1f3b'], frames: 1 };
 }
 
 function cloneDocument(document: ConceptDocument): ConceptDocument {
@@ -499,6 +507,7 @@ export class MockConceptApi implements ConceptApi {
       confirmed: false,
       settings,
       attachments: [],
+      reference: null,
     };
     if (this.textCount(document.attachments, attachments) > MAX_TEXT_ATTACHMENTS) {
       throw new ConceptApiError('material_limit', 422, 'At most five text materials');
@@ -617,7 +626,10 @@ export class MockConceptApi implements ConceptApi {
     return cloneJob(job.job);
   }
 
-  async submitStyle(videoId: string, prompt: string, attachment?: Attachment): Promise<ConceptJob> {
+  async submitStyle(
+    videoId: string, prompt: string, attachment?: Attachment, _onReferenceJob?: (job: ConceptJob) => void,
+    useReference = false,
+  ): Promise<ConceptJob> {
     const document = this.requireDocument(videoId);
     if (document.confirmed) {
       throw new ConceptApiError('concept_locked', 409, 'The concept is confirmed');
@@ -635,10 +647,15 @@ export class MockConceptApi implements ConceptApi {
       payload: {
         prompt,
         attachment: checked === undefined ? null : serializeAttachment(checked),
+        useReference,
       },
     });
     const generated = this.createGeneratedStyle(prompt, checked);
     const job = this.createJob(videoId, 'style', () => {
+      // The real server fails the job when a kept frame is gone; so does the mock.
+      if (useReference && (document.reference?.frames ?? 0) < 1) {
+        throw new ConceptApiError('internal', 500, 'The kept reference frames are gone');
+      }
       this.generatedStyles.push(generated);
       const ops = styleOps(document.settings, generated.ref, this.catalogValue());
       const language = document.settings.language;
@@ -652,7 +669,9 @@ export class MockConceptApi implements ConceptApi {
       if (ops.length === 0) {
         return { plan: null, notes, unsupported: [] };
       }
-      const plan = this.makePlan(document, ops, 'style', notes, []);
+      // Like the server, a style made from the kept look replaces a style the user chose only after a review.
+      const confirm = useReference ? originOf(document.settings, '/visual/art_style') === 'user' : undefined;
+      const plan = this.makePlan(document, ops, 'style', notes, [], undefined, confirm);
       return { plan, notes, unsupported: [] };
     });
     return cloneJob(job.job);
@@ -675,6 +694,7 @@ export class MockConceptApi implements ConceptApi {
     });
     const job = this.createJob(videoId, 'reference', () => {
       blockLoginOnlyLinks([checked]);
+      keepReference(document);
       const proposal = referenceProposal(document.settings, this.catalogValue(), document.confirmed);
       const language = document.settings.language;
       const unsupported = proposal.unsupported.map((key) => unsupportedText(language, key));
@@ -717,6 +737,8 @@ export class MockConceptApi implements ConceptApi {
     try {
       job.state = 'succeeded';
       job.result = stored.complete();
+      const reference = this.sessions.get(stored.videoId)?.reference;
+      if (reference !== undefined) job.result.reference = reference === null ? null : { ...reference, palette: [...reference.palette] };
     } catch (error) {
       job.state = 'failed';
       job.result = {
@@ -807,6 +829,7 @@ export class MockConceptApi implements ConceptApi {
       (attachment) => attachment.kind === 'reference' || attachment.kind === 'link',
     );
     if (references.length > 0) {
+      keepReference(document);
       const chatStory = chat.ops.some((op) => op.path === STORY_BEATS || op.path === '/format/story_structure' || op.path === '/format/card_id');
       const settings = target === undefined && !chatStory ? document.settings : applySettingsOps(document.settings, chat.ops);
       const proposal = referenceProposal(settings, this.catalogValue(), document.confirmed);
@@ -882,8 +905,12 @@ export class MockConceptApi implements ConceptApi {
     notes: string[],
     unsupported: string[],
     target: Target = { scene_id: null, pointer: null },
+    confirm?: boolean,
   ): Plan {
-    const impact = planImpact(document.settings, ops, source);
+    const planned = planImpact(document.settings, ops, source);
+    const impact = confirm === undefined
+      ? planned
+      : { ...planned, requiresConfirmation: confirm, reasons: confirm ? planned.reasons : [] };
     const id = this.nextId('c');
     const plan: Plan = {
       schema_version: 2,

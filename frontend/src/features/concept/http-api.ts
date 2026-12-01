@@ -9,6 +9,7 @@ import type {
   ConceptCatalog,
   ConceptDocument,
   ConceptJob,
+  ConceptReference,
   ConceptResult,
   Origin,
   PinnedRef,
@@ -165,7 +166,13 @@ function toDocument(video: Video): ConceptDocument {
     confirmed: video.stage !== 'draft',
     settings: toSettings(video.settings),
     attachments: toAttachments(video),
+    reference: toReference(video),
   };
+}
+
+function toReference(video: Video): ConceptReference | null {
+  const look = video.reference?.style;
+  return look == null ? null : { palette: [...look.palette], frames: look.frames.length };
 }
 
 function toAttachments(video: Video): Attachment[] {
@@ -444,6 +451,7 @@ export class HttpConceptApi implements ConceptApi {
 
   async submitStyle(
     videoId: string, prompt: string, attachment?: Attachment, onReferenceJob?: (job: ConceptJob) => void,
+    useReference = false,
   ): Promise<ConceptJob> {
     if (attachment !== undefined) {
       let source = await this.submitReference(videoId, attachment);
@@ -468,7 +476,7 @@ export class HttpConceptApi implements ConceptApi {
       base_revision: video.revision,
       base_style: video.settings.visual.art_style,
       instruction: prompt,
-      use_reference: attachment !== undefined,
+      use_reference: attachment !== undefined || useReference,
     });
     return this.toJob(job);
   }
@@ -599,7 +607,9 @@ export class HttpConceptApi implements ConceptApi {
       plan,
       notes: plan?.notes ?? strings(result.notes),
       unsupported: plan?.unsupported ?? strings(result.unsupported),
-      ...(video === null ? {} : { revision: video.revision, attachments: toAttachments(video) }),
+      ...(video === null ? {} : {
+        revision: video.revision, attachments: toAttachments(video), reference: toReference(video),
+      }),
     };
   }
 
@@ -623,6 +633,7 @@ export class HttpConceptApi implements ConceptApi {
       unsupported: results.flatMap((result) => result.unsupported),
       revision: video.revision,
       attachments: toAttachments(video),
+      reference: toReference(video),
     };
     return {
       id,

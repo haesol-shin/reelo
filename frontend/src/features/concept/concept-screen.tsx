@@ -9,6 +9,7 @@ import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { Skeleton } from '@/components/Skeleton/Skeleton';
 import { TextField } from '@/components/TextField/TextField';
 import { ValueField } from '@/components/ValueField/ValueField';
+import { referenceFrameUrl } from '@/shared/api/client';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { useLoad } from '@/shared/lib/use-load';
 import { cn } from '@/shared/lib/utils';
@@ -197,24 +198,44 @@ type CardPicture = { src: string | null; srcSet: string | null };
  * One 216 x 222 card: a 200 x 150 picture, the name and up to two lines of text.
  * A picture that does not exist yet shows the quiet image mark; the 「직접 쓰기」
  * card shows a plus. While the first draft is written the picture is a skeleton.
+ * A card that starts work (`action`) has no chosen state, so it is not a toggle;
+ * it brings its own picture as `art`.
  */
-function PictureCard({ id, title, description, selected, disabled, onClick, changed, picture = null, free = false, waiting = false }: {
-  id?: string; title: string; description?: string; selected: boolean; disabled: boolean; onClick: () => void;
-  changed?: number; picture?: CardPicture | null; free?: boolean; waiting?: boolean;
+function PictureCard({ id, title, description, selected = false, disabled, onClick, changed, picture = null, free = false, waiting = false, action = false, art = null }: {
+  id?: string; title: string; description?: string; selected?: boolean; disabled: boolean; onClick: () => void;
+  changed?: number; picture?: CardPicture | null; free?: boolean; waiting?: boolean; action?: boolean; art?: ReactNode;
 }) {
   return (
     <button type="button" className={cn('concept-card', free && 'concept-card--free')} aria-label={title} title={title}
-      data-card={id} aria-pressed={selected} data-changed={changed === undefined ? undefined : String(changed % 2)}
+      data-card={id} aria-pressed={action ? undefined : selected} data-changed={changed === undefined ? undefined : String(changed % 2)}
       disabled={disabled} onClick={onClick}>
       <span className="concept-card__picture">
         {waiting ? <Skeleton shape="media" width={200} height={150} />
           : free ? <Plus aria-hidden size={32} strokeWidth={1.75} />
-            : picture?.src ? <img alt="" src={picture.src} srcSet={picture.srcSet ?? undefined} draggable={false} />
+            : art !== null ? art
+              : picture?.src ? <img alt="" src={picture.src} srcSet={picture.srcSet ?? undefined} draggable={false} />
               : <Image aria-hidden size={32} />}
       </span>
       <span className="concept-card__title">{clampCardText(title)}</span>
       <span className="concept-card__description">{(description ?? '').trim()}</span>
     </button>
+  );
+}
+
+/**
+ * The first kept frame of the applied reference; when it cannot be read the
+ * kept palette shows as bands, and with no palette the quiet image mark stays.
+ */
+function ReferenceArt({ videoId, palette }: { videoId: string; palette: readonly string[] }) {
+  const source = referenceFrameUrl(videoId, 0);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (failed !== source) {
+    return <img alt="" src={source} draggable={false} onError={() => setFailed(source)} />;
+  }
+  return palette.length === 0 ? <Image aria-hidden size={32} /> : (
+    <span className="concept-card__palette" data-slot="concept-reference-palette" aria-hidden="true">
+      {palette.map((color, index) => <span key={index} style={{ backgroundColor: color }} />)}
+    </span>
   );
 }
 
@@ -616,6 +637,11 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
   const registerOptions = choices(SHORT_OPTIONS.register);
   const humorOptions = choices(SHORT_OPTIONS.humor);
   const artStyleId = settings.visual.art_style.id;
+  // A style job, whether the reference card or 「직접 쓰기」 started it, is waited for in the group's head.
+  const styleRunning = snapshot.job?.kind === 'style' && (snapshot.job.state === 'queued' || snapshot.job.state === 'running');
+  const reference = doc.reference;
+  // The server keeps the look before it proposes values, so a plan still waiting for a reply hides the card.
+  const referenceCard = reference !== null && reference.frames >= 1 && snapshot.pending === null;
   // The free card is chosen while its chip is attached or a custom story is saved.
   const freeCard = (group: ConceptGroup, disabled: boolean) => (
     <PictureCard free title={t('concept.free.title')} description={t(`concept.free.description.${group}`)}
@@ -705,7 +731,10 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
         <section aria-labelledby="concept-style-title" className="concept-group" data-group="style">
           {/* A style made from words opens from the conversation box's `+` menu; a new
               saved style sits before the 「직접 쓰기」 card. */}
-          <GroupTitle id="concept-style-title" name={t('concept.style')} targeted={target === 'style'} />
+          <div className="concept-group__head">
+            <GroupTitle id="concept-style-title" name={t('concept.style')} targeted={target === 'style'} />
+            {styleRunning ? <span data-slot="concept-style-wait"><WaitStatus>{t('concept.job.style')}</WaitStatus></span> : null}
+          </div>
           <CardRail>
             {(catalog?.styles ?? []).map((item) => (
               <PictureCard key={item.ref.id} title={item.manifest.label[language]}
@@ -715,6 +744,12 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
                 changed={artStyleId === item.ref.id ? changed.get('/visual/art_style') : undefined}
                 onClick={() => pickStyle(item.ref, item.ref.id)} />
             ))}
+            {referenceCard ? (
+              <PictureCard action id="reference-style" title={t('concept.style.reference.title')}
+                description={t('concept.style.reference.description')} disabled={frozen} waiting={styleRunning}
+                art={<ReferenceArt videoId={doc.id} palette={reference.palette} />}
+                onClick={() => void createConceptStyle(t('concept.style.reference.instruction'), undefined, { useReference: true }).catch(() => undefined)} />
+            ) : null}
             {freeCard('style', frozen)}
           </CardRail>
         </section>
