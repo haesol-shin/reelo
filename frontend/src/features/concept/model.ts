@@ -994,6 +994,20 @@ export function resetConceptValue(
 }
 
 /**
+ * Picking the card the screen already follows keeps the values it filled and
+ * only records that the user chose the card, so later automatic plans leave
+ * the story alone.
+ */
+export function markCardChosen(settings: Settings, cardId: string): ChangeResult {
+  if (CARD_PRESETS[cardId] === undefined) {
+    return { kind: 'invalid', issue: issue('invalid_combination', '/format/card_id', ISSUE_KEYS.invalid) };
+  }
+  const next = withSettingsValue(cloneSettings(settings), '/format/card_id', cardId);
+  next.origins['/format/card_id'] = 'user';
+  return { kind: 'changed', settings: next, editedPaths: ['/format/card_id'] };
+}
+
+/**
  * A card fills format values below the origin rank of the card. Values the
  * user or a reference already chose are left alone, as SPEC 3 requires.
  */
@@ -1010,7 +1024,8 @@ export function changeCard(
   let next = cloneSettings(settings);
   const editedPaths: string[] = ['/format/card_id'];
   next = withSettingsValue(next, '/format/card_id', cardId);
-  next.origins['/format/card_id'] = 'card';
+  // An explicit pick is the user's own value; what the card fills below stays at the card's rank.
+  next.origins['/format/card_id'] = 'user';
 
   const fill = (path: string, value: unknown): void => {
     if (ORIGIN_RANK[originOf(next, path)] > ORIGIN_RANK.card) {
@@ -1303,25 +1318,61 @@ export function chatProposal(
   return { ops: [...ops.values()], unsupported };
 }
 
+/** The app-owned names of the story roles the mock reference reads, by language. */
+const MOCK_REFERENCE_ROLES = {
+  ko: ['질문', '통념', '뒤집기', '이유', '넓히기'],
+  en: ['Question', 'Common belief', 'Twist', 'Reason', 'Broaden'],
+} as const;
+
+/** Whether an automatic story proposal must leave the story alone, as the server does. */
+export function referenceStoryProtected(settings: Settings, confirmed: boolean): boolean {
+  return confirmed
+    || settings.locks.story_structure === 'locked'
+    || [STORY_BEATS, '/format/story_structure', '/format/card_id'].some((path) => settings.origins[path] === 'user');
+}
+
 /** Reference analysis proposes a small, deterministic set of format values. */
 export function referenceProposal(
   settings: Settings,
   catalog: ConceptCatalog | null,
+  confirmed: boolean,
 ): ChatProposal {
   let candidate = cloneSettings(settings);
   const accepted: SetOp[] = [];
   const unsupported: string[] = [];
   const proposals: { path: string; value: unknown }[] = [
-    { path: '/format/story_structure', value: 'single_analogy' },
     { path: '/format/layout', value: LAYOUT_REFS.full_stage },
     { path: '/caption/mode', value: 'phrase' },
     { path: '/format/humor', value: 'light' },
   ];
 
-  for (const proposal of proposals) {
-    if (proposal.path === '/format/story_structure' && originOf(candidate, STORY_BEATS) === 'user') {
-      continue;
+  // The story comes first: the read flow fills the beats, and the nearest card
+  // is only the fallback while there are no beats.
+  if (!referenceStoryProtected(settings, confirmed)) {
+    const beats: UserBeat[] = MOCK_REFERENCE_ROLES[settings.language]
+      .map((label, index) => ({ beat_id: `b${index + 1}`, label }));
+    const count = '/format/scene_count';
+    const story: SetOp[] = [setOp(STORY_BEATS, beats, 'reference')];
+    let usable = true;
+    if (beats.length > settings.format.scene_count) {
+      if (ORIGIN_RANK[originOf(settings, count)] <= ORIGIN_RANK.card) {
+        story.push(setOp(count, Math.min(20, Math.max(3, beats.length)), 'reference'));
+      } else {
+        usable = false;
+      }
     }
+    if (usable && JSON.stringify(settings.format.story_beats ?? null) !== JSON.stringify(beats)) {
+      const applied = applySettingsOps(candidate, story);
+      if (validateConcept(applied, catalog).ok) {
+        candidate = applied;
+        accepted.push(...story);
+      }
+    } else if (!usable && settings.format.story_beats == null) {
+      proposals.unshift({ path: '/format/story_structure', value: 'single_analogy' });
+    }
+  }
+
+  for (const proposal of proposals) {
     const current = getSettingsValue(candidate, proposal.path);
     if (JSON.stringify(current) === JSON.stringify(proposal.value)) {
       continue;

@@ -600,7 +600,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
   const pickCard = (id: string) => {
     if (frozen) return;
     if (target === 'story') setConceptTarget(null);
-    if (id !== activeCardId) chooseCard(id);
+    chooseCard(id);
   };
   const pickStyle = (ref: unknown, id: string) => {
     if (frozen) return;
@@ -774,7 +774,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed, resultsInConvers
         }, () => undefined)}>{t('concept.confirm')}</Button>}>
         <p className="concept-dialog__help">{t('concept.confirm.help')}</p>
         <dl className="concept-dialog__values">
-          <div><dt>{t('concept.story')}</dt><dd>{story}</dd></div>
+          <div><dt>{t('concept.story')}</dt><dd>{storyBeats != null && settings.origins[STORY_BEATS] === 'reference' ? `${story} · ${t('concept.confirm.fromReference')}` : story}</dd></div>
           <div><dt>{t('concept.style')}</dt><dd>{catalogStyleName(catalog, settings.visual.art_style, language) ?? valueLabel(settings.visual.art_style, t)}</dd></div>
           <div><dt>{t('concept.character')}</dt><dd>{valueLabel(settings.visual.character?.slots.body, t)}</dd></div>
         </dl>

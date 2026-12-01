@@ -277,7 +277,7 @@ def test_20_analysis_sends_frames_and_the_transcript_only(
     data = json.loads(request.parts[-1].text or "")
     assert set(data) == {"transcript", "allowed"}
     assert data["transcript"] == "hello there"
-    assert set(data["allowed"]) == {"story_structures", "layouts"}
+    assert set(data["allowed"]) == {"story_structures", "layouts", "story_roles"}
     sent = request.system + (request.parts[-1].text or "")
     for secret in (str(tmp_path), "synthetic.mp4", "upload.bin", JOB):
         assert secret not in sent
@@ -362,6 +362,7 @@ def test_20_analysis_leaves_locked_values_and_the_confirmed_concept(
 
     paths = {op.path for op in _plan(store, outcome.change_id).ops}
     assert "/settings/format/story_structure" not in paths
+    assert "/settings/format/story_structure" in outcome.reference.kept_user_values
     assert "/settings/audio/bgm/mood" not in paths
     assert "/settings/format/layout" not in paths
     assert "/settings/format/register" in paths

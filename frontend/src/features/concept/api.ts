@@ -675,7 +675,7 @@ export class MockConceptApi implements ConceptApi {
     });
     const job = this.createJob(videoId, 'reference', () => {
       blockLoginOnlyLinks([checked]);
-      const proposal = referenceProposal(document.settings, this.catalogValue());
+      const proposal = referenceProposal(document.settings, this.catalogValue(), document.confirmed);
       const language = document.settings.language;
       const unsupported = proposal.unsupported.map((key) => unsupportedText(language, key));
       const notes = [
@@ -807,8 +807,9 @@ export class MockConceptApi implements ConceptApi {
       (attachment) => attachment.kind === 'reference' || attachment.kind === 'link',
     );
     if (references.length > 0) {
-      const settings = target === undefined ? document.settings : applySettingsOps(document.settings, chat.ops);
-      const proposal = referenceProposal(settings, this.catalogValue());
+      const chatStory = chat.ops.some((op) => op.path === STORY_BEATS || op.path === '/format/story_structure' || op.path === '/format/card_id');
+      const settings = target === undefined && !chatStory ? document.settings : applySettingsOps(document.settings, chat.ops);
+      const proposal = referenceProposal(settings, this.catalogValue(), document.confirmed);
       for (const op of proposal.ops) {
         if (!ops.has(op.path)) ops.set(op.path, op);
       }

@@ -505,6 +505,27 @@ test('test_9_the_confirm_window_names_the_style_the_way_its_card_does', async ()
   expect(within(dialog).getByText('그림체').nextElementSibling?.textContent).toBe('플랫');
 });
 
+test('test_4_the_confirm_window_shows_the_beats_a_reference_filled_with_its_source', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await act(async () => {
+    await analyzeConceptReference({ id: 'a_ref', kind: 'link', name: 'youtube.com', url: 'https://www.youtube.com/watch?v=abc123', state: 'ready' });
+  });
+  await act(async () => {
+    await applyConceptPlan();
+  });
+  expect(snapshot().document.settings.origins['/format/story_beats']).toBe('reference');
+  fireEvent.click(screen.getByRole('button', { name: '정하고 대본 만들기' }));
+
+  const dialog = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('dialog.concept-dialog');
+    if (found === null) throw new Error('The confirm window is not there');
+    return found;
+  });
+  expect(within(dialog).getByText('이야기 방식').nextElementSibling?.textContent)
+    .toBe('질문 → 통념 → 뒤집기 → 이유 → 넓히기 · 참고 영상');
+});
+
 test('test_11_the_card_list_leaves_a_request_result_to_the_conversation', async () => {
   await sendConcept('말투를 반말로 바꿔 줘', []);
   const withResults = renderConcept();

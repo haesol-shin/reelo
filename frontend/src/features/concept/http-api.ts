@@ -182,9 +182,21 @@ function sameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/** The story card's pointer: choosing it again changes only who chose it. */
+const CARD_ID = '/format/card_id';
+
 /** One set op for each settings value the user changed, with the origin the screen holds. */
 function settingsOps(server: Settings, local: Settings): SetOp[] {
   const ops: SetOp[] = [];
+  const push = (prefix: string, after: unknown): void => {
+    const origin = local.origins[prefix] ?? coveringOrigin(local.origins, prefix);
+    ops.push({
+      op: 'set',
+      path: `/settings${prefix}`,
+      value: after,
+      origin: origin === 'default' || (prefix === STORY_BEATS && after === null) ? 'user' : origin,
+    });
+  };
   const walk = (prefix: string, before: unknown, after: unknown): void => {
     if (isRecord(before) && isRecord(after) && !WHOLE_VALUES.has(prefix)) {
       for (const key of Object.keys(after)) {
@@ -193,14 +205,15 @@ function settingsOps(server: Settings, local: Settings): SetOp[] {
       }
       return;
     }
-    if (sameValue(before, after)) return;
-    const origin = local.origins[prefix] ?? coveringOrigin(local.origins, prefix);
-    ops.push({
-      op: 'set',
-      path: `/settings${prefix}`,
-      value: after,
-      origin: origin === 'default' || (prefix === STORY_BEATS && after === null) ? 'user' : origin,
-    });
+    if (sameValue(before, after)) {
+      // The same card picked again still moves the card's origin to the user.
+      if (prefix === CARD_ID && after !== null && local.origins[CARD_ID] === 'user'
+        && coveringOrigin(server.origins, CARD_ID) !== 'user') {
+        push(prefix, after);
+      }
+      return;
+    }
+    push(prefix, after);
   };
   walk('', server, local);
   return ops;
@@ -280,6 +293,10 @@ export class HttpConceptApi implements ConceptApi {
     const ops: unknown[] = [];
     if (input.videoId === undefined) {
       ops.push({ op: 'set', path: '/topic', value: input.topic, origin: 'user' });
+    }
+    // The first screen's card is the user's pick; the draft fills what the card owns.
+    if (input.cardId !== undefined && input.cardId !== null) {
+      ops.push({ op: 'set', path: `/settings${CARD_ID}`, value: input.cardId, origin: 'user' });
     }
     if (input.duration !== undefined && input.duration !== video.settings.target_duration_s) {
       ops.push({ op: 'set', path: '/settings/target_duration_s', value: input.duration, origin: 'user' });

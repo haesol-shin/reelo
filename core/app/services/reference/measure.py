@@ -46,18 +46,37 @@ def _thumbnail(path: Path) -> bytes:
         raise AppError("media_failed", detail={"step": "frame_decode"}) from error
 
 
-def scene_count(frames: list[Path]) -> int:
-    """One scene plus one per cut between consecutive frames."""
+def frame_cuts(frames: list[Path]) -> list[tuple[int, int]]:
+    """Return each cut's later sample index and total thumbnail difference."""
     previous: bytes | None = None
-    cuts = 0
-    for path in frames:
+    cuts: list[tuple[int, int]] = []
+    for index, path in enumerate(frames):
         current = _thumbnail(path)
         if previous is not None:
             difference = sum(abs(a - b) for a, b in zip(previous, current, strict=True))
-            if difference / len(current) > CUT_THRESHOLD:
-                cuts += 1
+            if difference > CUT_THRESHOLD * len(current):
+                cuts.append((index, difference))
         previous = current
-    return 1 + cuts
+    return cuts
+
+
+def scene_samples(
+    frame_count: int, cuts: list[tuple[int, int]], limit: int
+) -> list[int]:
+    """Pick the earlier midpoint of each selected scene interval, in time order."""
+    if frame_count <= limit:
+        return list(range(frame_count))
+    boundaries = [0, *(index for index, _ in cuts), frame_count]
+    intervals = list(zip(boundaries[:-1], boundaries[1:], strict=True))
+    if len(intervals) > limit:
+        strongest = sorted(range(len(cuts)), key=lambda i: -cuts[i][1])[: limit - 1]
+        intervals = [intervals[0], *(intervals[i + 1] for i in sorted(strongest))]
+    while len(intervals) < limit:
+        index = max(range(len(intervals)), key=lambda i: intervals[i][1] - intervals[i][0])
+        start, end = intervals[index]
+        middle = start + (end - start) // 2
+        intervals[index : index + 1] = [(start, middle), (middle, end)]
+    return [(start + end - 1) // 2 for start, end in intervals]
 
 
 def _samples(wav: Path) -> tuple[array, int]:

@@ -9,6 +9,7 @@ Only frames and the transcript leave the machine (CONTRACTS 10.4).
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Mapping
 from pathlib import Path
@@ -24,6 +25,7 @@ from app.schemas.common import (
     CatalogId,
     CharacterRole,
     ContractModel,
+    LocalizedText,
     Mood,
 )
 from app.schemas.job import Stage
@@ -38,6 +40,42 @@ MAX_FRAMES = 8
 MAX_TRANSCRIPT_CHARS = 6000
 MAX_OUTPUT_TOKENS = 600
 REPAIR_NOTE = "\n\n# Repair\n\nReturn corrected JSON that validates against the schema.\n"
+_SCALARS: list[dict[str, str]] = [
+    {"type": "string"}, {"type": "number"}, {"type": "boolean"}, {"type": "null"},
+]
+OPEN_ROLES_SCHEMA: dict[str, Any] = {
+    "anyOf": [{"type": "array", "items": {"anyOf": _SCALARS}}, *_SCALARS]
+}
+"""The request schema of ``story_roles``: a scalar or a list of scalars, so a wrong id or
+count never fails the provider reply."""
+
+MIN_STORY_ROLES = 2
+MAX_STORY_ROLES = 6
+
+STORY_ROLES: dict[str, LocalizedText] = {
+    "question": LocalizedText(ko="질문", en="Question"),
+    "hook": LocalizedText(ko="시선 끌기", en="Hook"),
+    "belief": LocalizedText(ko="통념", en="Common belief"),
+    "twist": LocalizedText(ko="뒤집기", en="Twist"),
+    "problem": LocalizedText(ko="문제", en="Problem"),
+    "cause": LocalizedText(ko="원인", en="Cause"),
+    "reason": LocalizedText(ko="이유", en="Reason"),
+    "example": LocalizedText(ko="예시", en="Example"),
+    "evidence": LocalizedText(ko="근거", en="Evidence"),
+    "compare": LocalizedText(ko="비교", en="Comparison"),
+    "steps": LocalizedText(ko="방법", en="Steps"),
+    "result": LocalizedText(ko="결과", en="Result"),
+    "warning": LocalizedText(ko="주의", en="Caution"),
+    "story": LocalizedText(ko="사례", en="Story"),
+    "widen": LocalizedText(ko="넓히기", en="Broaden"),
+    "summary": LocalizedText(ko="정리", en="Summary"),
+    "action": LocalizedText(ko="행동 제안", en="Call to action"),
+}
+"""The only story roles a reference video may be read as, with the app-owned display names.
+
+The model sends ids only; a name is looked up here by the target video's language, so no
+text from a reference video reaches a setting or a later prompt (CONTRACTS 10.4).
+"""
 
 
 class CaptionPlaceRatios(ContractModel):
@@ -59,6 +97,9 @@ class ReferenceValues(ContractModel):
     """What the model may say about a reference video. ``None`` means it cannot tell."""
 
     story_structure: CatalogId | None = None
+    # App-owned role ids in the order the video unfolds its story. Checked apart from
+    # the other fields: a bad list becomes None and never costs the rest of the answer.
+    story_roles: list[str] | None = None
     layout: CatalogId | None = None
     character_role: CharacterRole | None = None
     register_value: Annotated[Register | None, Field(alias="register")] = None
@@ -114,12 +155,28 @@ def load_prompt(data: Mapping[str, Any]) -> str:
     return body + "\n"
 
 
+def _story_roles(result: LlmResult) -> list[str] | None:
+    if result.parsed is None:
+        return None
+    roles = result.parsed.get("story_roles")
+    if (
+        isinstance(roles, list)
+        and MIN_STORY_ROLES <= len(roles) <= MAX_STORY_ROLES
+        and all(isinstance(role, str) and role in STORY_ROLES for role in roles)
+    ):
+        return list(roles)
+    return None
+
+
 def _without_caption_box(result: LlmResult) -> ReferenceValues:
     if result.parsed is None:
         raise ValueError("output is not a JSON object")
-    return ReferenceValues.model_validate(
-        {key: value for key, value in result.parsed.items() if key != "caption_box"}
-    )
+    values = {
+        key: value
+        for key, value in result.parsed.items()
+        if key not in ("caption_box", "story_roles")
+    }
+    return ReferenceValues.model_validate({**values, "story_roles": _story_roles(result)})
 
 
 def _caption_box(result: LlmResult) -> CaptionBoxDescription | None:
@@ -137,10 +194,17 @@ def ask(
     allowed: Mapping[str, list[str]],
     ctx: JobContext,
 ) -> ReferenceValues:
-    """Repair once; a malformed box must not erase valid analysis fields."""
+    """Repair once; a malformed box or role list must not erase valid analysis fields.
+
+    The request carries every role id the app owns as ``allowed.story_roles``, so callers
+    pass only their own lists.
+    """
     if not frames or len(frames) > MAX_FRAMES:
         raise ValueError(f"send 1 to {MAX_FRAMES} frames")
-    data = {"transcript": transcript[:MAX_TRANSCRIPT_CHARS], "allowed": dict(allowed)}
+    data = {
+        "transcript": transcript[:MAX_TRANSCRIPT_CHARS],
+        "allowed": {**allowed, "story_roles": list(STORY_ROLES)},
+    }
     system = load_prompt(data)
     parts = [
         *(LlmPart(kind="png", png=frame) for frame in frames),
@@ -151,7 +215,15 @@ def ask(
     schema = ReferenceValues.model_json_schema()
     # Let the host see an out-of-list description instead of losing the entire
     # provider response to schema validation before we can salvage its fields.
-    del schema["$defs"]["CaptionBoxDescription"]["properties"]["shape"]["enum"]
+    box_schema = schema["$defs"]["CaptionBoxDescription"]["properties"]
+    del box_schema["shape"]["enum"]
+    # A float enum cannot be part of a recorded request digest (canonical JSON has no
+    # floats); `CaptionBoxDescription` still enforces the steps after the reply.
+    del box_schema["opacity"]["enum"]
+    # The role list is checked by `_story_roles`; a count or id the schema rejects would
+    # otherwise discard the whole response instead of just the list. Typed loosely rather
+    # than as `{}` because the Anthropic schema transform needs a type on every property.
+    schema["properties"]["story_roles"] = copy.deepcopy(OPEN_ROLES_SCHEMA)
 
     def complete(extra: list[LlmPart]) -> LlmResult:
         request = LlmRequest(

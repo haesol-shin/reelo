@@ -161,6 +161,7 @@
   "confirm": "Confirm and make script",
   "confirm.title": "Use this concept?",
   "confirm.help": "Once set, this video's concept does not change. A different concept can be set in a new video.",
+  "confirm.fromReference": "Reference video",
   "confirmBlocked.pending": "Apply or cancel the values found in the reference first, then confirm.",
   "job.style": "Art style job",
   "job.reference": "Reference analysis",
