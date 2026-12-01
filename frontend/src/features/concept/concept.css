@@ -693,6 +693,46 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   min-height: var(--size-control);
 }
 
+/* The plan window: one row per changed field, its name and only the new value on the grey band. */
+.concept-plan__rows {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+}
+
+.concept-plan__rows > div {
+  display: grid;
+  grid-template-columns: calc(var(--space-8) * 14) minmax(0, 1fr);
+  gap: var(--space-12);
+  align-items: center;
+}
+
+.concept-plan__rows dt {
+  color: var(--sub);
+}
+
+.concept-plan__rows dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.concept-plan__value {
+  display: block;
+  box-sizing: border-box;
+  min-height: calc(var(--size-control) - var(--space-8));
+  padding: 7px var(--space-16);
+  border-radius: var(--radius-content);
+  background: var(--muted);
+  color: var(--foreground);
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.concept-plan__extras {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .concept-reference-form__progress {
   display: grid;
   place-items: center;

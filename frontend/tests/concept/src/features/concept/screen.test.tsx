@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { ConceptScreen, type EntryComposerProps } from '@/features/concept/concept-screen';
 import { createMockConceptApi, type MockConceptApi } from '@/features/concept/api';
+import { PIXEL_REF } from '@/features/concept/model';
 import {
   analyzeConceptReference,
   applyConceptPlan,
@@ -36,6 +37,15 @@ function renderConcept() {
     </LocaleProvider>,
   );
 }
+
+/** The plan window is a native dialog that jsdom never opens, so it is read from the document. */
+function planWindow(): HTMLElement {
+  const found = document.querySelector<HTMLElement>('[data-testid="plan-window"]');
+  if (found === null) throw new Error('The plan window is not there');
+  return found;
+}
+
+const planWindows = () => document.querySelectorAll('[data-testid="plan-window"]');
 
 function snapshot() {
   const value = getConceptSnapshot();
@@ -83,8 +93,16 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
   cleanup();
 });
+
+/** jsdom has no modal dialog; this one opens like a browser's, so focus and roles work inside it. */
+function openDialogsLikeABrowser(): void {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+}
 
 test('test_5_the_draft_filled_controls_carry_the_changed_mark_once', async () => {
   await fillDraft();
@@ -469,8 +487,6 @@ test('test_6_cards_show_the_picture_of_the_picked_art_style_or_the_quiet_mark_wh
 });
 
 test('test_9_a_blocked_confirm_button_says_why_beside_it', async () => {
-  const scroll = vi.fn();
-  Element.prototype.scrollIntoView = scroll;
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
   const footer = () => document.querySelector<HTMLElement>('footer.concept-footer')!;
@@ -481,14 +497,13 @@ test('test_9_a_blocked_confirm_button_says_why_beside_it', async () => {
   });
 
   const note = await within(footer()).findByRole('status');
-  expect(note.textContent).toBe('참고 영상에서 찾은 값을 적용하거나 취소한 뒤에 정할 수 있어요.');
+  expect(note.textContent).toBe('바뀌는 값을 적용하거나 취소한 뒤에 정할 수 있어요.');
   const confirm = within(footer()).getByRole('button', { name: '정하고 대본 만들기' });
   expect((confirm as HTMLButtonElement).disabled).toBe(true);
   expect(confirm.getAttribute('aria-describedby')).toBe(note.id);
-  // The result card scrolls itself into view so its buttons are not left below the fold.
-  expect(scroll).toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: '적용' })).toBeTruthy();
-  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  // The buttons of the plan sit in its window, not in the document.
+  expect(within(planWindow()).getByRole('button', { name: '적용', hidden: true })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '적용' })).toBeNull();
 });
 
 test('test_9_the_confirm_window_names_the_style_the_way_its_card_does', async () => {
@@ -530,21 +545,13 @@ test('test_4_the_confirm_window_shows_the_beats_a_reference_filled_with_its_sour
     .toBe('질문 → 통념 → 뒤집기 → 이유 → 넓히기 · 참고 영상');
 });
 
-test('test_11_the_card_list_leaves_a_request_result_to_the_conversation', async () => {
+test('test_11_the_card_list_holds_no_request_result_and_no_plan', async () => {
   await sendConcept('말투를 반말로 바꿔 줘', []);
-  const withResults = renderConcept();
-  await waitFor(() => expect(snapshot().job).not.toBeNull());
-  expect(screen.getByText(/완료/u, { selector: '[role="status"]' })).toBeTruthy();
-  withResults.unmount();
-
-  render(
-    <LocaleProvider language="ko" setLanguage={() => undefined}>
-      <ConceptScreen ComposerComponent={Composer} resultsInConversation />
-    </LocaleProvider>,
-  );
+  renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
   expect(screen.queryByText(/완료/u, { selector: '[role="status"]' })).toBeNull();
   expect(screen.queryByRole('region', { name: '바뀌는 값과 영향' })).toBeNull();
+  expect(document.querySelector('.concept-content .concept-review')).toBeNull();
 });
 
 const REFERENCE_LINK: Attachment = {
@@ -730,4 +737,214 @@ test('test_12_a_style_job_that_lost_its_kept_frames_shows_the_usual_failure', as
   });
 
   expect(screen.getByRole('alert').textContent).toContain('작업을 마치지 못했어요');
+});
+
+test('test_13_a_pending_plan_opens_one_window_with_one_row_per_field_and_only_new_values', async () => {
+  openDialogsLikeABrowser();
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+
+  expect(planWindows()).toHaveLength(1);
+  const dialog = planWindow();
+  expect(dialog.getAttribute('aria-label')).toBe('바뀌는 값');
+  expect(within(dialog).getByText('확인한 뒤 적용해 주세요')).toBeTruthy();
+  const rows = [...dialog.querySelectorAll('[data-testid="plan-row"]')];
+  expect(rows.map((row) => row.getAttribute('data-field'))).toEqual(['story', '/format/layout', '/caption/mode', '/format/humor']);
+  expect(rows.map((row) => row.querySelector('dt')?.textContent)).toEqual(['이야기 방식', '화면 구성', '자막 방식', '유머']);
+  expect([...dialog.querySelectorAll('[data-testid="plan-value"]')].map((value) => value.textContent))
+    .toEqual(['질문 → 통념 → 뒤집기 → 이유 → 넓히기', '장면 중심', '구절형', '가볍게']);
+  // Only the new value: no struck line and none of the values the plan replaces.
+  expect(dialog.querySelector('s, del, [style*="line-through"]')).toBeNull();
+  expect(dialog.textContent).not.toContain('고정 무대');
+  expect(dialog.textContent).not.toContain('→ 가볍게');
+  // The apply button takes the focus as the window opens.
+  expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: '적용', hidden: true }));
+  // The chat-side notes of the plan stay out of the document too.
+  expect(screen.queryByText('참고 영상에서 채울 값을 찾았어요.')).toBeNull();
+});
+
+test('test_13_a_plan_window_shows_the_unsupported_line_and_the_rebuild_lines_only_when_there_are_any', async () => {
+  openDialogsLikeABrowser();
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  expect(planWindow().querySelectorAll('[data-testid="plan-extra"]')).toHaveLength(0);
+  act(() => rejectConceptPlan());
+
+  const submit = api.submitReference.bind(api);
+  vi.spyOn(api, 'submitReference').mockImplementation(async (id, attachment) => {
+    const job = await submit(id, attachment);
+    const stored = api.jobs.get(job.id);
+    if (stored === undefined) throw new Error('The mock job is missing');
+    const complete = stored.complete;
+    stored.complete = () => {
+      const result = complete();
+      const line = '타자기 자막은 대화창 화면 구성에서만 쓸 수 있어요.';
+      result.plan?.unsupported.push(line);
+      result.unsupported.push(line);
+      return result;
+    };
+    return job;
+  });
+  await act(async () => {
+    await analyzeConceptReference(REFERENCE_LINK);
+  });
+  const extras = [...planWindow().querySelectorAll('[data-testid="plan-extra"]')].map((line) => line.textContent);
+  expect(extras).toEqual(expect.arrayContaining([expect.stringContaining('처리하지 못한 내용: ')]));
+});
+
+test('test_13_apply_closes_the_window_and_cancel_applies_nothing', async () => {
+  openDialogsLikeABrowser();
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  fireEvent.click(within(planWindow()).getByRole('button', { name: '취소', hidden: true }));
+  expect(planWindows()).toHaveLength(0);
+  expect(snapshot().document.settings.format.humor).not.toBe('light');
+  expect((screen.getByRole('button', { name: '정하고 대본 만들기' }) as HTMLButtonElement).disabled).toBe(false);
+
+  await analyze();
+  expect(planWindows()).toHaveLength(1);
+  await act(async () => {
+    fireEvent.click(within(planWindow()).getByRole('button', { name: '적용', hidden: true }));
+  });
+  await waitFor(() => expect(planWindows()).toHaveLength(0));
+  expect(snapshot().document.settings.format.humor).toBe('light');
+  expect(snapshot().notes).toEqual([]);
+  expect(snapshot().unsupported).toEqual([]);
+});
+
+test('test_13_a_plan_that_cannot_be_applied_keeps_its_window_with_the_error_and_a_close_button_that_drops_it', async () => {
+  openDialogsLikeABrowser();
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  // Another change landed meanwhile: the plan is for an older revision.
+  const stored = storedDocument();
+  stored.revision += 1;
+  await act(async () => {
+    await reloadConcept(stored.id);
+  });
+  await act(async () => {
+    fireEvent.click(within(planWindow()).getByRole('button', { name: '적용', hidden: true }));
+  });
+
+  const dialog = planWindow();
+  expect(within(dialog).getByRole('alert', { hidden: true }).textContent).toContain('이 변경은 오래됐어요');
+  expect(within(dialog).queryByRole('button', { name: '적용', hidden: true })).toBeNull();
+  expect(within(dialog).queryByRole('button', { name: '취소', hidden: true })).toBeNull();
+  expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: '닫기', hidden: true }));
+  expect((screen.getByRole('button', { name: '정하고 대본 만들기' }) as HTMLButtonElement).disabled).toBe(true);
+
+  fireEvent.click(within(dialog).getByRole('button', { name: '닫기', hidden: true }));
+  expect(planWindows()).toHaveLength(0);
+  expect(snapshot().pending).toBeNull();
+  expect(snapshot().error).toBeNull();
+  expect((screen.getByRole('button', { name: '정하고 대본 만들기' }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+test('test_13_a_failed_save_keeps_the_plan_proposed_and_the_apply_button_for_another_try', async () => {
+  openDialogsLikeABrowser();
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  vi.spyOn(api, 'applyPlan').mockRejectedValueOnce(new Error('offline'));
+  await act(async () => {
+    fireEvent.click(within(planWindow()).getByRole('button', { name: '적용', hidden: true }));
+  });
+
+  const dialog = planWindow();
+  expect(within(dialog).getByRole('alert', { hidden: true }).textContent).toContain('저장하지 못했어요');
+  expect(snapshot().pending?.status).toBe('proposed');
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: '적용', hidden: true })));
+  expect(within(dialog).getByRole('button', { name: '취소', hidden: true })).toBeTruthy();
+
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole('button', { name: '적용', hidden: true }));
+  });
+  await waitFor(() => expect(planWindows()).toHaveLength(0));
+  expect(snapshot().document.settings.format.humor).toBe('light');
+});
+
+test('test_13_the_window_names_the_entry_that_made_the_plan_and_never_overlaps_it', async () => {
+  openDialogsLikeABrowser();
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  fireEvent.click(screen.getByRole('button', { name: '참고 영상으로 채우기' }));
+  const entry = document.querySelector<HTMLElement>('dialog.concept-dialog')!;
+  const link = within(entry).getByRole('textbox');
+  await waitFor(() => expect((link as HTMLInputElement).disabled).toBe(false));
+  fireEvent.change(link, { target: { value: REFERENCE_LINK.url } });
+  fireEvent.click(within(entry).getByRole('checkbox'));
+  await act(async () => {
+    fireEvent.click(within(entry).getByRole('button', { name: '분석 시작', hidden: true }));
+  });
+
+  await waitFor(() => expect(planWindows()).toHaveLength(1));
+  expect(document.querySelectorAll('dialog.concept-dialog')).toHaveLength(1);
+  expect(planWindow().getAttribute('aria-label')).toBe('참고 영상으로 채우기');
+  expect(within(planWindow()).getByText('참고 영상에서 찾은 값이에요')).toBeTruthy();
+});
+
+test('test_13_a_plan_left_pending_opens_its_window_again_when_the_screen_comes_back', async () => {
+  openDialogsLikeABrowser();
+  const first = renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  expect(planWindows()).toHaveLength(1);
+  first.unmount();
+
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  expect(planWindows()).toHaveLength(1);
+  expect(planWindow().getAttribute('aria-label')).toBe('바뀌는 값');
+});
+
+test('test_13_while_applying_both_buttons_are_disabled_and_the_window_stays', async () => {
+  openDialogsLikeABrowser();
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  const original = api.applyPlan.bind(api);
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  vi.spyOn(api, 'applyPlan').mockImplementationOnce(async (...args) => {
+    await gate;
+    return original(...args);
+  });
+  const dialog = planWindow();
+  fireEvent.click(within(dialog).getByRole('button', { name: '적용', hidden: true }));
+
+  await waitFor(() => expect(snapshot().busy).toBe(true));
+  expect((within(dialog).getByRole('button', { name: '적용', hidden: true }) as HTMLButtonElement).disabled).toBe(true);
+  expect((within(dialog).getByRole('button', { name: '취소', hidden: true }) as HTMLButtonElement).disabled).toBe(true);
+  expect(planWindows()).toHaveLength(1);
+
+  await act(async () => {
+    release();
+    await gate;
+  });
+  await waitFor(() => expect(planWindows()).toHaveLength(0));
+});
+
+test('test_13_a_replacement_plan_for_missing_style_parts_opens_the_same_window_with_part_names', async () => {
+  openDialogsLikeABrowser();
+  await createConceptStyle('새 그림체');
+  await applyConceptPlan();
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  expect(planWindows()).toHaveLength(0);
+
+  act(() => {
+    chooseConcept('/visual/art_style', PIXEL_REF);
+  });
+  const dialog = planWindow();
+  expect(dialog.getAttribute('aria-label')).toBe('바뀌는 값');
+  const names = [...dialog.querySelectorAll('[data-testid="plan-row"] dt')].map((node) => node.textContent);
+  expect(names).toContain('그림체');
+  expect(dialog.textContent).not.toMatch(/slots|body:|face:/u);
+  expect(dialog.textContent).not.toContain('/visual');
+  // The note that only repeats the window is not shown while it is open.
+  expect(screen.queryByText(/대체안을 확인한 뒤 적용하세요/u)).toBeNull();
 });

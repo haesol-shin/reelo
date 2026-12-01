@@ -67,6 +67,9 @@ const ERROR_BUSY = 'concept.error.busy';
 const ERROR_SAVE = 'concept.error.saveFailed';
 const ERROR_STYLE_ATTACHMENT = 'concept.error.styleAttachment';
 
+/** Errors that leave the plan proposed, so its window offers another try. */
+export const RETRYABLE_PLAN_ERRORS: readonly string[] = [ERROR_SAVE, ERROR_BUSY];
+
 /** Plan sources whose values the screen may mark as set by the draft or a chat. */
 const ASSISTANT_PLAN_SOURCES: Readonly<Partial<Record<Plan['source'], true>>> = {
   chat: true,
@@ -117,6 +120,8 @@ interface SessionState {
   /** The latest invalidation delivered to the screen. */
   forgotten: ConceptForget | null;
   forgetVersion: number;
+  /** Jobs whose success the chat already showed, or whose plan the user cancelled. */
+  shownJobs: Set<string>;
 }
 
 let api: ConceptApi = createMockConceptApi();
@@ -171,6 +176,13 @@ function clearError(session: SessionState): void {
   if (session.error !== ERROR_CATALOG) {
     session.error = null;
   }
+}
+
+/** A plan that ended takes the notes, the unsupported lines and the error that came with it. */
+function clearPlanLines(session: SessionState): void {
+  session.notes = [];
+  session.unsupported = [];
+  clearError(session);
 }
 
 function emit(): void {
@@ -234,6 +246,16 @@ export function useConcept(): ConceptSnapshot | null {
   return useSyncExternalStore(subscribe, readSnapshot, readSnapshot);
 }
 
+/** Whether the chat already showed this job's success or its plan was cancelled. */
+export function conceptJobShown(jobId: string): boolean {
+  return activeSession()?.shownJobs.has(jobId) ?? false;
+}
+
+/** Records the job's success as shown, so a remount does not show it again. */
+export function markConceptJobShown(jobId: string): void {
+  activeSession()?.shownJobs.add(jobId);
+}
+
 /** Clears the changed marks once the screen has shown them, so a remount does not replay. */
 export function acknowledgeConceptChanged(): void {
   const session = activeSession();
@@ -273,6 +295,7 @@ function createSession(document: ConceptDocument): SessionState {
     changeVersions: {},
     forgotten: null,
     forgetVersion: 0,
+    shownJobs: new Set(),
   };
 }
 
@@ -1066,9 +1089,7 @@ export async function applyConceptPlan(): Promise<void> {
         forgetChanged(session, planned);
       }
       session.pending = null;
-      session.notes = plan.notes;
-      session.unsupported = plan.unsupported;
-      clearError(session);
+      clearPlanLines(session);
       emit();
       return;
     }
@@ -1105,9 +1126,7 @@ export async function applyConceptPlan(): Promise<void> {
       forgetChanged(session, planned);
     }
     session.pending = null;
-    session.notes = result.plan.notes;
-    session.unsupported = result.plan.unsupported;
-    clearError(session);
+    clearPlanLines(session);
     emit();
   } catch (error) {
     if (sessions.get(session.document.id) === session) {
@@ -1133,6 +1152,12 @@ export function rejectConceptPlan(): void {
   }
   const plan = session.pending;
   session.pending = null;
+  clearPlanLines(session);
+  // A cancelled plan applied nothing, so its job's success is not announced.
+  const job = session.jobs.at(-1);
+  if (job !== undefined) {
+    session.shownJobs.add(job.id);
+  }
   emit();
   if (!plan.id.startsWith(LOCAL_PLAN_PREFIX) && plan.status === 'proposed') {
     void api.rejectPlan(session.document.id, plan.id).catch((error: unknown) => {

@@ -16,8 +16,11 @@ import { referenceLinkFailureKey, referenceWaitKey } from '@/features/concept/la
 import { chatProposal, isConceptLockedPath } from '@/features/concept/model';
 import {
   applyConceptPlan,
+  conceptJobShown,
   getConceptSnapshot,
   loadConceptDeployment,
+  markConceptJobShown,
+  rejectConceptPlan,
   requestConceptStyleEntry,
   sendConcept,
   setConceptDraft,
@@ -26,7 +29,6 @@ import {
 } from '@/features/concept/store';
 import { useEditOptional } from '@/features/edit/edit-context';
 import { sceneNumber } from '@/features/edit/model';
-import { ChangeReview } from '@/features/concept/concept-screen';
 import {
   MAX_TEXT_ATTACHMENTS,
   attachmentKindOf,
@@ -1073,6 +1075,8 @@ function EditComposer({
       await sendConcept(text);
       if (getConceptSnapshot()?.pending?.status === 'proposed') await applyConceptPlan();
     } catch {
+      // No plan stays behind for the concept step to find.
+      rejectConceptPlan();
       setToneFailed(true);
     }
   };
@@ -1327,10 +1331,24 @@ export function PlaceholderComposer({
 
 function ValueChatResult({ snapshot }: { snapshot: ConceptSnapshot }) {
   const { t } = useLocale();
-  const settings = snapshot.document.settings;
+  // A plan waiting for its answer shows in the concept window, never in the chat.
+  const planOpen = snapshot.pending !== null;
+  const { job } = snapshot;
+  // A job's success shows once: not while its plan waits, not after the plan was
+  // cancelled, and not again when the step is opened anew.
+  const [shownJob, setShownJob] = useState<string | null>(null);
+  const showSuccess = job?.state === 'succeeded' && !planOpen &&
+    (shownJob === job.id || !conceptJobShown(job.id));
+  const successId = showSuccess ? job.id : null;
+  useEffect(() => {
+    if (successId === null) return;
+    markConceptJobShown(successId);
+    setShownJob(successId);
+  }, [successId]);
   const jobLabel =
-    snapshot.job === null || snapshot.job.referencePhase !== undefined ||
-      (snapshot.job.kind === 'reference' && snapshot.job.state === 'running')
+    job === null || job.referencePhase !== undefined ||
+      (job.kind === 'reference' && job.state === 'running') ||
+      (job.state === 'succeeded' && !showSuccess)
       ? null
       : t(
           {
@@ -1338,11 +1356,12 @@ function ValueChatResult({ snapshot }: { snapshot: ConceptSnapshot }) {
             running: 'concept.composer.jobRunning',
             succeeded: 'concept.composer.jobSucceeded',
             failed: 'concept.composer.jobFailed',
-          }[snapshot.job.state],
+          }[job.state],
         );
+  const error = planOpen ? null : snapshot.error;
+  const lines = planOpen ? { notes: [], unsupported: [] } : snapshot;
 
-  if (jobLabel === null && snapshot.error === null && snapshot.notes.length === 0 &&
-      snapshot.unsupported.length === 0 && snapshot.pending === null) return null;
+  if (jobLabel === null && error === null && lines.notes.length === 0 && lines.unsupported.length === 0) return null;
   return (
     <div className="flex w-full flex-col gap-2">
       {jobLabel === null ? null : (
@@ -1354,16 +1373,13 @@ function ValueChatResult({ snapshot }: { snapshot: ConceptSnapshot }) {
           {jobLabel}
         </p>
       )}
-      {snapshot.error === null ? null : <FailureLine className="px-1">{t(snapshot.error)}</FailureLine>}
-      {snapshot.notes.length === 0 && snapshot.unsupported.length === 0 && snapshot.pending === null ? null : (
-        <details open={snapshot.unsupported.length > 0 || snapshot.pending?.status === 'proposed'} className="px-1 text-[15px]">
+      {error === null ? null : <FailureLine className="px-1">{t(error)}</FailureLine>}
+      {lines.notes.length === 0 && lines.unsupported.length === 0 ? null : (
+        <details open={lines.unsupported.length > 0} className="px-1 text-[15px]">
           <summary className="min-h-11 cursor-pointer">{t('concept.results')}</summary>
           <ScrollPane label={t('concept.results')} jumpLabel={t('shell.scroll.jump')} className="max-h-48">
-            {snapshot.notes.map((note, index) => <p key={`n${index}`}>{note}</p>)}
-            {snapshot.unsupported.map((text, index) => <p key={`u${index}`}>{t('concept.unsupported')}: {text}</p>)}
-            {snapshot.pending?.status === 'proposed' ? (
-              <ChangeReview plan={snapshot.pending} settings={settings} busy={snapshot.busy} catalog={snapshot.catalog} />
-            ) : null}
+            {lines.notes.map((note, index) => <p key={`n${index}`}>{note}</p>)}
+            {lines.unsupported.map((text, index) => <p key={`u${index}`}>{t('concept.unsupported')}: {text}</p>)}
           </ScrollPane>
         </details>
       )}
