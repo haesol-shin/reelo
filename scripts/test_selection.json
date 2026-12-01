@@ -18,7 +18,8 @@
     "core/app/llm/": [
       "tests/llm",
       "tests/reference",
-      "tests/runtime"
+      "tests/runtime",
+      "tests/tools"
     ],
     "core/app/plugins/art_styles/": [
       "tests/plugins",
