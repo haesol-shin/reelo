@@ -67,7 +67,7 @@ test.each([
   {
     language: 'ko',
     rows: [
-      ['목소리', '기본 목소리 →', '소희 (한국어)'],
+      ['목소리', '기본 목소리 →', '도윤 (남성)'],
       ['분위기', '호기심 →', '차분하게'],
       ['곡', '궁금증 스테이지 →', '차분한 자장가'],
     ],
@@ -75,7 +75,7 @@ test.each([
   {
     language: 'en',
     rows: [
-      ['Voice', 'Default voice →', 'Sohee (Korean)'],
+      ['Voice', 'Default voice →', 'Doyun (male)'],
       ['Mood', 'Curious →', 'Calm'],
       ['Track', 'Curious stage →', 'Calm lullaby'],
     ],
@@ -83,7 +83,7 @@ test.each([
 ] as const)('test_14_pending_audio_choices_use_catalog_labels_for_$language', async ({ language, rows }) => {
   const view = soundView();
   const dialog = await renderPending([
-    { op: 'set', path: VOICE_PATH, value: { id: 'sohee_ko', revision }, origin: 'user' },
+    { op: 'set', path: VOICE_PATH, value: { id: 'supertonic_m1', revision }, origin: 'user' },
     {
       op: 'set', path: BGM_PATH, origin: 'user',
       value: { ...view.video.settings.audio.bgm, mood: 'calm', entry: { id: 'calm_happy_lullaby', revision } },
@@ -91,7 +91,7 @@ test.each([
   ], { language, view });
 
   await waitFor(() => expectRows(dialog, rows));
-  expect(dialog.textContent).not.toMatch(/fixed_wav|sohee_ko|curious_stage_one|calm_happy_lullaby|[0-9]{64}/);
+  expect(dialog.textContent).not.toMatch(/fixed_wav|supertonic_m1|curious_stage_one|calm_happy_lullaby|[0-9]{64}/);
 });
 
 test('test_14_a_pending_bgm_compares_changed_fields_separately', async () => {

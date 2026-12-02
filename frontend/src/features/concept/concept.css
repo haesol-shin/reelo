@@ -211,9 +211,10 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 }
 
 /* One card face for every group: 216 x 222 around a 200 x 150 picture, the name
-   and up to two lines of text. Selected cards take the sunken fill. */
+   and up to two lines of text. Selected cards take the selection face and a 2px mark. */
 .concept-card {
   box-sizing: border-box;
+  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -234,7 +235,16 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 }
 
 .concept-card[aria-pressed="true"] {
-  background: var(--surface-sunken);
+  background: var(--state-selected);
+}
+
+.concept-card[aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--focus-width) solid var(--selected-mark);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .concept-card:focus-visible {
@@ -320,7 +330,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
 }
 
 .concept-card[aria-pressed="true"] .concept-card__picture {
-  background: var(--surface-muted);
+  background: var(--muted);
 }
 
 .concept-card__title {

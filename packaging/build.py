@@ -48,11 +48,12 @@ CORE = ROOT / "core"
 BRAND_FILE = CORE / "config" / "brand.yaml"
 RUNTIME_LOCK = CORE / "config" / "runtime.lock.json"
 NOTICES_FILE = ROOT / "THIRD_PARTY_NOTICES.md"
+MODEL_LICENSE = CORE / "app" / "plugins" / "voices" / "supertonic_m1" / "LICENSE.txt"
+SPEECH_MODEL_ITEM = "model-tts-supertonic-3"
 PROFILE_ADAPTERS_FILE = PACKAGING / "profile-adapters.json"
 PRUNE_FILE = PACKAGING / "prune.json"
 CHUNK = 1 << 20
 PLACEHOLDER = re.compile(r"@[A-Z_]+@")
-QWEN_TTS_ITEM = "package-qwen-tts"
 
 # The sibling module holds the FFmpeg source pins, so it is imported from its folder.
 if str(PACKAGING) not in sys.path:
@@ -149,6 +150,44 @@ def run(argv: Sequence[str], **kwargs: object) -> subprocess.CompletedProcess[st
 # --- notices, build info, sums ------------------------------------------------------
 
 
+def use_restrictions(license_text: str) -> list[str]:
+    """The lettered use restrictions of Attachment A in an Open RAIL-M license text.
+
+    Each restriction wraps over several lines in the license; it becomes one line here.
+    """
+    start = license_text.index("Attachment A")
+    found: list[str] = []
+    for raw in license_text[start:].splitlines():
+        line = raw.strip()
+        if re.match(r"^\([a-z]\) ", line):
+            found.append(line)
+        elif found and line:
+            found[-1] += " " + line
+    if not found:
+        raise BuildError("the model license has no Attachment A use restrictions")
+    return found
+
+
+def model_use_lines() -> list[str]:
+    """The notice section that passes the speech model's use restrictions on to users."""
+    restrictions = use_restrictions(MODEL_LICENSE.read_text(encoding="utf-8"))
+    return [
+        "## Model use restrictions",
+        "",
+        f"The speech model `{SPEECH_MODEL_ITEM}` is released under the BigScience Open RAIL-M "
+        "license. The license allows commercial use. It requires everyone who uses the model, "
+        "or audio made with it, to follow the use restrictions of its Attachment A. The full "
+        "license text ships next to every voice of the app.",
+        "",
+        "You agree not to use the model or its derivatives:",
+        "",
+        *[f"- {line}" for line in restrictions],
+        "",
+        "Audio made with the voices of this app is machine generated. Say so wherever you "
+        "publish it.",
+    ]
+
+
 def render_notices(
     lock: Mapping[str, object],
     packages: Sequence[tuple[str, str, str]] = (),
@@ -175,6 +214,8 @@ def render_notices(
             f"| {item['id']} | {item['version']} | {license_info['spdx']} "
             f"| {license_info['source_url']} |"
         )
+    lines += [""]
+    lines += model_use_lines()
     lines += corresponding_source.notice_lines()
     lines += [
         "## Bundled Python",
@@ -436,27 +477,6 @@ def copy_site(env_python: Path, target: Path) -> Path:
     return target
 
 
-def package_wheel(lock: Mapping[str, object], item_id: str, os_name: str, work: Path) -> Path:
-    """Download the wheel the runtime lock pins for the item and verify size and SHA-256."""
-    item = next((i for i in lock["items"] if i["id"] == item_id), None)  # type: ignore[index]
-    entry = None if item is None else next(
-        (f for f in item["files"] if f["os"] in (os_name, "any")), None
-    )
-    if entry is None:
-        raise BuildError(f"the runtime lock has no wheel for {item_id}")
-    target = work / entry["file"]
-    request = urllib.request.Request(entry["url"], headers={"User-Agent": "packaging"})
-    with urllib.request.urlopen(request, timeout=600) as response, target.open("wb") as out:  # noqa: S310
-        shutil.copyfileobj(response, out, CHUNK)
-    verify_wheel(target, entry)
-    return target
-
-
-def verify_wheel(path: Path, entry: Mapping[str, object]) -> None:
-    if path.stat().st_size != entry["bytes"] or sha256_file(path) != entry["sha256"]:
-        raise BuildError(f"{path.name} does not match its size and SHA-256 in the lock")
-
-
 def normalized(name: str) -> str:
     return re.sub(r"[-_.]+", "_", name).lower()
 
@@ -653,12 +673,9 @@ def build_bundle(args: argparse.Namespace) -> Path:
         else:
             unpack_python(download_python(lock, label, work), bundle)
         python = bundle / interpreter
-        runtime_lock = json.loads(RUNTIME_LOCK.read_text(encoding="utf-8"))
         requirements = args.requirements or export_requirements(args.poetry, work / "requirements.txt")
         requirements = prune_requirements_file(requirements, work / "requirements-pruned.txt")
         env_python = create_environment(python, requirements, work / "env")
-        wheel = package_wheel(runtime_lock, QWEN_TTS_ITEM, os_name, work)
-        install_wheel(env_python, wheel)
         site = copy_site(env_python, bundle / "site-packages")
         prune_site(site, prune_globs(os_name))
         check_torch_version(site, CORE / "poetry.lock", "main")

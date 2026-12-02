@@ -151,10 +151,10 @@ def test_21_runtime_status_adds_the_prepare_groups_and_keeps_the_old_fields(
     client: TestClient,
 ) -> None:
     body = client.get("/api/v1/runtime").json()
-    assert {row["id"] for row in body["items"]} >= {"ffmpeg", "model-tts-qwen3-0.6b"}
+    assert {row["id"] for row in body["items"]} >= {"ffmpeg", "model-tts-supertonic-3"}
     groups = body["prepare"]["groups"]
     assert [group["id"] for group in groups] == ["voice", "transcribe", "align_en"]
-    assert sum(group["total"] for group in groups) == 4_633_348_419
+    assert sum(group["total"] for group in groups) == 2_536_241_553
     assert {group["state"] for group in groups} <= {
         "queued", "downloading", "retrying", "ready", "failed"
     }

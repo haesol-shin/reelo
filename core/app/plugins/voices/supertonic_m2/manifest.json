@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "supertonic_m2",
+  "label": {
+    "ko": "민준 (남성)",
+    "en": "Minjun (male)"
+  },
+  "engine_id": "supertonic-3",
+  "model": {
+    "runtime_item": "model-tts-supertonic-3",
+    "repo": "Supertone/supertonic-3",
+    "revision": "724fb5abbf5502583fb520898d45929e62f02c0b"
+  },
+  "speaker": "M2",
+  "languages": [
+    "ko",
+    "en"
+  ],
+  "settings": {
+    "speed": 1.05,
+    "seed": 0
+  },
+  "output": {
+    "sample_rate": 44100,
+    "channels": 1
+  },
+  "sample": {
+    "file": "sample.wav",
+    "sha256": "a02415089ecc4ded0654093344e5f74f1e9d6b882aa2d40b688f426983f3d9c2"
+  },
+  "license": {
+    "spdx": "OpenRAIL-M",
+    "source_url": "https://huggingface.co/Supertone/supertonic-3/tree/724fb5abbf5502583fb520898d45929e62f02c0b",
+    "author": "Supertone Inc.",
+    "commercial_ok": true,
+    "attribution": {
+      "ko": "Supertonic 3 (Supertone, OpenRAIL-M)",
+      "en": "Supertonic 3 (Supertone, OpenRAIL-M)"
+    },
+    "license_file": "LICENSE.txt"
+  },
+  "cloning": false
+}

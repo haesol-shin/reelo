@@ -46,12 +46,13 @@ SCENE_TAIL_MS = 400
 MIN_ESTIMATE_MS = 300
 """Shortest expected or display time, so a one-word line stays readable."""
 
-CHARS_PER_SECOND: dict[str, float] = {"ko": 5.5, "en": 13.0}
-"""Technical start values for the expected speech rate, by language.
+CHARS_PER_SECOND: dict[str, float] = {"ko": 5.0, "en": 11.5}
+"""Expected speech rate by language, measured on the default Supertonic 3 voice (M1)
+at its manifest speed over three sentences per language.
 
-They are replaced after the listening test in SPEC criterion 28. Characters are
-counted without whitespace; a pause after a Korean word or an English space is
-not part of the table.
+Characters are counted without whitespace; a pause after a Korean word or an English
+space is not part of the table. The engine keeps the same table, and a test keeps both in
+step.
 """
 
 TTS_DIR = "tts"

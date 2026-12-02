@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "supertonic_m3",
+  "label": {
+    "ko": "시우 (남성)",
+    "en": "Siu (male)"
+  },
+  "engine_id": "supertonic-3",
+  "model": {
+    "runtime_item": "model-tts-supertonic-3",
+    "repo": "Supertone/supertonic-3",
+    "revision": "724fb5abbf5502583fb520898d45929e62f02c0b"
+  },
+  "speaker": "M3",
+  "languages": [
+    "ko",
+    "en"
+  ],
+  "settings": {
+    "speed": 1.05,
+    "seed": 0
+  },
+  "output": {
+    "sample_rate": 44100,
+    "channels": 1
+  },
+  "sample": {
+    "file": "sample.wav",
+    "sha256": "13f57cdb361aec09cd09fd37f7927f96a629c69bc5cbd655cb2422d6b616d06a"
+  },
+  "license": {
+    "spdx": "OpenRAIL-M",
+    "source_url": "https://huggingface.co/Supertone/supertonic-3/tree/724fb5abbf5502583fb520898d45929e62f02c0b",
+    "author": "Supertone Inc.",
+    "commercial_ok": true,
+    "attribution": {
+      "ko": "Supertonic 3 (Supertone, OpenRAIL-M)",
+      "en": "Supertonic 3 (Supertone, OpenRAIL-M)"
+    },
+    "license_file": "LICENSE.txt"
+  },
+  "cloning": false
+}

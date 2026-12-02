@@ -69,7 +69,7 @@
 
 .tab[data-active]::before,
 .tab[data-force-state~='selected']::before {
-  background: var(--foreground);
+  background: var(--selected-mark);
 }
 
 .tab:disabled,

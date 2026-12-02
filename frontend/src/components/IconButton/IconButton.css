@@ -68,7 +68,7 @@
 .icon-button[aria-pressed='true'],
 .icon-button[data-force-state~='selected'] {
   background: var(--state-selected);
-  border-color: var(--foreground);
+  border-color: var(--selected-mark);
 }
 
 .icon-button:disabled {

@@ -7,8 +7,7 @@ The release smoke runs this after the app made a video, with the bundled interpr
 installed `core` and `site-packages` on the path like `launch.py`, fills the environment
 exactly as the launcher does, and then uses the same adapters the app builds:
 
-- `tts`: the Qwen adapter makes a wav of one Korean line from the installed package and
-  the downloaded model.
+- `tts`: the Supertonic adapter makes a wav of one Korean line from the downloaded model.
 - `align`: the installed aligner times the words of that wav; the result must carry word
   phrases and no failure.
 - `torch`: the bundled interpreter imports torch once with the main environment only and
@@ -31,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 LINE = "안녕하세요. 오늘은 커피 고르는 법을 알려 드릴게요."
-VOICE_MANIFEST = Path("core") / "app" / "plugins" / "voices" / "sohee_ko" / "manifest.json"
+VOICE_MANIFEST = Path("core") / "app" / "plugins" / "voices" / "supertonic_m1" / "manifest.json"
 TORCH_TIMEOUT_S = 600.0
 
 
@@ -63,7 +62,7 @@ def wav_facts(path: Path) -> tuple[float, bool]:
 
 def probe_tts(root: Path, settings: Any, work: Path) -> tuple[dict[str, Any], Path | None]:
     from app.schemas.voice_manifest import VoiceManifest
-    from app.tools.tts.qwen3_tts_0_6b.adapter import create
+    from app.tools.tts.supertonic_3.adapter import create
 
     started = time.monotonic()
     voice = VoiceManifest.model_validate_json((root / VOICE_MANIFEST).read_text("utf-8"))

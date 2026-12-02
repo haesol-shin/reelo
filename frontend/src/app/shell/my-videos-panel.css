@@ -11,7 +11,7 @@
 [data-slot='sidebar'] .sidebar-item[aria-expanded='true'] {
   background: var(--state-selected);
   border-color: var(--state-selected);
-  color: var(--foreground);
+  color: var(--selected-mark);
 }
 
 .my-videos {

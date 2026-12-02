@@ -80,6 +80,11 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
   // The runtime answers with the display name and the key state, and it needs a
   // session, so this reads only after the pairing or the cookie has settled.
   const runtimeHead = useRuntimeHead(session.state === 'ready');
+  const { brand } = runtimeHead;
+  const displayName = brand === null ? null : language === 'ko' ? brand.display_name_ko : brand.display_name_en;
+  useEffect(() => {
+    if (displayName !== null) document.title = displayName;
+  }, [displayName]);
   const [view, setView] = useState<View>('first');
   const nextPreset = useRef<{ projectId: string; presetId: string; settings: Preset['settings'] } | null>(null);
   const [video, setVideo] = useState<{
@@ -330,13 +335,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
       view={view}
       videoId={video?.id ?? null}
       sentence={video?.topic ?? null}
-      brand={
-        runtimeHead.brand === null
-          ? null
-          : language === 'ko'
-            ? runtimeHead.brand.display_name_ko
-            : runtimeHead.brand.display_name_en
-      }
+      brand={displayName}
       onNewVideo={openNewVideo}
       onOpenProject={(projectId) => void openSavedProject(projectId)}
       onStage={setView}

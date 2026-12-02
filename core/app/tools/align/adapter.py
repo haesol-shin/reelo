@@ -4,7 +4,7 @@ app.yaml selects the aligner through `providers.adapters.aligner`. The value
 `none` means that no aligner is wired for this build, so every call reports
 `align_unavailable` and the voice service turns the line into a sentence caption.
 The value `whisperx` runs a WhisperX worker in the second environment named by
-`APP_ALIGN_PYTHON`, because the Qwen TTS environment pins torch 2.7 and WhisperX
+`APP_ALIGN_PYTHON`, because the main environment pins torch 2.7 and WhisperX
 needs torch 2.8. An installed build ships that environment as a folder of packages
 named by `APP_ALIGN_SITE`. Without that environment, or without the prepared model
 files of the line's language, the line also reports `align_unavailable`.

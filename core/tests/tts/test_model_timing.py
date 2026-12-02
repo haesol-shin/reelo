@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.tools.tts.qwen3_tts_0_6b.adapter import Qwen3TtsAdapter
+from app.tools.tts.supertonic_3.adapter import SupertonicAdapter
 
 
 def _timed(synthesize, summary: Path):
@@ -54,7 +54,7 @@ def pytest_configure(config: pytest.Config) -> None:
         out.write("One row per adapter call, including model startup when needed.\n\n")
         out.write("| Sentence call | Language | Seconds | Outcome |\n|---:|---|---:|---|\n")
     instrument = patch.object(
-        Qwen3TtsAdapter, "synthesize", _timed(Qwen3TtsAdapter.synthesize, summary)
+        SupertonicAdapter, "synthesize", _timed(SupertonicAdapter.synthesize, summary)
     )
     instrument.start()
     config.add_cleanup(instrument.stop)

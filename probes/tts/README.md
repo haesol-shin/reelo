@@ -16,6 +16,7 @@ Four TTS candidates are measured with one harness and one script so later produc
 | `qwen3-tts-0.6b/`, `qwen3-tts-1.7b/` | Official `qwen-tts` package, CustomVoice preset speakers |
 | `moss-tts-nano-100m/` | Torch-free ONNX Runtime path with the vendored upstream runtime file |
 | `chatterbox-multilingual-v3/` | q4 ONNX Runtime path with the published graph contract |
+| `supertonic-3/` | Direct ONNX Runtime path over the four published graphs, voice style M1 |
 | `tests/` | Harness and listening pack tests that run on any host |
 
 Each candidate directory holds `synth.py` with the common CLI, a hash-pinned `requirements.txt`, its `requirements.in` input and a `models.json` with full revisions. `synth.py` and `result.json` read the checkpoint, revision and local directory from `models.json`; the revisions are not repeated in code or documents.

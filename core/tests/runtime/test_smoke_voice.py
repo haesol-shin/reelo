@@ -335,12 +335,12 @@ def test_21_probe_report_maps_to_the_three_probe_check_names() -> None:
 
 def test_21_runtime_verdict_wants_installer_items_ready_and_models_missing() -> None:
     good = {
-        "deno": "ready", "ffmpeg": "ready", "package-qwen-tts": "ready",
+        "deno": "ready", "ffmpeg": "ready", "package-example": "ready",
         "model-asr-small": "missing", "model-align-ko": "missing",
     }
     ok, detail = smoke.runtime_verdict(good)
-    assert ok and "package-qwen-tts" in detail and "model-align-ko" in detail
-    assert not smoke.runtime_verdict({**good, "package-qwen-tts": "missing"})[0]
+    assert ok and "package-example" in detail and "model-align-ko" in detail
+    assert not smoke.runtime_verdict({**good, "package-example": "missing"})[0]
     ok, detail = smoke.runtime_verdict({**good, "model-asr-small": "ready"})
     assert not ok and "models already present: ['model-asr-small']" in detail
     assert not smoke.runtime_verdict({"ffmpeg": "ready"})[0], "a lock without models is wrong"
@@ -605,102 +605,6 @@ def test_21_load_phases_of_the_launcher_log_are_printed_and_timed(
     assert "no TTS load line" in capsys.readouterr().out
 
 
-def synth_part(**changes: Any) -> dict[str, Any]:
-    part: dict[str, Any] = {
-        "sent": True, "written_at": 10.0, "first_reply_at": None, "received_at": None,
-        "done_at": None, "answer": None, "answered": False, "timed_out": True,
-        "worker_exited": False,
-    }
-    return {**part, **changes}
-
-
-def synth_text(worker_synth: dict[str, Any], limit: float | None = 47.0) -> str:
-    return "\n".join(smoke.format_synth(worker_synth, limit))
-
-
-def test_diagnosis_synth_text_separates_slow_from_stuck_from_unreached() -> None:
-    slow = synth_part(first_reply_at=10.1, received_at=10.1, done_at=70.5, answered=True,
-                      timed_out=False, answer='{"type":"done"}')
-    assert "synth answered in 60.5s; the adapter allows 47s" in synth_text(slow)
-    stuck = synth_part(first_reply_at=10.1, received_at=10.1)
-    assert "received but not answered: slow or stuck in the model" in synth_text(stuck)
-    deaf = synth_part()
-    assert "no reply at all: the request did not reach the worker" in synth_text(deaf)
-    assert "first reply byte never" in synth_text(deaf)
-    gone = synth_part(worker_exited=True, timed_out=False)
-    assert "worker exited before it answered" in synth_text(gone)
-    assert "not written (BrokenPipeError)" in synth_text(
-        {"sent": False, "write_error": "BrokenPipeError"}
-    )
-
-
-def test_diagnosis_text_includes_the_synth_part_after_the_protocol_lines() -> None:
-    report = {
-        "worker": {"ready": True, "seconds": 9.0, "lines": [], "stderr_tail": "",
-                   "synth": synth_part(first_reply_at=10.1, received_at=10.1, done_at=12.0,
-                                       answered=True, timed_out=False, answer="done")},
-        "import_torch": {"returncode": 0, "seconds": 1.0, "total_ms": 1.0, "slowest": []},
-        "sentence_limit_s": 47.0,
-    }
-    lines = smoke.format_diagnosis(report)
-    assert lines.index("diagnosis: 0 protocol lines") < next(
-        i for i, line in enumerate(lines) if "synth request written +10.0s" in line
-    )
-
-
-def test_diagnosis_text_names_the_exit_status_stderr_and_import_timing() -> None:
-    report = {
-        "worker": {
-            "ready": False, "timed_out": False, "returncode": 3221225477, "seconds": 4.2,
-            "lines": [{"at": 1.5, "text": '{"type": "phase"}'}], "stderr_tail": "a\nb",
-        },
-        "import_torch": {
-            "returncode": 0, "seconds": 9.1, "total_ms": 8000.0,
-            "slowest": [{"module": "torch._C", "self_us": 5000, "cumulative_us": 6000}],
-        },
-    }
-    lines = smoke.format_diagnosis(report)
-    assert "worker exited 3221225477 before ready after 4.2s" in lines[0]
-    assert any('+1.5s {"type": "phase"}' in line for line in lines)
-    assert lines[lines.index("diagnosis: stderr tail:") + 2] == "diagnosis:   b"
-    assert any("import torch exit 0, 9.1s wall" in line for line in lines)
-    assert any("5.0ms own, 6.0ms with imports  torch._C" in line for line in lines)
-    assert smoke.format_diagnosis({"error": "boom"}) == ["diagnosis: boom"]
-    silent = {"worker": {"timed_out": True, "seconds": 600}, "import_torch": {"timed_out": True}}
-    assert "still running at the limit" in smoke.format_diagnosis(silent)[0]
-
-
-@pytest.mark.parametrize(
-    ("generate", "tts", "expected"),
-    [
-        ("job failed: {'code': 'tts_timeout'}", "AppError: tts_timeout", True),
-        ("job failed: {'code': 'tts_failed'}", "ok-ish", True),
-        ("job failed: {'code': 'render_failed'}", "AppError: other", False),
-    ],
-)
-def test_diagnosis_runs_only_after_a_tts_timeout_or_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generate: str, tts: str, expected: bool,
-) -> None:
-    harness = Harness(tmp_path, monkeypatch)
-    calls: list[int] = []
-    harness.plan.diagnose = lambda: calls.append(1) or ["diagnosis: worker"]
-    monkeypatch.setattr(
-        smoke, "check_generate", lambda result, plan, run: result.check(
-            smoke.CHECK_GENERATE, False, generate)
-    )
-    harness.report["tts"] = {"ok": False, "detail": tts}
-    harness.run()
-    assert bool(calls) is expected
-
-
-def test_diagnosis_is_not_run_when_the_voice_works(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    harness = Harness(tmp_path, monkeypatch)
-    harness.plan.diagnose = lambda: pytest.fail("no TTS failure, no diagnosis")
-    assert not harness.run().failed
-
-
 def test_diagnosis_environment_matches_what_the_launcher_gives_the_app(tmp_path: Path) -> None:
     from app.runtime.launcher import Distribution, apply_distribution
 
@@ -713,19 +617,6 @@ def test_diagnosis_environment_matches_what_the_launcher_gives_the_app(tmp_path:
     assert given["APP_RUNTIME_DIR"] == expected["APP_RUNTIME_DIR"]
     assert given["APP_MAIN_SITE"] == "kept elsewhere"
     assert smoke.diagnosis_environment(tmp_path, {})["APP_MAIN_SITE"] == expected["APP_MAIN_SITE"]
-
-
-def test_diagnosis_driver_always_writes_a_report_file(tmp_path: Path) -> None:
-    out = tmp_path / "report.json"
-    done = subprocess.run(
-        [sys.executable, "-c", smoke.DIAGNOSE_DRIVER, str(tmp_path), str(out)],
-        cwd=REPO / "core", capture_output=True, check=False, timeout=120,
-        env={**os.environ, "APP_MODEL_DIR": str(tmp_path / "models"),
-             "SMOKE_DIAGNOSE_LIMIT_S": "3"},
-    )
-    assert done.returncode == 0, done.stderr.decode()
-    report = json.loads(out.read_text(encoding="utf-8"))
-    assert "error" in report or set(report) == {"worker", "import_torch", "sentence_limit_s"}
 
 
 def test_aligner_runs_on_the_sample_wav_when_tts_made_no_wav(

@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 
 import { CARD_TITLE_LIMIT } from '../../src/features/concept/cards';
 import { capture } from '../support/capture';
+import { roleRgb } from '../support/tokens';
 
 async function start(page: Page): Promise<Locator> {
   await page.goto('/');
@@ -473,7 +474,7 @@ test('test_4_cards_have_fixed_height_selection_and_no_outline', async ({ page })
   expect(Math.round(titleBox!.height)).toBe(20);
   expect(Math.round(descriptionBox!.height)).toBe(36);
   expect(await selected.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe('0px');
-  expect(await selectedFace.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(229, 232, 235)');
+  expect(await selectedFace.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(roleRgb('state-selected'));
   await expect(otherFace).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect(await selected.locator('.concept-card__title').evaluate((node) => getComputedStyle(node).fontWeight)).toBe('700');
   expect(await other.locator('.concept-card__title').evaluate((node) => getComputedStyle(node).fontWeight)).toBe('400');

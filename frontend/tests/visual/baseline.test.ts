@@ -42,7 +42,7 @@ describe('design baseline', () => {
     const tokens = JSON.parse(read('design/tokens/tokens.json')) as {
       color: { palette: Record<string, string>; roles: Record<string, string> };
     };
-    expect(tokens.color.palette[tokens.color.roles.progress]).toBe('#1B64DA');
+    expect(tokens.color.palette[tokens.color.roles.progress]).toBe('#2E56DD');
 
     const css = read('frontend/src/shared/ui/tokens.css');
     expect(css).toContain('--progress: var(--palette-blue-deep);');

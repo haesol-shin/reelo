@@ -9,8 +9,8 @@ const NEXT_SCRIPT = '정하고 대본 만들기';
 const NEXT_EDIT = '대본 확인하고 편집으로';
 const GALLERY = '/src/gallery/index.html';
 const PROGRESS = '[data-slot="progress-window"]';
-const MENU = { scope: '[role="menu"]', arrows: true };
-const LISTBOX = { scope: '[role="listbox"]', arrows: true };
+const MENU = { scope: '[role="menu"]', arrows: true, popup: true } as const;
+const LISTBOX = { scope: '[role="listbox"]', arrows: true, popup: true } as const;
 
 const button = (root: Page | Locator, name: string | RegExp) =>
   root.getByRole('button', { name, exact: true });
@@ -35,6 +35,10 @@ async function activate(control: Locator): Promise<void> {
 async function open(control: Locator, surface: Locator): Promise<void> {
   await activate(control);
   await expect(surface).toBeVisible();
+}
+
+async function expectPopupFocus(page: Page, scope: string): Promise<void> {
+  await expect(page.locator(`${scope}:focus-visible, ${scope} :focus-visible`)).toBeVisible();
 }
 
 async function first(page: Page, query = ''): Promise<void> {
@@ -75,6 +79,12 @@ async function editTab(page: Page, name: string): Promise<void> {
 
 async function plusMenu(page: Page): Promise<void> {
   await open(button(page, '더하기 메뉴 열기'), menu(page));
+}
+
+async function enterPlusMenu(page: Page): Promise<void> {
+  await plusMenu(page);
+  // The composer leaves focus on the trigger when it opens its inline menu.
+  await page.keyboard.press('Tab');
 }
 
 async function composerLink(page: Page): Promise<void> {
@@ -143,6 +153,7 @@ function group(name: string, setup: Setup, states: readonly State[]): void {
       const findings: FocusFinding[] = [];
       await setup(page);
       await enter?.(page);
+      if (options?.popup) await expectPopupFocus(page, options.scope);
       await auditFocusRings(page, findings, state, options);
       assertFocusRings(findings);
     });
@@ -150,7 +161,8 @@ function group(name: string, setup: Setup, states: readonly State[]): void {
 }
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'Keyboard ring paint is audited in Chromium.');
-test.describe.configure({ timeout: 120_000 });
+// A retry must not turn an intermittent audit failure into a green CI shard.
+test.describe.configure({ timeout: 120_000, retries: 0 });
 test.use({ reducedMotion: 'reduce' });
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -161,7 +173,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 
 group('first screen', first, [
   ['first-base'],
-  ['first-plus-menu', plusMenu, MENU],
+  ['first-plus-menu', enterPlusMenu, MENU],
   listboxState('영상 언어'),
   listboxState('영상 길이'),
   ['first-composer-link', composerLink],
@@ -171,6 +183,18 @@ group('first screen', first, [
     await expect(panel.getByText('아직 저장한 영상이 없어요.', { exact: true })).toBeVisible();
   }],
 ]);
+
+test('keyboard focus rings: Tab leaves the video language listbox for video length', async ({ page }) => {
+  await first(page);
+  const popup = listbox(page);
+  await open(combo(page, '영상 언어'), popup);
+  await expect(popup.getByRole('option').and(page.locator(':focus-visible'))).toBeVisible();
+
+  await page.keyboard.press('Tab');
+
+  await expect(popup).toBeHidden();
+  await expect(combo(page, '영상 길이')).toBeFocused();
+});
 
 group('API key needed', (page) => first(page, '?mock_llm=missing'), [
   ['api-key-needed', async (page) => {
@@ -183,7 +207,7 @@ const setupConcept = async (page: Page) => { await first(page); await concept(pa
 group('concept and value menus', setupConcept, [
   ['concept-base'],
   ['concept-title-menu', titleMenu, MENU],
-  ['concept-plus-menu', plusMenu, MENU],
+  ['concept-plus-menu', enterPlusMenu, MENU],
   ['concept-composer-link', composerLink],
   ['concept-confirm', (page) => open(button(page, NEXT_SCRIPT), conceptCheck(page))],
   ...['story', 'style', 'character'].map((kind): State => [`concept-direct-write-${kind}`, async (page) => {
@@ -281,7 +305,7 @@ group('edit scene controls', setupScene, [
   ['edit-preview', buttonDialog('미리보기 크게 보기', '미리보기')],
   ['edit-delete-scene', buttonDialog('장면 1 삭제', '장면을 삭제할까요?')],
   ['edit-line-editor', (page) => open(button(page, '대사 1 수정'), page.getByRole('textbox', { name: '화면 글 1', exact: true }))],
-  ['edit-plus-menu', plusMenu, MENU],
+  ['edit-plus-menu', enterPlusMenu, MENU],
   ['edit-composer-link', composerLink],
   ['edit-change-review', async (page) => {
     await composerInput(page).fill('이 장면을 핵심만 짧게 줄여 줘');
@@ -412,6 +436,7 @@ test('keyboard focus rings: scene check, generation, result and project shell', 
   await expect(opener).toBeFocused();
 
   await titleMenu(page);
+  await expectPopupFocus(page, MENU.scope);
   await auditFocusRings(page, findings, 'shell-project-menu', MENU);
   if (await menu(page).isVisible()) await page.keyboard.press('Escape');
   await expect(menu(page)).toBeHidden();

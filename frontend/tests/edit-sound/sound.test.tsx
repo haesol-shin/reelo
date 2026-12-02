@@ -74,9 +74,9 @@ test('test_9_listening_to_a_voice_does_not_pick_it', async () => {
   const apply = within(dialog).getByRole('button', { name: '적용' }) as HTMLButtonElement;
   expect(apply.disabled).toBe(true);
 
-  fireEvent.click(within(dialog).getByRole('button', { name: '소희 (한국어) 듣기' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '도윤 (남성) 듣기' }));
   await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
-  expect(within(dialog).getByRole('button', { name: '소희 (한국어) 듣기 멈추기' })).toBeTruthy();
+  expect(within(dialog).getByRole('button', { name: '도윤 (남성) 듣기 멈추기' })).toBeTruthy();
   expect(apply.disabled).toBe(true);
   const rows = within(dialog).getAllByRole('button', { pressed: true });
   expect(rows).toHaveLength(1);
@@ -87,21 +87,26 @@ test('test_9_a_voice_is_picked_with_its_own_button_and_applied_on_the_apply_butt
   await openSound();
   fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
   const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
-  fireEvent.click(within(dialog).getByRole('button', { name: '소희 (한국어)', pressed: false }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '도윤 (남성)', pressed: false }));
   expect(audioValue('voice-section')).toBe('기본 목소리');
   fireEvent.click(within(dialog).getByRole('button', { name: '적용' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '목소리 고르기' })).toBeNull());
-  await waitFor(() => expect(audioValue('voice-section')).toBe('소희 (한국어)'));
+  await waitFor(() => expect(audioValue('voice-section')).toBe('도윤 (남성)'));
 });
 
-test('test_fx8_a_korean_video_lists_only_voices_that_speak_korean', async () => {
-  await openSound();
+test('test_fx8_a_korean_video_lists_all_ten_voices_and_hides_one_that_cannot_speak_korean', async () => {
+  const api = createMockEditApi(soundView());
+  const speaks = api.voiceLanguages?.bind(api);
+  api.voiceLanguages = async (id) => (id === 'supertonic_m2' ? ['en'] : (await speaks?.(id)) ?? []);
+  await openSound(api);
   fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
   const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
 
-  expect(within(dialog).getByRole('button', { name: '소희 (한국어)', pressed: false })).toBeTruthy();
+  for (const name of ['서연 (여성)', '지우 (여성)', '하윤 (여성)', '수아 (여성)', '채원 (여성)', '도윤 (남성)', '시우 (남성)', '준서 (남성)', '예준 (남성)']) {
+    expect(within(dialog).getByRole('button', { name, pressed: false })).toBeTruthy();
+  }
   expect(within(dialog).getByRole('button', { name: '기본 목소리', pressed: true })).toBeTruthy();
-  expect(within(dialog).queryByRole('button', { name: '라이언 (영어)' })).toBeNull();
+  expect(within(dialog).queryByRole('button', { name: '민준 (남성)' })).toBeNull();
 });
 
 test('test_fx8_a_voice_that_cannot_be_read_stays_listed', async () => {
@@ -111,17 +116,17 @@ test('test_fx8_a_voice_that_cannot_be_read_stays_listed', async () => {
   fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
   const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
 
-  expect(within(dialog).getByRole('button', { name: '라이언 (영어)' })).toBeTruthy();
+  expect(within(dialog).getByRole('button', { name: '민준 (남성)' })).toBeTruthy();
 });
 
 test('test_fx8_a_picked_voice_says_it_applies_when_the_video_is_made', async () => {
   await openSound();
   fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
   const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
-  fireEvent.click(within(dialog).getByRole('button', { name: '소희 (한국어)', pressed: false }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '도윤 (남성)', pressed: false }));
   fireEvent.click(within(dialog).getByRole('button', { name: '적용' }));
 
-  expect(await screen.findByText('목소리를 바꿨어요: 소희 (한국어). 영상을 만들 때 적용돼요.')).toBeTruthy();
+  expect(await screen.findByText('목소리를 바꿨어요: 도윤 (남성). 영상을 만들 때 적용돼요.')).toBeTruthy();
 });
 
 test('test_fx8_a_bgm_change_says_it_applies_when_the_video_is_made', async () => {
@@ -137,7 +142,7 @@ test('test_9_cancel_leaves_the_voice_as_it_was', async () => {
   await openSound();
   fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
   const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
-  fireEvent.click(within(dialog).getByRole('button', { name: '소희 (한국어)', pressed: false }));
+  fireEvent.click(within(dialog).getByRole('button', { name: '도윤 (남성)', pressed: false }));
   fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '목소리 고르기' })).toBeNull());
   expect(audioValue('voice-section')).toBe('기본 목소리');
@@ -334,7 +339,7 @@ test('test_9_a_picker_only_shows_preview_errors_for_its_own_items', async () => 
   vi.spyOn(api, 'previewUrl').mockRejectedValue(new Error('unavailable'));
   fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
   const voiceDialog = within(await screen.findByRole('dialog', { name: '목소리 고르기' }));
-  fireEvent.click(voiceDialog.getByRole('button', { name: '소희 (한국어) 듣기' }));
+  fireEvent.click(voiceDialog.getByRole('button', { name: '도윤 (남성) 듣기' }));
   await voiceDialog.findByText('소리를 재생하지 못했어요.');
   fireEvent.click(voiceDialog.getByRole('button', { name: '취소' }));
 

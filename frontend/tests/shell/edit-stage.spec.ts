@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { roleRgb } from '../support/tokens';
+
 /** Opens a step through the phone menu, or the step tabs on a desktop. */
 async function openStage(page: Page, label: string): Promise<void> {
   const menu = page.getByRole('button', { name: '단계 열기' });
@@ -67,7 +69,7 @@ test('test_10a_the_edit_screen_puts_the_conversation_left_of_the_frames', async 
   const frameColour = await page
     .locator('[data-slot="scene-column"]')
     .evaluate((node) => getComputedStyle(node).backgroundColor);
-  expect(frameColour).toBe('rgb(242, 244, 246)');
+  expect(frameColour).toBe(roleRgb('state-hover-white'));
 });
 
 test('test_10a_the_preview_keeps_its_nine_by_sixteen_frame', async ({ page }) => {
