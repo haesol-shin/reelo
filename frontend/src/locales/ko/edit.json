@@ -93,6 +93,7 @@
   "position.topCenter": "가운데 위",
   "position.topLeft": "왼쪽 위",
   "position.topRight": "오른쪽 위",
+  "preview.approx": "약 {clock}",
   "preview.building": "장면 그림을 만드는 중이에요.",
   "preview.changed": "바뀐 점이 있어요.",
   "preview.close": "닫기",

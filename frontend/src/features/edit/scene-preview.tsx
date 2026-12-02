@@ -253,7 +253,7 @@ export function ScenePreview({ edit, collapsed }: { edit: EditValue; collapsed: 
             seek(next);
           }}
           current={formatClock(Math.floor(elapsedMs / 1000))}
-          duration={`약 ${formatClock(seconds)}`}
+          duration={t('edit.preview.approx', { clock: formatClock(seconds) })}
           muted={muted}
           onToggleMute={() => setMuted((current) => !current)}
           disabled={lines.length === 0}
