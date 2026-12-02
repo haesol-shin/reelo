@@ -515,9 +515,11 @@ export async function auditFocusRings(
 
   // Keyboard-opened popups can focus the first row and close as soon as Tab
   // leaves. Keep that genuine focus-visible stop and its roving peers.
+  let keyboardPopup = false;
   if (arrows) {
     let initial = await page.evaluate(readStop, { scope, initial: true });
     if (initial?.focusVisible && (initial.role === 'menu' || initial.role === 'listbox')) {
+      keyboardPopup = true;
       await page.keyboard.press('ArrowDown');
       initial = await page.evaluate(readStop, { scope, initial: true });
     }
@@ -532,7 +534,7 @@ export async function auditFocusRings(
       // A single stop on the document can be the browser's wrap boundary.
       if (++empty < 2) continue;
       // Tab out of a scoped popup closes it and drops focus: the walk is done.
-      if (seenTabs.size && scope === undefined) record('document', 'Tab traversal lost document focus before finding a cycle');
+      if (seenTabs.size && (scope === undefined || !keyboardPopup)) record('document', 'Tab traversal lost document focus before finding a cycle');
       closed = true;
       break;
     }
