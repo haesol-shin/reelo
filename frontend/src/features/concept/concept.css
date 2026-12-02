@@ -743,6 +743,12 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   gap: var(--space-4);
 }
 
+.concept-reference-form__actions .concept-reference-form__note {
+  margin: 0 auto 0 0;
+  min-width: 0;
+  font-size: var(--font-size-small);
+}
+
 .concept-reference-form__progress {
   display: grid;
   place-items: center;

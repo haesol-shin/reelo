@@ -140,6 +140,22 @@ function CardRail({ children }: { children: ReactNode }) {
     const page = cardColumns(node.clientWidth) * (CARD_WIDTH + CARD_GAP);
     node.scrollBy?.({ left: direction * page, behavior: 'smooth' });
   };
+  // The pressed card is the one the page just selected; after any change of
+  // selection (a reference apply included) it is brought inside the faded edges.
+  const pressed = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const node = rail.current;
+    const card = node?.querySelector('.concept-card[aria-pressed="true"]') ?? null;
+    if (node === null || card === pressed.current) return;
+    pressed.current = card;
+    if (card === null) return;
+    const bounds = card.getBoundingClientRect();
+    const { left, right } = node.getBoundingClientRect();
+    const start = left + RAIL_FADE;
+    const end = right - RAIL_FADE;
+    const delta = bounds.left < start ? bounds.left - start : Math.max(0, bounds.right - end);
+    if (delta !== 0) node.scrollBy?.({ left: delta, behavior: 'instant' });
+  });
   const more = (side: 'back' | 'next') => scroll === 'mid' || scroll === (side === 'back' ? 'end' : 'start');
   const revealCard = (target: EventTarget) => {
     const node = rail.current;
@@ -455,6 +471,10 @@ function ReferenceEntry({ onClose, onDone }: { onClose: () => void; onDone: () =
   const [analysisError, setAnalysisError] = useState<string>();
   const checked = validateReferenceUrl(link);
   const ready = file !== null || (policy.enabled && checked.ok && (!policy.consentRequired || consent));
+  // The disabled start button says what is missing, in the order the user fills the window.
+  const startReasonKey = policy.enabled && checked.ok && policy.consentRequired && !consent
+    ? 'concept.reference.startNeedsConsent'
+    : 'concept.reference.startNeedsSource';
   const title = t('concept.reference');
   const linkError = showLinkError && !checked.ok && checked.reason !== 'empty'
     ? t(checked.reason === 'length' ? 'concept.composer.linkTooLong' : 'concept.composer.linkInvalid')
@@ -586,6 +606,8 @@ function ReferenceEntry({ onClose, onDone }: { onClose: () => void; onDone: () =
         {conceptApiIsMock() ? <p className="concept-reference-form__note">{t('concept.mockNotice')}</p> : null}
         {analysisError === undefined ? null : <p role="alert">{t(analysisError)}</p>}
         <footer className="concept-reference-form__actions">
+          {busy || ready ? null : <p className="concept-reference-form__note" data-testid="reference-start-reason">{t(startReasonKey)}</p>}
+          {busy ? <p className="concept-reference-form__note" data-testid="reference-cancel-reason">{t('concept.reference.waitCancel')}</p> : null}
           <Button ref={cancel} type="button" variant="secondary" disabled={busy} onClick={onClose}>{t('concept.cancel')}</Button>
           {busy ? <div className="concept-reference-form__progress">
             <WaitStatus>{t(referenceWaitKey(phase) ?? 'concept.composer.referenceAnalyzing')}</WaitStatus>

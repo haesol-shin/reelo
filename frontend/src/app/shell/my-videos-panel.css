@@ -16,14 +16,15 @@
 
 .my-videos {
   position: absolute;
-  inset-block-start: var(--space-24);
+  /* Below the top bar, so the panel never covers the video's title. */
+  inset-block-start: calc(var(--layout-topbar-h) + var(--space-8));
   inset-inline-start: calc(var(--my-videos-rail) + var(--space-8));
   z-index: var(--z-panel);
   display: flex;
   flex-direction: column;
   width: 252px;
   max-width: calc(100% - var(--my-videos-rail) - var(--space-16));
-  max-height: calc(100% - var(--space-24) * 2);
+  max-height: calc(100% - var(--layout-topbar-h) - var(--space-8) - var(--space-24));
   padding: var(--space-24);
   border-radius: var(--radius-surface);
   background: var(--popover);
