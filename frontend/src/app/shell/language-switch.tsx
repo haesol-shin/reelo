@@ -26,7 +26,7 @@ export function LanguageSwitch() {
             className={cn(
               'flex items-center justify-center rounded-[var(--radius-capsule)] text-[13px] whitespace-nowrap transition-colors duration-[var(--motion-short)]',
               option === language
-                ? 'bg-[var(--surface-muted)] font-bold text-[var(--text-strong)]'
+                ? 'bg-[var(--state-selected)] font-bold text-[var(--text-strong)] shadow-[inset_0_0_0_2px_var(--selected-mark)]'
                 : 'text-[var(--text-muted)] hover:bg-[var(--surface-muted)]',
             )}
             style={{ width: 'var(--touch-target)', height: 'var(--touch-target)' }}

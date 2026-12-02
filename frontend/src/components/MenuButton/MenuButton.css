@@ -86,6 +86,7 @@
   width: var(--icon-inline);
   height: var(--icon-inline);
   margin-inline-start: auto;
+  color: var(--selected-mark);
   stroke-width: var(--icon-stroke);
 }
 

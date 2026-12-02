@@ -20,21 +20,23 @@
   /* palette */
   --palette-white: #FFFFFF;
   --palette-gray-1: #F7F8F9;
-  --palette-gray-2: #F2F4F6;
+  --palette-gray-2: #F3F4F6;
   --palette-gray-3: #ECEDEF;
-  --palette-gray-4: #E5E8EB;
-  --palette-gray-5: #DADDE1;
-  --palette-gray-6: #D5D8DC;
-  --palette-gray-7: #C9CDD2;
-  --palette-gray-8: #9AA0A8;
+  --palette-gray-4: #E6E8EB;
+  --palette-gray-5: #DBDDE1;
+  --palette-gray-6: #D6D8DC;
+  --palette-gray-7: #CACDD2;
+  --palette-gray-8: #9B9FA8;
   --palette-gray-9: #6B7280;
-  --palette-gray-sub: #646B76;
-  --palette-gray-10: #3A3F46;
-  --palette-gray-11: #22262B;
-  --palette-gray-12: #34383C;
-  --palette-blue-light: #A9CBFA;
-  --palette-blue: #3182F6;
-  --palette-blue-deep: #1B64DA;
+  --palette-gray-sub: #656B76;
+  --palette-gray-10: #3B3F46;
+  --palette-gray-11: #23262B;
+  --palette-gray-12: #35373C;
+  --palette-blue-light: #C2D7FF;
+  --palette-blue-tint: #EDF4FF;
+  --palette-blue: #3A68F8;
+  --palette-blue-deep: #2E56DD;
+  --palette-blue-pressed: #2245C3;
   --palette-orange: #B45309;
   --palette-red: #DC2626;
   /* roles */
@@ -44,12 +46,12 @@
   --card-foreground: var(--palette-gray-11);
   --popover: var(--palette-white);
   --popover-foreground: var(--palette-gray-11);
-  --primary: var(--palette-gray-11);
+  --primary: var(--palette-blue);
   --primary-foreground: var(--palette-white);
-  --primary-hover: var(--palette-gray-12);
-  --primary-pressed: var(--palette-gray-10);
+  --primary-hover: var(--palette-blue-deep);
+  --primary-pressed: var(--palette-blue-pressed);
   --secondary: var(--palette-gray-2);
-  --secondary-foreground: var(--palette-gray-11);
+  --secondary-foreground: var(--palette-gray-10);
   --muted: var(--palette-gray-2);
   --muted-foreground: var(--palette-gray-sub);
   --sub: var(--palette-gray-sub);
@@ -57,7 +59,8 @@
   --accent-foreground: var(--palette-gray-11);
   --accent-pressed: var(--palette-gray-5);
   --state-hover-white: var(--palette-gray-2);
-  --state-selected: var(--palette-gray-4);
+  --state-selected: var(--palette-blue-tint);
+  --selected-mark: var(--palette-blue);
   --state-pressed-white: var(--palette-gray-5);
   --state-hover-gray: var(--palette-gray-5);
   --state-pressed-gray: var(--palette-gray-7);
@@ -74,7 +77,7 @@
   --overlay-scene-number: rgba(255, 255, 255, 0.92);
   --overlay-length: rgba(0, 0, 0, 0.55);
   --overlay-scrim: rgba(255, 255, 255, 0.55);
-  --overlay-dialog-scrim: rgba(34, 38, 43, 0.24);
+  --overlay-dialog-scrim: rgba(35, 38, 43, 0.24);
   /* typography */
   --font-family-sans: "Pretendard", system-ui, sans-serif;
   --font-size-display: 34px;

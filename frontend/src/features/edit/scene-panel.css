@@ -394,6 +394,7 @@
 
 .edit-sheet-tile[aria-pressed='true'] {
   background: var(--state-selected);
+  box-shadow: inset 0 0 0 var(--focus-width) var(--selected-mark);
   color: var(--foreground);
   font-weight: var(--font-weight-bold);
 }

@@ -235,7 +235,7 @@ const SPECS: readonly PartSpec[] = [
     matrixParts: ['button.primary'],
     notApplicable: MATRIX_SKIP.primary,
     cases: [
-      { state: 'default', slug: 'default', note: '검정 대표색' },
+      { state: 'default', slug: 'default', note: '파랑 대표색' },
       { state: 'hover', slug: 'hover', note: '바탕을 조금 밝게' },
       { state: 'pressed', slug: 'pressed' },
       { state: 'disabled', slug: 'disabled' },
@@ -583,7 +583,7 @@ const SPECS: readonly PartSpec[] = [
     id: 'alert',
     batch: 2,
     title: '알림 창',
-    description: '확인을 받는 창과 실패를 알리는 창이 같은 모양이다. 회색 단추가 먼저 오고 검정 단추는 오른쪽이다. 실패 창은 제목과 아이콘이 빨갛다.',
+    description: '확인을 받는 창과 실패를 알리는 창이 같은 모양이다. 회색 단추가 먼저 오고 파랑 주 단추는 오른쪽이다. 실패 창은 제목과 아이콘이 빨갛다.',
     matrixPart: 'dialog.surface',
     matrixParts: ['dialog.surface', 'dialog.backdrop'],
     notApplicable: MATRIX_SKIP.surfaceOnly,

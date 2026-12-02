@@ -22,11 +22,6 @@
   inline-size: 168px;
 }
 
-/* The selected card keeps the picture undimmed and takes the emphasis border, so it reads without a shadow. */
-.card--scene.edit-scene-card[data-selected] {
-  border-color: var(--emphasis);
-}
-
 .edit-scene-selection {
   box-shadow: none;
 }
