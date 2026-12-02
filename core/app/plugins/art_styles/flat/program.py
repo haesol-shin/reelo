@@ -172,18 +172,18 @@ def _prop(draw, mug=False):
         draw.ellipse((78, 96, 86, 104), outline="#6FA8DC", width=2)
         draw.ellipse((70, 95, 78, 99), fill="#6B4A34")
         return
-    draw.rounded_rectangle((4, 92, 26, 108), 2, fill="#E76F51")
-    draw.rectangle((9, 94, 23, 106), fill="#FFF6E5")
-    draw.line(((9, 94), (9, 106)), fill="#FFD9B8", width=2)
+    draw.rounded_rectangle((64, 92, 86, 108), 2, fill="#E76F51")
+    draw.rectangle((67, 94, 81, 106), fill="#FFF6E5")
+    draw.line(((81, 94), (81, 106)), fill="#FFD9B8", width=2)
 
 
 def _pose(draw, wave=False):
-    _arm(draw, (31, 58), (17, 90))
-    if wave:
-        _arm(draw, (59, 58), (76, 22), radius=5)
-        draw.ellipse((72, 14, 82, 24), fill=SKIN)
-        return
     _arm(draw, (59, 58), (73, 90))
+    if wave:
+        _arm(draw, (31, 58), (14, 22), radius=5)
+        draw.ellipse((8, 14, 18, 24), fill=SKIN)
+        return
+    _arm(draw, (31, 58), (17, 90))
 
 
 CHARACTER = {

@@ -13,7 +13,7 @@
   "renderer": {
     "kind": "sandbox",
     "program": "program.py",
-    "program_digest": "b62398931c7da89194c865bf635da5f7c0308fd80952b608540405890e4d22d7",
+    "program_digest": "dd76b2e052f95c3afade39fb8d063dcbe039b77be71bb8fba31e1e4597c8ad62",
     "runtime_digest": "e25045c7afcd28726694ba244e3cb2de14472e10f910253d5b50bacd00038ad6",
     "entry": "build_assets"
   },
@@ -208,7 +208,7 @@
       "kind": "part",
       "slot": "prop",
       "file": "sprites/prop_book.json",
-      "sha256": "7e414fb5c04fe18a608dc1f1f2c822ccb5f328007306039a42302307d702bf65",
+      "sha256": "b493466e7183e1b47bda517bef472c65d6bfc4a370ab0896f1ceb3130355a67b",
       "license_id": "apache"
     },
     {
@@ -248,7 +248,7 @@
       "kind": "pose",
       "slot": null,
       "file": "sprites/pose_wave.json",
-      "sha256": "b9642d90a24be4dea3724124641e64b2ad2b1f8a8cc1e2d44bdc6f59020931e3",
+      "sha256": "c021ae89be9ba335623e296a18cfbbb0ffae687d3426feeba48fc154fa6efca8",
       "license_id": "apache"
     },
     {

@@ -47,6 +47,7 @@ from app.schemas.caption_style_manifest import (
 from app.schemas.common import (
     TYPEID_PATTERN,
     CharacterRole,
+    Language,
     LocalizedText,
     PackageOrigin,
     PackageStatus,
@@ -57,7 +58,13 @@ from app.schemas.job import Stage, Usage, WaitingOn
 from app.schemas.sandbox_io import SandboxKind
 from app.schemas.scene import Scene
 from app.schemas.settings import CaptionPlace, CharacterSlots, CharacterSpec
-from app.schemas.style_manifest import AssetKind, SandboxRenderer, StyleAsset, StyleManifest
+from app.schemas.style_manifest import (
+    AssetKind,
+    Rig,
+    SandboxRenderer,
+    StyleAsset,
+    StyleManifest,
+)
 from app.schemas.template_manifest import (
     TemplateManifest,
     TemplateSandboxRenderer,
@@ -75,6 +82,7 @@ from app.services.templates.builders import (
     spec_assets,
     style_spec,
 )
+from app.services.templates.combos import ComboReport, check_combinations
 from app.services.templates.outputs import (
     FRAME,
     BgmCodeAnswer,
@@ -131,6 +139,40 @@ class BuiltinNotConnected(AppError):
         )
         self.kind = kind
         self.module = module
+
+
+class StyleShortfall(AppError):
+    """A style that draws and passes the shape rules but breaks sampled character combinations.
+
+    The style loop repairs it like a crash; when no attempt clears it, the closest one is kept.
+    """
+
+    def __init__(self, output: ValidatedOutput, report: ComboReport) -> None:
+        super().__init__("sandbox_output_invalid", detail={"reason": report.reason()})
+        self.output = output
+        self.report = report
+
+
+CLEAN = ComboReport(0, ())
+
+
+def _not_worse(report: ComboReport, kept: ComboReport | None) -> None:
+    """Refuse a later round that breaks more combinations than the round already kept."""
+    if kept is not None and report.score > kept.score:
+        raise AppError("sandbox_output_invalid", detail={"reason": report.reason()})
+
+
+def _warn(notes: list[str] | None, report: ComboReport | None, language: Language) -> None:
+    """Tell the user when the registered style still breaks some sampled combinations."""
+    if notes is not None and report is not None and report.problems:
+        notes.append(report.warning(language))
+
+
+def _reference_digest(reference: StyleFrames | None, images: Sequence[bytes]) -> str | None:
+    if reference is None:
+        return None
+    payload = {"palette": reference.palette, "frames": [_sha256(frame) for frame in images]}
+    return _sha256(json.dumps(payload, sort_keys=True).encode("utf-8"))
 
 
 def _sha256(data: bytes) -> str:
@@ -277,13 +319,17 @@ class TemplatesService:
         images: Sequence[bytes] = (),
         prompt_suffix: str = "",
         previous_code: str | None = None,
+        shortfall: list[StyleShortfall] | None = None,
     ) -> tuple[CodeAnswer[AnswerT], ValidatedOutput]:
         """Ask for code, run it, and send a failure back for at most two repairs.
 
         ``images`` are the same on every attempt; a repair keeps the data it was
-        given and only adds the failed code and its failure.
+        given and only adds the failed code and its failure. A ``StyleShortfall`` is
+        repaired the same way, but when no attempt clears it the attempt with the
+        fewest problems is returned and its shortfall is appended to ``shortfall``.
         """
         request = {**data, "previous_code": previous_code, "failure": None}
+        best: tuple[CodeAnswer[AnswerT], StyleShortfall] | None = None
         bounded = task is LlmTask.caption_box_code
         for attempt in range(MAX_REPAIRS + 1):
             try:
@@ -309,8 +355,17 @@ class TemplatesService:
                 with ctx.stage(Stage.sandbox):
                     return answer, run(answer.value)
             except AppError as error:
+                if isinstance(error, StyleShortfall) and (
+                    best is None or error.report.score < best[1].report.score
+                ):
+                    best = (answer, error)
                 if error.code not in REPAIRABLE or attempt == MAX_REPAIRS:
-                    raise
+                    if best is None or error.code not in REPAIRABLE:
+                        raise
+                    # The last attempt gives nothing better: keep the closest earlier one.
+                    if shortfall is not None:
+                        shortfall.append(best[1])
+                    return best[0], best[1].output
                 request = {
                     **data,
                     "previous_code": answer.value.code,  # type: ignore[attr-defined]
@@ -425,6 +480,7 @@ class TemplatesService:
         canvas: dict[str, int],
         seed: int,
         ctx: JobContext,
+        rig: Rig,
     ) -> ValidatedOutput:
         output = self.sandbox.run(
             sandbox_request(
@@ -455,6 +511,14 @@ class TemplatesService:
                     "sandbox_output_invalid",
                     detail={"reason": f"{name} must be {size[0]}x{size[1]}"},
                 )
+        report = check_combinations(
+            rig,
+            lambda combination: {
+                name: output.files[asset_id] for name, asset_id in combination.layers().items()
+            },
+        )
+        if report.problems:
+            raise StyleShortfall(output, report)
         return output
 
     def _checked_style(
@@ -623,12 +687,18 @@ class TemplatesService:
         hints: StyleFrames | None,
         *,
         ctx: JobContext,
+        notes: list[str] | None = None,
     ) -> PinnedRef:
         """A new style (no ``base_style``) or a modification that extends ``base_style``.
 
         Up to ``STYLE_ROUNDS`` rounds: each later round sees the previous round's
         composed frame and code. Only the last accepted round is registered, so a
         failure after round 1 returns that round instead of failing the job.
+
+        Each attempt also stacks a sample of character combinations. When no attempt
+        of a round clears that check, the attempt with the fewest problems stands. A
+        later round replaces the kept one only if it breaks no more combinations, and
+        a warning is appended to ``notes`` when the registered style still breaks some.
         """
         modification = req.base_style is not None
         base = req.base_style or video.settings.visual.art_style
@@ -638,22 +708,8 @@ class TemplatesService:
         seed = _seed(request_digest)
         reference = hints if req.use_reference and hints else None
         images = list(reference.frames) if reference is not None else []
-        reference_hints = (
-            {"palette": list(reference.palette)} if reference is not None else None
-        )
-        reference_digest = (
-            _sha256(
-                json.dumps(
-                    {
-                        "palette": reference.palette,
-                        "frames": [_sha256(frame) for frame in images],
-                    },
-                    sort_keys=True,
-                ).encode("utf-8")
-            )
-            if reference is not None
-            else None
-        )
+        reference_hints = None if reference is None else {"palette": list(reference.palette)}
+        reference_digest = _reference_digest(reference, images)
         spec = style_spec(manifest)
         assets = spec_assets(spec)
         if len(assets) > 64 or not all(NAME.match(asset_id) for asset_id in assets):
@@ -684,6 +740,7 @@ class TemplatesService:
         }
         selfview_note = load_prompt_note("style_code", "selfview")
         last_staged: Path | None = None
+        last_report: ComboReport | None = None
         previous_code: str | None = None
         previous_frame: bytes | None = None
         for number in range(1, STYLE_ROUNDS + 1):
@@ -696,6 +753,7 @@ class TemplatesService:
                 round_ctx = _DeadlineContext(ctx, cutoff)
             round_data = {**data, "frame_code": previous_code} if number > 1 else data
             round_images = [*images, *([previous_frame] if previous_frame is not None else [])]
+            shortfall: list[StyleShortfall] = []
             try:
                 answer, output = self._write_and_run(
                     task=LlmTask.style_code,
@@ -703,12 +761,15 @@ class TemplatesService:
                     data=round_data,
                     max_output_tokens=STYLE_TOKENS,
                     run=lambda value: self._style_run(
-                        value, spec, character_data, canvas, seed, round_ctx
+                        value, spec, character_data, canvas, seed, round_ctx, manifest.rig
                     ),
                     ctx=round_ctx,
                     images=round_images,
                     prompt_suffix=selfview_note if number > 1 else "",
+                    shortfall=shortfall,
                 )
+                round_report = shortfall[0].report if shortfall else CLEAN
+                _not_worse(round_report, last_report)
                 with ctx.stage(Stage.validate):
                     grids, report, part_layers = self._checked_style(
                         output,
@@ -766,6 +827,7 @@ class TemplatesService:
                 if last_staged is None:
                     # Round 1 stands as before; without a frame the later rounds cannot run.
                     last_staged = staged
+                    last_report = round_report
                     ctx.progress(done=number, total=STYLE_ROUNDS)
                     break
                 shutil.rmtree(staged, ignore_errors=True)
@@ -773,12 +835,14 @@ class TemplatesService:
             if last_staged is not None:
                 shutil.rmtree(last_staged, ignore_errors=True)
             last_staged = staged
+            last_report = round_report
             previous_code = answer.value.code
             previous_frame = frame
             ctx.progress(done=number, total=STYLE_ROUNDS)
             # Only the staged path, code and frame carry to the next round; the rest is on disk.
             del answer, output, grids, report, part_layers, candidate
         assert last_staged is not None
+        _warn(notes, last_report, video.settings.language)
         return self._register("art_style", last_staged, ctx)
 
     # Template ---------------------------------------------------------------------

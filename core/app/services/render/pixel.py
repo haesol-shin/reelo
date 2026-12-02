@@ -17,11 +17,10 @@ from PIL import Image
 from app.ports import AppError, CancelToken, CatalogPort, UnknownCatalogId
 from app.schemas.common import PinnedRef
 from app.schemas.settings import CharacterSpec
-from app.schemas.style_manifest import AssetKind, StyleManifest, Theme
+from app.schemas.style_manifest import PART_LAYERS, AssetKind, StyleManifest, Theme
 from app.services.render.sprites import Sprite, erase_mask, load_sprite, rasterize
 
 BUILTIN_STYLE_MODULE = "pixel"
-PART_LAYERS = ("body", "pose", "outfit", "face", "expression", "hair", "hat", "prop")
 MAX_PART_SIDE = 1920
 
 

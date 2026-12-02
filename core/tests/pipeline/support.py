@@ -438,6 +438,7 @@ class FakeTemplates:
         hints: StyleFrames | None,
         *,
         ctx: JobContext,
+        notes: list[str] | None = None,
     ) -> PinnedRef:
         self.style_calls.append(req.instruction)
         self.style_hints.append(hints)

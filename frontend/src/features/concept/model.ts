@@ -49,7 +49,7 @@ export const CONCEPT_LOCK_KEYS: readonly LockKey[] = [
 
 export const PIXEL_REF: PinnedRef = {
   id: 'pixel',
-  revision: '6996966228988901a42e3e3f5d19ddc19ffd005bd3c9f1047ca979fcd3a98e20',
+  revision: 'c18fbfaec62a7116957717e64502db2e970080752b1e411370c736c80ffaf4c4',
 };
 
 export const DEFAULT_FONT_REF: PinnedRef = {

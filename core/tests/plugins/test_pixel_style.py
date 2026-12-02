@@ -128,10 +128,10 @@ def test_6_wave_pose_clears_the_lowered_arm(registry: Registry) -> None:
     style = registry.pin("art_style", "pixel")
     idle = builder.build_parts(style, FULL_CHARACTER, "expr_happy", "pose_idle", 0, cancel=Token())
     wave = builder.build_parts(style, FULL_CHARACTER, "expr_happy", "pose_wave", 0, cancel=Token())
-    arm = (95, 95)  # grid cell (9, 9) at ten pixels per cell
+    arm = (5, 95)  # grid cell (0, 9) at ten pixels per cell
     assert _png(idle["body"]).convert("RGBA").getpixel(arm)[3] == 255
     assert _png(wave["body"]).convert("RGBA").getpixel(arm)[3] == 0
-    assert _png(wave["pose"]).convert("RGBA").getpixel((95, 45))[3] == 255
+    assert _png(wave["pose"]).convert("RGBA").getpixel((5, 65))[3] == 255
 
 
 @pytest.mark.parametrize(
