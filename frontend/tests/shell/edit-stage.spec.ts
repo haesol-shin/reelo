@@ -152,14 +152,12 @@ test('test_23_the_phone_edit_screen_keeps_a_scene_row', async ({ page }) => {
   await openEdit(page);
 
   const strip = page.locator('[data-slot="scene-strip"]');
-  const width = page.viewportSize()?.width ?? 0;
-  if (width >= 768) {
-    await expect(strip).toBeHidden();
-    return;
-  }
+  await expect(strip).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await expect(strip).toBeVisible();
   expect(await strip.evaluate((node) => getComputedStyle(node).overflowX)).toBe('auto');
+  await expect(strip.locator('[data-slot="edit-scene-grip"]').first()).toHaveAccessibleDescription(/왼쪽·오른쪽 화살표/u);
   await expect(strip.getByRole('button', { name: '선택한 장면 복제' })).toBeVisible();
 });
 

@@ -81,6 +81,7 @@
   "prepare.waiting": "음성 파일을 준비하는 중이에요. 준비가 끝나면 영상 만들기가 이어져요.",
   "reorder.cancelled": "순서 바꾸기를 취소했어요.",
   "reorder.droppedAt": "{total}개 중 {position}번째 자리에 놓았어요.",
+  "reorder.horizontalInstructions": "끌어서 순서를 바꾸거나, 스페이스바를 눌러 잡은 뒤 왼쪽·오른쪽 화살표로 옮기고 스페이스바로 놓아요.",
   "reorder.instructions": "끌어서 순서를 바꾸거나, 스페이스바를 눌러 잡은 뒤 위·아래 화살표로 옮기고 스페이스바로 놓아요.",
   "reorder.movedTo": "{total}개 중 {position}번째 자리로 옮기는 중이에요.",
   "reorder.pickedUp": "{total}개 중 {position}번째 항목을 잡았어요.",

@@ -718,11 +718,30 @@ test('test_12_the_picture_is_the_first_kept_frame_and_falls_back_to_the_palette'
 
   const picture = () => document.querySelector<HTMLElement>('[data-card="reference-style"] .concept-card__picture')!;
   const image = picture().querySelector('img')!;
-  expect(image.getAttribute('src')).toBe(`/api/v1/videos/${snapshot().document.id}/reference/frames/0`);
+  expect(new URL(image.src).pathname).toBe(`/api/v1/videos/${snapshot().document.id}/reference/frames/0`);
 
   fireEvent.error(image);
   expect(picture().querySelector('img')).toBeNull();
   expect(picture().querySelectorAll('[data-slot="concept-reference-palette"] > span')).toHaveLength(3);
+});
+
+test('test_12_reanalysis_requests_a_fresh_picture_for_the_same_video', async () => {
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  await analyze();
+  act(() => rejectConceptPlan());
+  const image = () => referenceCard()?.querySelector('img');
+  const original = image()!;
+  const first = new URL(original.src);
+  fireEvent.error(original);
+  expect(image()).toBeNull();
+
+  await analyze();
+  act(() => rejectConceptPlan());
+
+  const second = new URL(image()!.src);
+  expect(second.pathname).toBe(first.pathname);
+  expect(second.href).not.toBe(first.href);
 });
 
 test('test_12_a_style_job_that_lost_its_kept_frames_shows_the_usual_failure', async () => {

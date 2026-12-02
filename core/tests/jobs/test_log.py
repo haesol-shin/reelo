@@ -11,9 +11,11 @@ from typing import Any
 
 import pytest
 
+from app import bootstrap
 from app.jobs import LIGHT, LOG_BACKUPS, LOG_FIELDS, LOG_MAX_BYTES, LocalJobContext, open_app_log
-from app.schemas.job import Job, JobKind
-from tests.jobs.support import Env, new_job, open_env
+from app.schemas.job import Job, JobKind, JobState
+from app.settings import Settings
+from tests.jobs.support import Env, new_job, open_env, wait_until
 
 SECRET = "SECRET-prompt-text"
 HOME_PATH = str(Path.home() / "private" / "clip.mp4")
@@ -87,3 +89,26 @@ def test_log_rotates_at_5_mb_and_keeps_3_files(app_log: tuple[logging.Handler, P
     assert isinstance(handler, logging.handlers.RotatingFileHandler)
     assert (handler.maxBytes, handler.backupCount) == (LOG_MAX_BYTES, LOG_BACKUPS)
     assert LOG_MAX_BYTES == 5 * 1024 * 1024 and LOG_BACKUPS == 3
+
+
+def test_runtime_records_failed_jobs_in_app_log(
+    app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args: Any) -> None:
+        raise RuntimeError(SECRET)
+
+    monkeypatch.setattr(bootstrap, "run_pipeline", fail)
+    runtime = bootstrap.build_runtime(app_settings)
+    job = new_job(JobKind.chat)
+    try:
+        runtime.job_store.create(job)
+        runtime.start()
+        assert wait_until(lambda: runtime.job_store.get(job.id).state == JobState.failed)
+    finally:
+        runtime.close()
+
+    path = app_settings.data_dir / "log" / "app.log"
+    failed = [entry for entry in _entries(path) if entry["event"] == "job_failed"]
+    assert len(failed) == 1
+    assert failed[0]["job_id"] == job.id and failed[0]["error_code"] == "internal"
+    assert SECRET not in path.read_text(encoding="utf-8")

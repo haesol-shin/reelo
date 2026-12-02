@@ -220,8 +220,7 @@ function PictureCard({ id, title, description, selected = false, disabled, onCli
  * The first kept frame of the applied reference; when it cannot be read the
  * kept palette shows as bands, and with no palette the quiet image mark stays.
  */
-function ReferenceArt({ videoId, palette }: { videoId: string; palette: readonly string[] }) {
-  const source = referenceFrameUrl(videoId, 0);
+function ReferenceArt({ source, palette }: { source: string; palette: readonly string[] }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (failed !== source) {
     return <img alt="" src={source} draggable={false} onError={() => setFailed(source)} />;
@@ -852,7 +851,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
             {referenceCard ? (
               <PictureCard action id="reference-style" title={t('concept.style.reference.title')}
                 description={t('concept.style.reference.description')} disabled={frozen} waiting={styleRunning}
-                art={<ReferenceArt videoId={doc.id} palette={reference.palette} />}
+                art={<ReferenceArt source={referenceFrameUrl(doc.id, 0, reference.id)} palette={reference.palette} />}
                 onClick={() => void createConceptStyle(t('concept.style.reference.instruction'), undefined, { useReference: true }).catch(() => undefined)} />
             ) : null}
             {freeCard('style', frozen)}

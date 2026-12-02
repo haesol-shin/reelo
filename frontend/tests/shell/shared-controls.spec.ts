@@ -118,6 +118,38 @@ for (const size of sizes) {
       expect(await computed(scroll, viewportProperties)).toEqual(libraryViewport);
     });
 
+    test('test_pending_concept_and_edit_use_the_same_status_spinner', async ({ page }) => {
+      await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') });
+      await page.goto('/');
+      await page.getByRole('textbox', { name: prompt }).fill('밤하늘을 보는 법');
+      const send = page.getByRole('button', { name: '보내기', exact: true });
+      await expect(send).toBeEnabled();
+      // Hold both draft and chat polling; keyboard activation does not wait for animation frames.
+      await page.clock.pauseAt(new Date('2025-01-01T01:00:00Z'));
+      await send.press('Enter');
+      const concept = page.getByRole('region', { name: '이야기 방식', exact: true })
+        .getByRole('status').filter({ hasText: '문장으로 컨셉 초안을 쓰고 있어요.' });
+      const conceptSpinner = concept.locator('.spinner');
+      await expect(conceptSpinner).toBeVisible();
+      await expect(conceptSpinner).toHaveAttribute('aria-hidden', 'true');
+      const properties = ['width', 'height', 'color', 'border-radius', 'animation-name'];
+      const appearance = await computed(conceptSpinner, properties);
+
+      await page.locator('[data-slot="stage-indicator"]').getByRole('button', { name: '편집', exact: true }).press('Enter');
+      await expect(page.locator('[data-slot="edit-stage"]')).toBeVisible();
+      const composer = page.locator('[data-slot="conversation"] [data-slot="composer"]');
+      await composer.getByRole('textbox').fill('이 장면을 더 짧게');
+      const sendEdit = composer.getByRole('button', { name: '보내기', exact: true });
+      await expect(sendEdit).toBeEnabled();
+      await sendEdit.press('Enter');
+      const edit = page.locator('[data-slot="edit-chat"]').getByRole('status')
+        .filter({ hasText: '바꿀 내용을 살펴보고 있어요.' });
+      const editSpinner = edit.locator('.spinner');
+      await expect(editSpinner).toBeVisible();
+      await expect(editSpinner).toHaveAttribute('aria-hidden', 'true');
+      expect(await computed(editSpinner, properties)).toEqual(appearance);
+    });
+
     test('test_shared_close_buttons_panel_headers_inputs_and_reorder_handles_match_across_screens', async ({ page }) => {
       await page.goto('/');
       await sendDraft(page, '밤하늘을 보는 법');

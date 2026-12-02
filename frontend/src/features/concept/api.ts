@@ -269,8 +269,8 @@ function syntheticDigest(seed: string): string {
 }
 
 /** The analysis keeps the look before it proposes values, so the mock does the same. */
-function keepReference(document: ConceptDocument): void {
-  document.reference = { palette: ['#2f6fed', '#f2c14e', '#1b1f3b'], frames: 1 };
+function keepReference(document: ConceptDocument, id: string): void {
+  document.reference = { id, palette: ['#2f6fed', '#f2c14e', '#1b1f3b'], frames: 1 };
 }
 
 function cloneDocument(document: ConceptDocument): ConceptDocument {
@@ -694,7 +694,7 @@ export class MockConceptApi implements ConceptApi {
     });
     const job = this.createJob(videoId, 'reference', () => {
       blockLoginOnlyLinks([checked]);
-      keepReference(document);
+      keepReference(document, this.nextId('rf'));
       const proposal = referenceProposal(document.settings, this.catalogValue(), document.confirmed);
       const language = document.settings.language;
       const unsupported = proposal.unsupported.map((key) => unsupportedText(language, key));
@@ -829,7 +829,7 @@ export class MockConceptApi implements ConceptApi {
       (attachment) => attachment.kind === 'reference' || attachment.kind === 'link',
     );
     if (references.length > 0) {
-      keepReference(document);
+      keepReference(document, this.nextId('rf'));
       const chatStory = chat.ops.some((op) => op.path === STORY_BEATS || op.path === '/format/story_structure' || op.path === '/format/card_id');
       const settings = target === undefined && !chatStory ? document.settings : applySettingsOps(document.settings, chat.ops);
       const proposal = referenceProposal(settings, this.catalogValue(), document.confirmed);
@@ -969,7 +969,7 @@ export class MockConceptApi implements ConceptApi {
     return document;
   }
 
-  private nextId(prefix: 'v' | 'p' | 'c' | 'j'): string {
+  private nextId(prefix: 'v' | 'p' | 'c' | 'j' | 'rf'): string {
     this.sequence += 1;
     return `${prefix}_mock_${String(this.sequence).padStart(26, '0')}`;
   }

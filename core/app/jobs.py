@@ -383,6 +383,21 @@ def open_app_log(data_dir: Path) -> logging.Handler:
     return handler
 
 
+@contextmanager
+def app_job_log(data_dir: Path) -> Iterator[None]:
+    """Record job events while the app's workers are running."""
+    handler = open_app_log(data_dir)
+    level = log.level
+    log.setLevel(min(log.getEffectiveLevel(), logging.INFO))
+    log.addHandler(handler)
+    try:
+        yield
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(level)
+        handler.close()
+
+
 def _job_fields(job: Job, **extra: Any) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "job_id": job.id,
@@ -1454,5 +1469,6 @@ __all__ = [
     "RunJob",
     "SqliteJobStore",
     "UnavailableJobSubmitter",
+    "app_job_log",
     "open_app_log",
 ]

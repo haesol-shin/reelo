@@ -50,10 +50,10 @@ async function stub(video: object) {
   return api;
 }
 
-test('test_reference_look_is_the_kept_frame_count_and_palette_only', async () => {
+test('test_reference_look_keeps_the_identity_without_frame_filenames', async () => {
   await stub(serverVideo(summary({ palette: ['#112233', '#445566'], frames: ['frame_0.png', 'frame_1.png'], caption_box: null })));
 
-  expect((await createHttpConceptApi().load('v_kept')).reference).toEqual({ palette: ['#112233', '#445566'], frames: 2 });
+  expect((await createHttpConceptApi().load('v_kept')).reference).toEqual({ id: 'rf_kept', palette: ['#112233', '#445566'], frames: 2 });
 });
 
 test.each([
