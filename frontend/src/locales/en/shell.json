@@ -19,6 +19,7 @@
   "conversation.conceptWaiting": "I am writing a concept draft from the sentence. The values may change when it is done.",
   "conversation.edit": "I made the scenes ({count}). Pick a scene and change it.",
   "conversation.script": "Edit a line directly or use the scene menu to edit it in chat.",
+  "conversation.requestWaiting": "Applying your request.",
   "conversation.title": "Conversation",
   "edit.addScene": "Add a scene",
   "edit.frames": "Scenes",

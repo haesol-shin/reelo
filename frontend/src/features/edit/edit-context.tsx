@@ -462,6 +462,8 @@ export interface EditValue {
   entryPreview: boolean;
   /** The selected scene is being drawn again or has its newly drawn picture. */
   redrawing: boolean;
+  /** Every scene whose changed picture is being drawn, for its thumbnail. */
+  redrawingIds: readonly string[];
   redrawn: boolean;
   canPreviewChange: boolean;
   actionError: string | null;
@@ -1626,6 +1628,7 @@ export function EditProvider({
       phase,
       entryPreview: state.entryPreview,
       redrawing: state.selectedId !== null && state.redrawing.includes(state.selectedId),
+      redrawingIds: state.redrawing,
       redrawn: state.selectedId !== null && state.redrawn.includes(state.selectedId),
       job: state.job,
       jobReadFailed: state.jobReadFailed,
@@ -1765,6 +1768,7 @@ export const EMPTY_EDIT_VALUE: EditValue = {
   phase: 'idle',
   entryPreview: false,
   redrawing: false,
+  redrawingIds: [],
   redrawn: false,
   job: null,
   jobReadFailed: false,
