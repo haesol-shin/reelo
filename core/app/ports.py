@@ -463,7 +463,8 @@ class ProjectStore(Protocol):
     def delete_project(self, project_id: str) -> None: ...
 
     def append_revision(self, video: Video) -> Video:
-        """Append immutable content; register new videos in the project in the same write."""
+        """Append immutable content; advance the project date and register new
+        videos in the same write."""
         ...
 
     def get_video(self, video_id: str, revision: int | None = None) -> Video: ...
