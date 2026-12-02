@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "supertonic_f2",
+  "label": {
+    "ko": "지우 (여성)",
+    "en": "Jiwoo (female)"
+  },
+  "engine_id": "supertonic-3",
+  "model": {
+    "runtime_item": "model-tts-supertonic-3",
+    "repo": "Supertone/supertonic-3",
+    "revision": "724fb5abbf5502583fb520898d45929e62f02c0b"
+  },
+  "speaker": "F2",
+  "languages": [
+    "ko",
+    "en"
+  ],
+  "settings": {
+    "speed": 1.05,
+    "seed": 0
+  },
+  "output": {
+    "sample_rate": 44100,
+    "channels": 1
+  },
+  "sample": {
+    "file": "sample.wav",
+    "sha256": "ec6f50b058c75e50c878cf2b745eb451d727f7bd7404302080216c692c1e5928"
+  },
+  "license": {
+    "spdx": "OpenRAIL-M",
+    "source_url": "https://huggingface.co/Supertone/supertonic-3/tree/724fb5abbf5502583fb520898d45929e62f02c0b",
+    "author": "Supertone Inc.",
+    "commercial_ok": true,
+    "attribution": {
+      "ko": "Supertonic 3 (Supertone, OpenRAIL-M)",
+      "en": "Supertonic 3 (Supertone, OpenRAIL-M)"
+    },
+    "license_file": "LICENSE.txt"
+  },
+  "cloning": false
+}

@@ -12,13 +12,34 @@ These files are prepared from the runtime manifest and checked against its SHA-2
 | yt-dlp | 2026.11.23 | Unlicense AND ISC AND MIT | https://github.com/yt-dlp/yt-dlp/tree/2026.11.23 |
 | pyodide-core | 314.0.7 | MPL-2.0 | https://github.com/pyodide/pyodide |
 | pyodide-pillow | 12.2.0 | MIT-CMU | https://github.com/python-pillow/Pillow |
-| package-qwen-tts | 0.1.1 | Apache-2.0 | https://pypi.org/project/qwen-tts/0.1.1/ |
-| model-tts-qwen3-0.6b | 85e237c12c027371202489a0ec509ded67b5e4b5 | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/tree/85e237c12c027371202489a0ec509ded67b5e4b5 |
+| model-tts-supertonic-3 | 724fb5abbf5502583fb520898d45929e62f02c0b | OpenRAIL-M | https://huggingface.co/Supertone/supertonic-3/tree/724fb5abbf5502583fb520898d45929e62f02c0b |
 | model-align-ko | 629c9a3501c10ba128bf3fa1eebb12af3be03f61 | Apache-2.0 | https://huggingface.co/kresnik/wav2vec2-large-xlsr-korean/tree/629c9a3501c10ba128bf3fa1eebb12af3be03f61 |
 | model-align-en | WAV2VEC2_ASR_BASE_960H | MIT | https://github.com/pytorch/audio/blob/95c61b4168fc5133be8dd8c1337d929d066ae6cf/LICENSE |
 | model-asr-small | 536b0662742c02347bc0e980a01041f333bce120 | MIT | https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120 |
 | model-nltk-punkt-tab | 4f15a3d89eefe9748ec1c05be495d91289197155 | NOASSERTION | https://github.com/nltk/nltk_data/tree/4f15a3d89eefe9748ec1c05be495d91289197155/packages/tokenizers |
 | ffmpeg | 9.0.2 | GPL-3.0-or-later | https://github.com/FFmpeg/FFmpeg/tree/2a571b606854520cf89804d8030c8b328e621689 |
+
+## Model use restrictions
+
+The speech model `model-tts-supertonic-3` is released under the BigScience Open RAIL-M license. The license allows commercial use. It requires everyone who uses the model, or audio made with it, to follow the use restrictions of its Attachment A. The full license text ships next to every voice of the app.
+
+You agree not to use the model or its derivatives:
+
+- (a) In any way that violates any applicable national, federal, state, local or international law or regulation;
+- (b) For the purpose of exploiting, harming or attempting to exploit or harm minors in any way;
+- (c) To generate or disseminate verifiably false information and/or content with the purpose of harming others;
+- (d) To generate or disseminate personal identifiable information that can be used to harm an individual;
+- (e) To generate or disseminate information and/or content (e.g. images, code, posts, articles), and place the information and/or content in any context (e.g. bot generating tweets) without expressly and intelligibly disclaiming that the information and/or content is machine generated;
+- (f) To defame, disparage or otherwise harass others;
+- (g) To impersonate or attempt to impersonate (e.g. deepfakes) others without their consent;
+- (h) For fully automated decision making that adversely impacts an individual’s legal rights or otherwise creates or modifies a binding, enforceable obligation;
+- (i) For any use intended to or which has the effect of discriminating against or harming individuals or groups based on online or offline social behavior or known or predicted personal or personality characteristics;
+- (j) To exploit any of the vulnerabilities of a specific group of persons based on their age, social, physical or mental characteristics, in order to materially distort the behavior of a person pertaining to that group in a manner that causes or is likely to cause that person or another person physical or psychological harm;
+- (k) For any use intended to or which has the effect of discriminating against individuals or groups based on legally protected characteristics or categories;
+- (l) To provide medical advice and medical results interpretation;
+- (m) To generate or disseminate information for the purpose to be used for administration of justice, law enforcement, immigration or asylum processes, such as predicting an individual will commit fraud/crime commitment (e.g. by text profiling, drawing causal relationships between assertions made in documents, indiscriminate and arbitrarily-targeted use).
+
+Audio made with the voices of this app is machine generated. Say so wherever you publish it.
 
 ## FFmpeg corresponding source
 

@@ -888,7 +888,7 @@ test('test_ed2_an_audio_change_keeps_every_made_picture', async () => {
     base_revision: before.video.revision,
     source: 'direct',
     target: { scene_id: null, pointer: null },
-    ops: [{ op: 'set', path: '/settings/audio/voice', value: { id: 'mock_voice_1', revision: 'r' }, origin: 'user' }],
+    ops: [{ op: 'set', path: '/settings/audio/voice', value: { id: 'supertonic_m1', revision: 'r' }, origin: 'user' }],
   });
   const after = await api.load('v_test');
   expect(after.video.revision).toBe(before.video.revision + 1);

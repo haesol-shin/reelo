@@ -23,7 +23,7 @@ def engine(tmp_path_factory):  # type: ignore[no-untyped-def]
     lock = Path(__file__).resolve().parents[2] / "config" / "runtime.lock.json"
     model = next(
         item for item in json.loads(lock.read_text(encoding="utf-8"))["items"]
-        if item["id"] == "model-tts-qwen3-0.6b"
+        if item["id"] == "model-tts-supertonic-3"
     )
     adapter = make_adapter(
         tmp_path_factory.mktemp("pipeline_worker"), model_revision=model["revision"]

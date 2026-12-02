@@ -27,6 +27,19 @@ import {
   type VideoView,
 } from './model';
 
+const MOCK_SUPERTONIC_VOICES = [
+  ['supertonic_f1', '서연 (여성)', 'Seoyeon (female)'],
+  ['supertonic_f2', '지우 (여성)', 'Jiwoo (female)'],
+  ['supertonic_f3', '하윤 (여성)', 'Hayun (female)'],
+  ['supertonic_f4', '수아 (여성)', 'Sua (female)'],
+  ['supertonic_f5', '채원 (여성)', 'Chaewon (female)'],
+  ['supertonic_m1', '도윤 (남성)', 'Doyun (male)'],
+  ['supertonic_m2', '민준 (남성)', 'Minjun (male)'],
+  ['supertonic_m3', '시우 (남성)', 'Siu (male)'],
+  ['supertonic_m4', '준서 (남성)', 'Junseo (male)'],
+  ['supertonic_m5', '예준 (남성)', 'Yejun (male)'],
+] as const;
+
 export type ChangePlan = components['schemas']['ChangePlan'];
 export type ChangeOp = ChangePlan['ops'][number];
 export type ChangeTarget = ChangePlan['target'];
@@ -1217,17 +1230,12 @@ class MockEditApi implements EditApi {
     }
     return [
       item('fixed_wav', '기본 목소리', 'Default voice'),
-      item('sohee_ko', '소희 (한국어)', 'Sohee (Korean)'),
-      item('ryan_en', '라이언 (영어)', 'Ryan (English)'),
-      ...[1, 2, 3, 4, 5].map((number) =>
-        item(`mock_voice_${number}`, `합성 목소리 ${number}`, `Synthetic voice ${number}`),
-      ),
+      ...MOCK_SUPERTONIC_VOICES.map(([id, ko, en]) => item(id, ko, en)),
     ];
   }
 
   async voiceLanguages(id: string): Promise<readonly string[]> {
-    if (id === 'sohee_ko') return ['ko'];
-    if (id === 'ryan_en') return ['en'];
+    void id;
     return ['ko', 'en'];
   }
 
