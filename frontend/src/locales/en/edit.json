@@ -93,6 +93,7 @@
   "position.topCenter": "Top center",
   "position.topLeft": "Top left",
   "position.topRight": "Top right",
+  "preview.approx": "About {clock}",
   "preview.building": "The scene picture is being made.",
   "preview.changed": "Something changed.",
   "preview.close": "Close",
