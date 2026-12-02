@@ -4,8 +4,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { DRAFT_JOB_PATH, draftAnswer, shellRoutes } from '../support/api';
 import { renderApp, sendSentence } from '../support/render';
 
+const initialTitle = document.title;
+
 afterEach(() => {
   cleanup();
+  document.title = initialTitle;
   vi.unstubAllGlobals();
 });
 
@@ -151,9 +154,11 @@ test('test_10a_confirming_the_concept_opens_the_script_step', async () => {
   await waitFor(() => expect(tabs.querySelector('[aria-current="step"]')?.textContent).toBe('대본'));
 });
 
-test('test_10a_brand_name_comes_from_the_runtime_answer', async () => {
+test('test_10a_runtime_brand_names_the_sidebar_and_browser_tab_in_the_screen_language', async () => {
   await renderApp();
-  await waitFor(() =>
-    expect(document.querySelector('[data-slot="brand"]')?.textContent).toBe('테스트 앱'),
-  );
+  await waitFor(() => expect(document.title).toBe('테스트 앱'));
+  expect(document.querySelector('[data-slot="brand"]')?.textContent).toBe('테스트 앱');
+
+  fireEvent.click(screen.getByRole('button', { name: 'English' }));
+  await waitFor(() => expect(document.title).toBe('Test app'));
 });
