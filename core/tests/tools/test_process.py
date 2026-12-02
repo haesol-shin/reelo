@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from app.jobs import CancelFlag
+from app.tools import process
 from app.tools.process import build_env, run
 
 PYTHON = sys.executable
@@ -265,3 +267,42 @@ def test_nonzero_exit_is_reported() -> None:
     result = run([PYTHON, "-c", "raise SystemExit(3)"], timeout_s=30)
     assert result.returncode == 3
     assert not result.ok
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires suspended Windows processes")
+@pytest.mark.parametrize(("startup_step", "stdin_data"), [("assign", None), ("resume", b"input")])
+def test_windows_start_failure_closes_pipes_and_handles(
+    monkeypatch: pytest.MonkeyPatch, startup_step: str, stdin_data: bytes | None
+) -> None:
+    error = PermissionError("synthetic Windows startup failure")
+    failed_children: list[tuple[process._JobObject, subprocess.Popen[bytes]]] = []
+
+    def fail_startup(job: process._JobObject, child: subprocess.Popen[bytes]) -> None:
+        failed_children.append((job, child))
+        if startup_step == "assign":
+            # Give an incorrectly launched child time to exit before assignment.
+            with pytest.raises(subprocess.TimeoutExpired):
+                child.wait(timeout=2)
+        else:
+            wait = child.wait
+
+            def fail_wait(*, timeout: float) -> int:
+                wait(timeout=timeout)
+                raise OSError("synthetic cleanup failure")
+
+            monkeypatch.setattr(child, "wait", fail_wait)
+        raise error
+
+    monkeypatch.setattr(process._JobObject, startup_step, fail_startup)
+    with pytest.raises(PermissionError) as caught:
+        run([PYTHON, "-c", "raise SystemExit(101)"], stdin_data=stdin_data, timeout_s=30)
+
+    assert caught.value is error
+    [(job, child)] = failed_children
+    assert child.returncode not in (None, 101)
+    assert child.stdout is not None and child.stdout.closed
+    assert child.stderr is not None and child.stderr.closed
+    if stdin_data is not None:
+        assert child.stdin is not None and child.stdin.closed
+    assert child._handle.closed
+    assert job._handle is None
