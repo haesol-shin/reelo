@@ -193,18 +193,18 @@ class SqliteProjectStore:
                     video.change_id,
                 ),
             )
-            if row is None:
-                # Read membership only after acquiring the database write lock:
-                # another creator may have read the same project defaults.
-                project = self._load_project(video.project_id)
-                if video.id not in project.video_ids:
-                    updated = project.model_copy(
-                        update={
-                            "video_ids": [*project.video_ids, video.id],
-                            "updated_at": max(project.updated_at, video.created_at),
-                        }
-                    )
-                    write_atomic(self._layout.project_file(project.id), _encode(updated))
+            # Read membership only after acquiring the database write lock:
+            # another creator may have read the same project defaults.
+            project = self._load_project(video.project_id)
+            video_ids = project.video_ids
+            if row is None and video.id not in video_ids:
+                video_ids = [*video_ids, video.id]
+            updated_at = max(project.updated_at, video.created_at)
+            if video_ids != project.video_ids or updated_at != project.updated_at:
+                updated = project.model_copy(
+                    update={"video_ids": video_ids, "updated_at": updated_at}
+                )
+                write_atomic(self._layout.project_file(project.id), _encode(updated))
         return video
 
     def get_video(self, video_id: str, revision: int | None = None) -> Video:

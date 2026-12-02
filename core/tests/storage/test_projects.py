@@ -60,6 +60,25 @@ def test_past_revision_bytes_unchanged_after_later_writes(
     assert [info.revision for info in projects.list_revisions(video.id)] == [1, 2]
 
 
+def test_project_updated_at_follows_newest_revision(
+    projects: SqliteProjectStore, layout: Layout, project, video
+) -> None:
+    projects.put_project(project)
+    projects.append_revision(video)
+
+    later = next_revision(video).model_copy(
+        update={"created_at": video.created_at.replace(year=2027)}
+    )
+    projects.append_revision(later)
+    assert projects.get_project(project.id).updated_at == later.created_at
+
+    earlier = next_revision(later).model_copy(
+        update={"created_at": video.created_at.replace(year=2026)}
+    )
+    projects.append_revision(earlier)
+    assert projects.get_project(project.id).updated_at == later.created_at
+
+
 def test_revision_conflict_unless_head_plus_one(
     projects: SqliteProjectStore, layout: Layout, project, video
 ) -> None:
