@@ -24,7 +24,7 @@ from app.schemas.common import PinnedRef
 from app.schemas.sandbox_io import SandboxAsset, SandboxKind, SandboxLimits, SandboxRequest
 from app.schemas.scene import Scene
 from app.schemas.settings import CharacterSpec
-from app.schemas.style_manifest import AssetKind, StyleManifest
+from app.schemas.style_manifest import PART_LAYERS, AssetKind, StyleManifest
 from app.schemas.template_manifest import TemplateManifest
 from app.services.templates import sprites
 
@@ -35,7 +35,6 @@ def encode_png(image: Image.Image) -> bytes:
     return buffer.getvalue()
 
 
-LAYER_ORDER = ("body", "pose", "outfit", "face", "expression", "hair", "hat", "prop")
 MAX_FILES = 64
 MAX_PNG_SIDE = 1920
 MAX_WAV_MS = 16000
@@ -131,7 +130,7 @@ def chosen_layers(
             raise AppError(
                 "incompatible_part", detail={"asset": rule.asset_id, "body": chosen["body"]}
             )
-    return {name: chosen[name] for name in LAYER_ORDER if name in chosen}
+    return {name: chosen[name] for name in PART_LAYERS if name in chosen}
 
 
 def read_program(root: Path, program: str, digest: str) -> str:
@@ -291,7 +290,6 @@ class GeneratedLayerDrawer:
 
 
 __all__ = [
-    "LAYER_ORDER",
     "GeneratedLayerDrawer",
     "GeneratedPartsBuilder",
     "character_input",

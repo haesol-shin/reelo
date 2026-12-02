@@ -128,7 +128,7 @@
       "kind": "pose",
       "slot": null,
       "file": "sprites/pose_wave.json",
-      "sha256": "1aff641f707d5221b080406ff7d664f4c7d667fc7951d095f00afbf601e43155",
+      "sha256": "e81c9111a2fc8b2568829f4e649fef74d96ddd4a688de2a0bbe37f59ead6ee0c",
       "license_id": "apache"
     },
     {
@@ -232,7 +232,7 @@
       "kind": "part",
       "slot": "prop",
       "file": "sprites/prop_book.json",
-      "sha256": "ea1bd4403ac2522a9b9f773a8053648385ca244982a81b22e04374b1892c129a",
+      "sha256": "af09e75e5849a07777bd62b09474be9ac29ae78a00fd061ca08b13575a34878c",
       "license_id": "apache"
     },
     {
@@ -240,7 +240,7 @@
       "kind": "part",
       "slot": "prop",
       "file": "sprites/prop_mug.json",
-      "sha256": "d4df572760621f0a0741b7b57fd94b4e88b34ac369fd2bfc5348ae084ba8614d",
+      "sha256": "215c0909abd226c315d637eedfae98005b0802c857e6c576783696890f9b35f5",
       "license_id": "apache"
     },
     {

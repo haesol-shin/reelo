@@ -1,6 +1,6 @@
 ---
 route: style_code
-version: 2
+version: 3
 data_variables: [mode, instruction, base_style, spec, test_character, parent_program, reference_hints, previous_code, failure]
 optional_variables: [frame_code]
 schema_ref: app.services.templates.outputs.StyleCodeAnswer
@@ -30,6 +30,12 @@ label.ko는 해요체 어미 없이 명사로 끝낸다. 목록 칸이 좁기 �
 - 코드는 `build_assets(spec, character, canvas, seed)` 함수 하나를 정의하고 `{asset_id: PIL.Image}` dict를 돌려준다. 실행기가 이 이름으로 함수를 찾는다.
 - spec의 parts, expressions, poses, backgrounds, skins, icons에 나온 asset id를 모두 그리고 그 밖의 이름은 돌려주지 않는다. 앱이 id 하나하나를 장면에서 찾기 때문이다.
 - parts, expressions, poses, backgrounds 이미지는 RGBA이고 크기가 canvas의 width와 height와 같다. 캐릭터 부품은 같은 좌표계에서 겹쳐 쌓이므로 머리는 머리 자리에, 몸은 몸 자리에 그린다. 빈 곳은 투명하게 둔다.
+- 캐릭터 부품은 body, outfit, face, expression, hair, hat, prop, pose 순서로 뒤에서 앞으로 쌓인다. pose가 맨 위라서 팔과 손은 머리카락, 옷, 소품 앞에 보인다. 팔과 손은 pose에 그린다.
+- 손은 얼굴과 같은 살색의 둥근 모양으로 그린다. 앱이 그 색으로 손을 찾는다. 팔은 어깨에서 이어져 몸에서 떨어지지 않게 하고, 소매 색은 몸 색과 같은 계열로 한다.
+- pose_wave는 왼팔을 들어 흔든다. 소품(prop)은 오른손 자리에 두므로 오른팔은 내려둔다. 소품은 손 옆에 두고 손을 덮지 않는다.
+- 머리카락은 머리 윤곽에서 시작하는 하나의 연결된 모양이다. 끝을 둥글게 한 직사각형 막대를 머리 옆에 따로 늘어뜨리지 않는다.
+- 모자는 눈썹과 안경 위쪽에서 끝난다. 모자와 머리카락이 expression의 눈, 눈썹, 입을 가리지 않는다.
+- 앱은 pose, hair, hat, prop의 모든 조합과 body, face, outfit, expression의 모든 쌍을 위 순서로 쌓아 확인한다. 손이 가려지거나, 팔이 몸에서 떨어지거나, 소품이 손에서 떠 있거나, 머리카락이 조각나거나, 표정이 가려지면 failure에 문제와 조합이 적혀 돌아온다.
 - 배경은 canvas 전체를 불투명하게 채운다. 하늘, 땅, 건물 같은 형태를 색 면으로 나눠 그린다.
 - skins는 대화 상자 테두리 격자다. 한 픽셀이 한 칸이고 가로와 세로 모두 7칸 이상이다. 바깥 세 칸이 테두리, 가운데 칸이 안쪽 채움으로 늘어난다.
 - icons는 작은 강조 그림이다. 크기는 자유이고 1920 이하다.

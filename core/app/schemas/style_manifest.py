@@ -29,6 +29,10 @@ from app.schemas.common import (
 MAX_SPRITE_GRID = 512
 """Cells a side in a stored sprite grid. The encoder and the renderer share it."""
 
+PART_LAYERS = ("body", "outfit", "face", "expression", "hair", "hat", "prop", "pose")
+"""Character layers from back to front. The pose is last, so an arm and its hand stay
+in front of hair, clothes and the prop. Every renderer and builder stacks in this order."""
+
 
 class RenderScale(StrEnum):
     nearest = "nearest"

@@ -341,7 +341,8 @@ def _style(
     video: Video, request: StyleRequest, ctx: JobContext, services: Services
 ) -> dict[str, object]:
     hints = _style_hints(video, request.use_reference, services)
-    ref = services.templates.generate_style(request, video, hints, ctx=ctx)
+    style_notes: list[str] = []
+    ref = services.templates.generate_style(request, video, hints, ctx=ctx, notes=style_notes)
     op = SetOp(
         op="set",
         path="/settings/visual/art_style",
@@ -349,7 +350,7 @@ def _style(
         origin=Origin.llm,
     )
     ops = [op]
-    notes: list[str] = []
+    notes = list(style_notes)
     look = video.reference.style if request.use_reference and video.reference is not None else None
     if look is not None and look.caption_box is not None:
         caption_ref = services.templates.generate_caption_box(
@@ -361,7 +362,7 @@ def _style(
             value=caption_ref.model_dump(mode="json"),
             origin=Origin.llm,
         ))
-        notes = _caption_stage_notes(video, services)
+        notes += _caption_stage_notes(video, services)
     result = _plan_result(
         video,
         ops,

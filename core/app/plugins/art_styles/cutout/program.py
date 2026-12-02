@@ -180,17 +180,17 @@ def _prop(image, mug=False):
         draw = ImageDraw.Draw(image)
         draw.ellipse(_box((78, 96, 86, 104)), outline="#6E8FA8", width=2 * DENSITY)
         return
-    _piece(image, "round", (4, 92, 26, 108), "#B5654A")
-    _piece(image, "rect", (9, 94, 23, 106), "#FFF6E5")
+    _piece(image, "round", (64, 92, 86, 108), "#B5654A")
+    _piece(image, "rect", (67, 94, 81, 106), "#FFF6E5")
 
 
 def _pose(image, wave=False):
-    _arm(image, (31, 58), (17, 90))
-    if wave:
-        _arm(image, (59, 58), (76, 22), radius=5)
-        _piece(image, "ellipse", (72, 14, 82, 24), SKIN, blur=1)
-        return
     _arm(image, (59, 58), (73, 90))
+    if wave:
+        _arm(image, (31, 58), (14, 22), radius=5)
+        _piece(image, "ellipse", (8, 14, 18, 24), SKIN, blur=1)
+        return
+    _arm(image, (31, 58), (17, 90))
 
 
 CHARACTER = {
