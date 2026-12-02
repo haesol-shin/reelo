@@ -230,10 +230,16 @@ test('test_23_a_changed_scene_draws_its_picture_again_without_locking_the_edit',
   const wait = await screen.findByText('바뀐 그림을 그리는 중이에요.');
   expect(wait.closest('[data-slot="preview-wait"]')?.querySelector('.spinner')).not.toBeNull();
   expect(screen.queryByText('방금 바뀜')).toBeNull();
+  // The thumbnail of the scene being drawn wears the busy card mark.
+  const busyCard = () => document.querySelector(
+    '[data-slot="scene-column"] [data-slot="scene-card"][data-scene-id="s_0scene1000000000000000000"] [data-busy]',
+  );
+  expect(busyCard()?.textContent).toContain('다시 그리는 중');
   // A second change while the picture is drawn is taken, not dropped.
   await choosePosition('오른쪽 위');
   await waitFor(() => expect(picture().getAttribute('data-state')).toBe('fresh'), { timeout: 8000 });
   expect(await screen.findByText('방금 바뀜', { selector: '[data-slot="preview-redrawn"]' })).toBeTruthy();
+  expect(busyCard()).toBeNull();
   expect(screen.queryByText('바뀐 그림을 그리는 중이에요.')).toBeNull();
   expect(screen.queryByText('장면 그림이 아직 없어요.')).toBeNull();
 });
@@ -573,8 +579,8 @@ test('test_10a_the_edit_composer_targets_a_scene_and_sends', async () => {
 });
 
 test.each([
-  { language: 'ko', stopName: '요청 멈추기', cancellation: '요청을 멈췄어요.', waiting: '바꿀 내용을 살펴보고 있어요.' },
-  { language: 'en', stopName: 'Stop the request', cancellation: 'The request was stopped.', waiting: 'Looking at what to change.' },
+  { language: 'ko', stopName: '요청 멈추기', cancellation: '요청을 멈췄어요.', waiting: '요청을 반영하는 중이에요.' },
+  { language: 'en', stopName: 'Stop the request', cancellation: 'The request was stopped.', waiting: 'Applying your request.' },
 ] as const)('test_10a_a_chat_request_can_be_stopped_in_$language_and_keeps_the_composer_open', async ({
   language, stopName, cancellation, waiting,
 }) => {
@@ -646,7 +652,7 @@ test('test_10a_stopping_a_later_post_cancels_that_job_and_discards_only_the_wait
   send('둘째 요청');
   await waitFor(() => expect(secondJob).toBeDefined());
   send('버릴 요청');
-  expect(screen.getByText('바꿀 내용을 살펴보고 있어요.').closest('li')?.previousElementSibling?.textContent)
+  expect(screen.getByText('요청을 반영하는 중이에요.').closest('li')?.previousElementSibling?.textContent)
     .toContain('둘째 요청');
   fireEvent.click(screen.getByRole('button', { name: '요청 멈추기' }));
   expect(await screen.findByText('대기 중이던 요청은 보내지 않았어요.')).toBeTruthy();

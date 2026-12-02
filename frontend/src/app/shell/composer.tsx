@@ -1345,19 +1345,13 @@ function ValueChatResult({ snapshot }: { snapshot: ConceptSnapshot }) {
     markConceptJobShown(successId);
     setShownJob(successId);
   }, [successId]);
+  // A request in flight waits in the conversation, under the words that sent it.
   const jobLabel =
     job === null || job.referencePhase !== undefined ||
-      (job.kind === 'reference' && job.state === 'running') ||
+      job.state === 'queued' || job.state === 'running' ||
       (job.state === 'succeeded' && !showSuccess)
       ? null
-      : t(
-          {
-            queued: 'concept.composer.jobQueued',
-            running: 'concept.composer.jobRunning',
-            succeeded: 'concept.composer.jobSucceeded',
-            failed: 'concept.composer.jobFailed',
-          }[job.state],
-        );
+      : t(job.state === 'succeeded' ? 'concept.composer.jobSucceeded' : 'concept.composer.jobFailed');
   const error = planOpen ? null : snapshot.error;
   const lines = planOpen ? { notes: [], unsupported: [] } : snapshot;
 

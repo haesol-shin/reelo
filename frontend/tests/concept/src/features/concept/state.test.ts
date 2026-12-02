@@ -132,6 +132,31 @@ test('test_8a_concept_cannot_be_confirmed_while_its_draft_is_queued', async () =
   expect(current().document.confirmed).toBe(true);
 });
 
+test('test_concept_chat_moves_the_sent_words_into_the_conversation_while_it_waits', async () => {
+  await beginConcept({ topic: '합성 주제', language: 'ko' });
+  await reloadConceptCatalog();
+  setConceptDraft('말투를 더 가볍게');
+  const sending = sendConcept('말투를 더 가볍게');
+  expect(current().draft).toBe('');
+  expect(current().requesting).toBe(true);
+  expect(current().sent.map((message) => message.text)).toEqual(['말투를 더 가볍게']);
+  await sending;
+  expect(current().requesting).toBe(false);
+  expect(current().draft).toBe('');
+  expect(current().sent.map((message) => message.text)).toEqual(['말투를 더 가볍게']);
+});
+
+test('test_concept_chat_that_fails_gives_the_words_back_to_the_box', async () => {
+  await beginConcept({ topic: '합성 주제', language: 'ko' });
+  await reloadConceptCatalog();
+  setConceptDraft('말투를 더 가볍게');
+  vi.spyOn(api, 'message').mockRejectedValue(new ConceptApiError('internal', 500, 'Failed'));
+  await expect(sendConcept('말투를 더 가볍게')).rejects.toBeInstanceOf(ConceptApiError);
+  expect(current().requesting).toBe(false);
+  expect(current().draft).toBe('말투를 더 가볍게');
+  expect(current().sent).toEqual([]);
+});
+
 test('test_confirmed_concept_values_survive_route_remount_and_save_before_confirm', async () => {
   await beginConcept({ topic: '합성 주제', language: 'ko' });
   await reloadConceptCatalog();

@@ -143,7 +143,7 @@ for (const size of sizes) {
       await expect(sendEdit).toBeEnabled();
       await sendEdit.press('Enter');
       const edit = page.locator('[data-slot="edit-chat"]').getByRole('status')
-        .filter({ hasText: '바꿀 내용을 살펴보고 있어요.' });
+        .filter({ hasText: '요청을 반영하는 중이에요.' });
       const editSpinner = edit.locator('.spinner');
       await expect(editSpinner).toBeVisible();
       await expect(editSpinner).toHaveAttribute('aria-hidden', 'true');

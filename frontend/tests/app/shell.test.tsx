@@ -118,8 +118,10 @@ test('test_10a_the_conversation_opens_with_the_sent_sentence', async () => {
   expect(said?.textContent).toBe('커피를 고르는 세 가지 기준');
   // The concept line waits for the draft, so the step never claims a pick it has not made.
   expect(conversation.textContent).not.toContain('이야기 방식은');
-  // The wait is said in the conversation, so the work area never shifts for a banner.
-  expect(conversation.textContent).toContain('문장으로 컨셉 초안을 쓰고 있어요.');
+  // The wait shows once, at the cards, not again in the conversation.
+  expect(conversation.textContent).not.toContain('문장으로 컨셉 초안을 쓰고 있어요.');
+  expect(document.querySelector('[data-slot="concept-draft-wait"]')?.textContent)
+    .toContain('문장으로 컨셉 초안을 쓰고 있어요.');
 
   state = 'succeeded';
   await waitFor(() => expect(conversation.textContent).toContain(

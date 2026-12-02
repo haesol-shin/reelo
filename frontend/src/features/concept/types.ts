@@ -93,6 +93,11 @@ export interface ConceptForget {
 
 export type ConceptReadState = 'idle' | 'queued' | 'waiting' | 'ready' | 'failed';
 
+export interface ConceptSentMessage {
+  id: string;
+  text: string;
+}
+
 export interface ConceptSnapshot {
   document: ConceptDocument;
   catalog: ConceptCatalog | null;
@@ -104,6 +109,10 @@ export interface ConceptSnapshot {
   unsupported: string[];
   job: ConceptJob | null;
   draft: string;
+  /** The words the user sent in the chat, oldest first. */
+  sent: readonly ConceptSentMessage[];
+  /** Whether a chat request waits for its answer. */
+  requesting: boolean;
   canUndo: boolean;
   /** The group whose 「직접 쓰기」 card is pressed: its chip rides the conversation box. */
   target: ConceptGroup | null;

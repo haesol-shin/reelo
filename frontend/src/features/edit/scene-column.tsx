@@ -26,6 +26,9 @@ function SceneCard({
   const selected = scene.id === edit.selectedId;
   const number = index + 1;
   const picture = stillPicture(edit.build, scene.id);
+  // A redraw of changed scenes marks only those; a full still build marks every scene.
+  const redrawing = edit.redrawingIds.includes(scene.id);
+  const busy = edit.redrawingIds.length > 0 ? redrawing : edit.phase === 'stills';
   const media =
     picture === null ? undefined : (
       <img
@@ -56,8 +59,8 @@ function SceneCard({
             number={number}
             duration={t('edit.scene.estimated', { seconds: estimatedSeconds(scene) })}
             selected={selected}
-            busy={edit.phase === 'stills'}
-            busyLabel={t('edit.scene.busy')}
+            busy={busy}
+            busyLabel={t(redrawing ? 'edit.scene.redrawing' : 'edit.scene.busy')}
             onClick={() => edit.selectScene(scene.id)}
             className={compact ? 'w-24' : 'edit-scene-card'}
           />

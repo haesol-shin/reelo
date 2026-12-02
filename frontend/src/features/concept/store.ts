@@ -45,6 +45,7 @@ import type {
   ConceptForget,
   ConceptJob,
   ConceptReadState,
+  ConceptSentMessage,
   ConceptSnapshot,
   LockKey,
   Plan,
@@ -95,6 +96,10 @@ interface SessionState {
   unsupported: string[];
   jobs: ConceptJob[];
   draft: string;
+  /** The words the user sent in the chat, shown in the conversation. */
+  sent: ConceptSentMessage[];
+  /** Chat requests whose answer has not come back. */
+  requesting: number;
   undo: Settings[];
   dirty: boolean;
   editGeneration: number;
@@ -130,6 +135,7 @@ let activeId: string | null = null;
 let epoch = 0;
 let startToken = 0;
 let localPlanSequence = 0;
+let sentSequence = 0;
 const listeners = new Set<() => void>();
 let cachedSnapshot: ConceptSnapshot | null = null;
 let cacheDirty = true;
@@ -219,6 +225,8 @@ function buildSnapshot(): ConceptSnapshot | null {
     unsupported: session.unsupported,
     job,
     draft: session.draft,
+    sent: session.sent,
+    requesting: session.requesting > 0,
     canUndo: session.undo.length > 0,
     target: session.target,
     opening: session.opening,
@@ -278,6 +286,8 @@ function createSession(document: ConceptDocument): SessionState {
     unsupported: [],
     jobs: [],
     draft: '',
+    sent: [],
+    requesting: 0,
     undo: [],
     dirty: false,
     editGeneration: 0,
@@ -889,36 +899,71 @@ export async function sendConcept(
       emit();
       throw new Error(ERROR_STYLE_ATTACHMENT);
     }
-    await createConceptStyle(trimmed, references[0]);
-    session.draft = '';
-    session.target = null;
-    emit();
+    const settle = beginChatRequest(session, trimmed);
+    try {
+      await createConceptStyle(trimmed, references[0]);
+    } catch (error) {
+      settle(true);
+      throw error;
+    }
+    settle(false);
     return;
   }
 
-  const hydrated = await hydrateTextAttachments(attachments).catch((error: unknown) => {
-    setError(session, ERROR_SAVE);
-    emit();
-    throw error;
-  });
-  session.busy += 1;
-  emit();
+  const settle = beginChatRequest(session, trimmed);
+  let failed = true;
   try {
-    if (session.dirty) await saveSelections(session);
-    const job = await api.message(session.document.id, text, hydrated, target);
-    await runJob(session, job, generation, hydrated);
-    session.draft = '';
-    session.target = null;
-  } catch (error) {
-    if (sessions.get(session.document.id) === session) {
-      setError(session, sendError(error, ERROR_JOB));
+    const hydrated = await hydrateTextAttachments(attachments).catch((error: unknown) => {
+      setError(session, ERROR_SAVE);
+      emit();
+      throw error;
+    });
+    session.busy += 1;
+    emit();
+    try {
+      if (session.dirty) await saveSelections(session);
+      const job = await api.message(session.document.id, text, hydrated, target);
+      await runJob(session, job, generation, hydrated);
+      failed = false;
+    } catch (error) {
+      if (sessions.get(session.document.id) === session) {
+        setError(session, sendError(error, ERROR_JOB));
+        emit();
+      }
+      throw error;
+    } finally {
+      session.busy = Math.max(0, session.busy - 1);
       emit();
     }
-    throw error;
   } finally {
-    session.busy = Math.max(0, session.busy - 1);
-    emit();
+    settle(failed);
   }
+}
+
+/**
+ * The sent words leave the box and join the conversation at once, as in the
+ * edit chat. A request that fails gives the words and the target back, so
+ * nothing the user wrote is lost.
+ */
+function beginChatRequest(session: SessionState, text: string): (failed: boolean) => void {
+  const draft = session.draft;
+  const target = session.target;
+  sentSequence += 1;
+  const id = `c${sentSequence}`;
+  if (text !== '') session.sent = [...session.sent, { id, text }];
+  session.requesting += 1;
+  session.draft = '';
+  session.target = null;
+  emit();
+  return (failed) => {
+    session.requesting = Math.max(0, session.requesting - 1);
+    if (failed) {
+      session.sent = session.sent.filter((message) => message.id !== id);
+      if (session.draft === '') session.draft = draft;
+      if (session.target === null) session.target = target;
+    }
+    emit();
+  };
 }
 
 export function chooseConcept(path: string, value: unknown): string[] {

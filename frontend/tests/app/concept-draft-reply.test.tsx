@@ -44,24 +44,24 @@ test('test_10a_the_first_concept_reply_waits_for_the_post_draft_read', async () 
   sendSentence('커피를 고르는 세 가지 기준');
   await screen.findByRole('heading', { name: '컨셉' });
   const confirm = () => document.querySelector<HTMLButtonElement>('footer.concept-footer button:last-child')!;
-  expect(conversation().querySelector('[role="status"]')?.textContent).toContain('컨셉 초안을 쓰고 있어요.');
-  expect(document.querySelector('#concept-confirm-note')?.textContent).toBe(
-    conversation().querySelector('[role="status"]')?.textContent,
-  );
-  expect(conversation().textContent).toContain('문장으로 컨셉 초안을 쓰고 있어요.');
+  // The wait shows once, at the cards; the conversation and the confirm note do not repeat it.
+  expect(document.querySelector('[data-slot="concept-draft-wait"] [role="status"]')?.textContent)
+    .toContain('컨셉 초안을 쓰고 있어요.');
+  expect(conversation().querySelector('[role="status"]')).toBeNull();
+  expect(document.querySelector('#concept-confirm-note')?.textContent).toBe('초안이 끝나면 정할 수 있어요.');
 
   state = 'succeeded';
   await waitFor(() => expect(readStarted).toBe(true), { timeout: 10000 });
   // The draft is done, but the values it wrote are not in the screen yet.
   expect(confirm().disabled).toBe(true);
-  expect(conversation().textContent).toContain('문장으로 컨셉 초안을 쓰고 있어요.');
+  expect(document.querySelector('[data-slot="concept-draft-wait"]')).not.toBeNull();
   expect(conversation().textContent).not.toContain('이야기 방식은');
 
   await act(async () => {
     release?.();
   });
   await waitFor(() => expect(conversation().textContent).toContain('이야기 방식은'));
-  expect(conversation().textContent).not.toContain('문장으로 컨셉 초안을 쓰고 있어요.');
+  expect(document.querySelector('[data-slot="concept-draft-wait"]')).toBeNull();
   expect(confirm().disabled).toBe(false);
 }, 20000);
 
@@ -150,7 +150,7 @@ test('test_10a_an_unapplied_draft_never_writes_the_first_reply', async () => {
 
   state = 'succeeded';
   await waitFor(
-    () => expect(conversation().textContent).not.toContain('문장으로 컨셉 초안을 쓰고 있어요.'),
+    () => expect(document.querySelector('[data-slot="concept-draft-wait"]')).toBeNull(),
     { timeout: 15000 },
   );
   // The draft proposed rather than wrote values, so the defaults are not a reply.

@@ -756,7 +756,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
   );
   const confirmBlocked = snapshot.pending !== null
     ? 'concept.confirmBlocked.pending'
-    : readingDraft ? 'shell.conversation.conceptWaiting' : null;
+    : readingDraft ? 'concept.confirmBlocked.drafting' : null;
   return (
     <section data-slot="concept-screen" className="concept-screen" aria-label={t('concept.title')}>
       <ScrollPane label={t('concept.document')} jumpLabel={t('shell.scroll.jump')} className="concept-content"

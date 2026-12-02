@@ -68,10 +68,11 @@ export function ConversationLog({
             : t(`shell.conversation.${stage}`)}
         </ChatAppLine>
       ) : null}
-      {writingConcept ? (
-        <ChatAppLine muted>
-          <WaitStatus>{t('shell.conversation.conceptWaiting')}</WaitStatus>
-        </ChatAppLine>
+      {stage === 'concept' ? concept?.sent.map((message) => (
+        <ChatUserLine key={message.id}>{message.text}</ChatUserLine>
+      )) : null}
+      {stage === 'concept' && concept?.requesting === true ? (
+        <ChatAppLine><WaitStatus>{t('shell.conversation.requestWaiting')}</WaitStatus></ChatAppLine>
       ) : null}
       {stage === 'script' ? script?.messages.map((message) => {
         if (message.role === 'app') {
@@ -89,6 +90,9 @@ export function ConversationLog({
           </ChatUserLine>
         );
       }) : null}
+      {stage === 'script' && script !== null && script.workingSceneId !== null && script.messages.at(-1)?.role === 'user' ? (
+        <ChatAppLine><WaitStatus>{t('shell.conversation.requestWaiting')}</WaitStatus></ChatAppLine>
+      ) : null}
       {stage === 'script' && script !== null && script.rewrites.length > 1 ? (
         <ChatAppLine>
           <span className="leading-[22px]">{t('script.review.all', { count: script.rewrites.length })}</span>

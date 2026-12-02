@@ -108,7 +108,7 @@ export function EditChatHistory({ lead }: { lead?: ReactNode }) {
           <Fragment key={message.id}>
             <ChatUserLine>{content}</ChatUserLine>
             {edit.activeChatMessageId === message.id ? (
-              <ChatAppLine><WaitStatus>{t('edit.chat.waiting')}</WaitStatus></ChatAppLine>
+              <ChatAppLine><WaitStatus>{t('shell.conversation.requestWaiting')}</WaitStatus></ChatAppLine>
             ) : null}
           </Fragment>
         ) : (
