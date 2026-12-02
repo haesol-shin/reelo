@@ -142,12 +142,12 @@ export function FirstScreen({
                   className={cn(
                     'focus-ring box-border flex h-[266px] w-[216px] flex-col justify-center rounded-[var(--radius-content)] p-2 text-left transition-colors duration-[var(--motion-short)]',
                     selected
-                      ? 'bg-[var(--surface-sunken)]'
+                      ? 'relative bg-[var(--state-selected)] shadow-[inset_0_0_0_2px_var(--selected-mark)]'
                       : 'bg-transparent hover:bg-[var(--state-hover-gray)]',
                   )}
                 >
                   <span
-                    className="flex h-[150px] w-[200px] shrink-0 items-center justify-center rounded-[var(--radius-media)] bg-[var(--surface-sunken)] text-[var(--text-muted)]"
+                    className="flex h-[150px] w-[200px] shrink-0 items-center justify-center rounded-[var(--radius-media)] bg-[var(--muted)] text-[var(--text-muted)]"
                     aria-hidden="true"
                   >
                     <Image size={32} />

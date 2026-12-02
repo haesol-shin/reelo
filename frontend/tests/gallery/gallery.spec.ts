@@ -293,6 +293,7 @@ test('test_10a_decided_part_sizes_and_hit_areas', async ({ page }) => {
         border: resolve('borderTopColor', '--border'),
         foreground: resolve('backgroundColor', '--foreground'),
         selected: resolve('backgroundColor', '--state-selected'),
+        mark: resolve('borderTopColor', '--selected-mark'),
       };
       probe.remove();
       const read = (label: string, part: string) => {
@@ -317,7 +318,7 @@ test('test_10a_decided_part_sizes_and_hit_areas', async ({ page }) => {
   expect(switchColors.offBorder).toBe(switchColors.tokens.border);
   expect(switchColors.offThumb).toBe(switchColors.tokens.foreground);
   expect(switchColors.onBackground).toBe(switchColors.tokens.selected);
-  expect(switchColors.onBorder).toBe(switchColors.tokens.selected);
+  expect(switchColors.onBorder).toBe(switchColors.tokens.mark);
 });
 
 test('test_10a_radio_takes_the_check_space_only_when_selected', async ({ page }) => {

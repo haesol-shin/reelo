@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { findPart, inlineCases } from '../../src/gallery/items';
+import { roleRgb } from '../support/tokens';
 
 const GALLERY = '/src/gallery/index.html';
 
@@ -33,9 +34,9 @@ const PILL_PART_IDS = [
   'playback-controls',
 ] as const;
 
-/** White-surface parts hover to #F2F4F6; grey-surface parts hover to #DADDE1. */
-const HOVER_WHITE = 'rgb(242, 244, 246)';
-const HOVER_GREY = 'rgb(218, 221, 225)';
+/** White-surface parts hover to the white hover face; grey-surface parts to the grey hover face. */
+const HOVER_WHITE = roleRgb('state-hover-white');
+const HOVER_GREY = roleRgb('state-hover-gray');
 
 test.describe.configure({ mode: 'serial', timeout: 300_000 });
 

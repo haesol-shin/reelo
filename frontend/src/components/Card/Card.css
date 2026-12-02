@@ -53,6 +53,21 @@
   color: var(--foreground);
 }
 
+/* A selected card takes the selection face and a 2px mark: the hairline border plus an inner hairline ring, so the layout does not move. */
+.card[data-selected] {
+  background: var(--state-selected);
+  border-color: var(--selected-mark);
+}
+
+.card[data-selected]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--part-hairline) solid var(--selected-mark);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
 .card--scene:not([data-busy]) .card__label {
   display: none;
 }

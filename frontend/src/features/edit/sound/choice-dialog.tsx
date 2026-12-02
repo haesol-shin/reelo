@@ -156,7 +156,7 @@ export function ChoiceDialog({
                         className="choice-select focus-ring"
                       >
                         <span className="truncate">{item.label}</span>
-                        {active ? <Check aria-hidden size={20} className="shrink-0" /> : null}
+                        {active ? <Check aria-hidden size={20} className="shrink-0 text-[var(--selected-mark)]" /> : null}
                       </button>
                     </li>
                   );

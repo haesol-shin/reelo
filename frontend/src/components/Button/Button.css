@@ -101,7 +101,7 @@
 /*
  * The canon draws two different unavailable main actions. The edit choice
  * dialog's apply keeps a pale face with white text; the script footer's next
- * action stays black while a review waits, so the reader still sees the one
+ * action keeps the main face while a review waits, so the reader still sees the one
  * action the screen leads to. Both are scoped to their screen so no other
  * primary changes.
  */
@@ -178,7 +178,7 @@
 
 .button--36.button--secondary,
 .button--36.button--ghost {
-  color: var(--primary-pressed);
+  color: var(--secondary-foreground);
 }
 
 .button--trigger {

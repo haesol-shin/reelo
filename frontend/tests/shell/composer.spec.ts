@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { roleRgb } from '../support/tokens';
+
 const FIRST_COMPOSER = '[data-slot="first-screen"] [data-slot="composer"]';
 const SENTENCE = '별이 보이는 이유';
 
@@ -152,7 +154,7 @@ test('test_10a_value_menus_open_clear_of_the_input_box', async ({ page }) => {
   }
 });
 
-test('test_10a_a_picked_story_card_keeps_one_flat_face', async ({ page }) => {
+test('test_10a_a_picked_story_card_takes_the_selected_face_and_a_distinct_picture', async ({ page }) => {
   await page.goto('/');
   const card = page.locator('[data-slot="first-cards"] button').first();
   await card.click();
@@ -161,10 +163,15 @@ test('test_10a_a_picked_story_card_keeps_one_flat_face', async ({ page }) => {
     .poll(() =>
       card.evaluate((node) => {
         const picture = getComputedStyle(node.firstElementChild as Element).backgroundColor;
-        return picture === getComputedStyle(node).backgroundColor;
+        const face = getComputedStyle(node);
+        return {
+          face: face.backgroundColor,
+          distinct: picture !== face.backgroundColor,
+          mark: face.boxShadow.includes('2px'),
+        };
       }),
     )
-    .toBe(true);
+    .toEqual({ face: roleRgb('state-selected'), distinct: true, mark: true });
 });
 
 test('test_10a_the_plus_menu_has_five_items_and_a_named_image_gap', async ({ page }) => {

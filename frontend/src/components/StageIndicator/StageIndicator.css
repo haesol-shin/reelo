@@ -77,7 +77,7 @@
 }
 
 .stage-indicator__step--current .stage-indicator__dot {
-  background: var(--foreground);
+  background: var(--selected-mark);
 }
 
 @media (prefers-reduced-motion: reduce) {

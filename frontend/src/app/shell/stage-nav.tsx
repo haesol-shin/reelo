@@ -54,7 +54,7 @@ export function StageIndicator({
             {isCurrent ? (
               <span
                 aria-hidden
-                className="absolute bottom-[3px] left-1/2 size-[5px] -translate-x-1/2 rounded-[var(--radius-capsule)] bg-[var(--text-strong)]"
+                className="absolute bottom-[3px] left-1/2 size-[5px] -translate-x-1/2 rounded-[var(--radius-capsule)] bg-[var(--selected-mark)]"
               />
             ) : null}
           </button>
@@ -139,7 +139,7 @@ export function StageMenu({
                 className={cn(
                   'flex w-full items-center rounded-[var(--radius-panel)] px-3 text-left text-[15px]',
                   stage === current
-                    ? 'bg-[var(--surface-muted)] font-bold text-[var(--text-strong)]'
+                    ? 'bg-[var(--state-selected)] font-bold text-[var(--text-strong)]'
                     : 'text-[var(--text)] hover:bg-[var(--surface-muted)]',
                 )}
                 style={{ minHeight: 'var(--touch-target)' }}
