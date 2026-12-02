@@ -171,8 +171,11 @@ function toDocument(video: Video): ConceptDocument {
 }
 
 function toReference(video: Video): ConceptReference | null {
-  const look = video.reference?.style;
-  return look == null ? null : { palette: [...look.palette], frames: look.frames.length };
+  const reference = video.reference;
+  const look = reference?.style;
+  return reference == null || look == null
+    ? null
+    : { id: reference.id, palette: [...look.palette], frames: look.frames.length };
 }
 
 function toAttachments(video: Video): Attachment[] {

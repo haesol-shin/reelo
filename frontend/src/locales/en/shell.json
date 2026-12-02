@@ -81,6 +81,7 @@
   "prepare.waiting": "The voice files are being prepared. Making the video continues once they are ready.",
   "reorder.cancelled": "Reordering cancelled.",
   "reorder.droppedAt": "Dropped at position {position} of {total}.",
+  "reorder.horizontalInstructions": "Drag to reorder, or press Space to pick up, use the left and right arrow keys to move, and press Space to drop.",
   "reorder.instructions": "Drag to reorder, or press Space to pick up, use the arrow keys to move, and press Space to drop.",
   "reorder.movedTo": "Moving to position {position} of {total}.",
   "reorder.pickedUp": "Picked up item {position} of {total}.",

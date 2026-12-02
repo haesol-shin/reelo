@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import threading
 from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,7 +22,7 @@ from typing import Any, TypeVar, cast
 
 from app.access import SessionGuard
 from app.access import create as create_access
-from app.jobs import JobRunner, LocalJobContext, SqliteJobStore
+from app.jobs import JobRunner, LocalJobContext, SqliteJobStore, app_job_log
 from app.llm.credentials import KeyringVault
 from app.llm.providers.anthropic_api.adapter import create as create_anthropic
 from app.llm.providers.claude_cli.adapter import create as create_claude_cli
@@ -491,6 +491,7 @@ class AppRuntime:
     runtime_setup: RuntimeSetup
     _start_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _started: bool = field(default=False, init=False, repr=False)
+    _job_log: ExitStack = field(default_factory=ExitStack, init=False, repr=False)
 
     @property
     def render_ready(self) -> bool:
@@ -507,6 +508,7 @@ class AppRuntime:
             return
         with self._start_lock:
             if not self._started:
+                self._job_log.enter_context(app_job_log(self.settings.data_dir))
                 self.runner.start()
                 self._prepare_at_start()
                 self._started = True
@@ -535,12 +537,15 @@ class AppRuntime:
             self.runner.stop(timeout_s=None)  # type: ignore[arg-type]
         finally:
             try:
-                self.tts.close()
+                self._job_log.close()
             finally:
                 try:
-                    _close_aligner(self.aligner)
+                    self.tts.close()
                 finally:
-                    self.state_db.close()
+                    try:
+                        _close_aligner(self.aligner)
+                    finally:
+                        self.state_db.close()
 
 
 def _prepares_models(settings: Settings) -> bool:

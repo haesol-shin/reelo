@@ -39,8 +39,9 @@ export interface ConceptCatalog {
   fonts?: PinnedRef[];
 }
 
-/** What the server kept of an analyzed reference: how many frames and the palette, never the frames. */
+/** The kept reference's identity, frame count and palette, never the frames. */
 export interface ConceptReference {
+  id: string;
   palette: string[];
   frames: number;
 }

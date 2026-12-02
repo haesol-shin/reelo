@@ -7,8 +7,8 @@ export function artifactUrl(artifactId: string): string {
 }
 
 /** A frame the analysis kept of a video's reference, read from the same origin as the page. */
-export function referenceFrameUrl(videoId: string, index: number): string {
-  return `${API_BASE}/videos/${encodeURIComponent(videoId)}/reference/frames/${index}`;
+export function referenceFrameUrl(videoId: string, index: number, referenceId: string): string {
+  return `${API_BASE}/videos/${encodeURIComponent(videoId)}/reference/frames/${index}?ref=${encodeURIComponent(referenceId)}`;
 }
 
 export type RuntimeStatus =

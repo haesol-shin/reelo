@@ -1,8 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { useContext } from 'react';
 
 import { Card } from '@/components/Card/Card';
 import { IconButton } from '@/components/IconButton/IconButton';
-import { ReorderGrip, SortableItem, SortableList } from '@/components/ReorderList/ReorderList';
+import { ReorderGrip, ReorderMessagesContext, SortableItem, SortableList } from '@/components/ReorderList/ReorderList';
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
@@ -129,26 +130,31 @@ export function SceneColumn({ edit }: { edit: EditValue }) {
 
 export function SceneStrip({ edit }: { edit: EditValue }) {
   const { t } = useLocale();
+  const messages = useContext(ReorderMessagesContext);
   return (
-    <SortableList ids={edit.scenes.map((scene) => scene.id)} onMove={edit.requestReorderTo} horizontal>
-      <div
-        data-slot="scene-strip"
-        aria-label={t('edit.scene.list')}
-        className="flex w-full shrink-0 items-center gap-2 overflow-x-auto p-2 md:hidden"
-      >
-        {edit.scenes.length === 0 ? (
-          <p className="shrink-0 px-1 text-[15px] text-[var(--text-muted)]">{t('edit.scene.empty')}</p>
-        ) : (
-          edit.scenes.map((scene, index) => (
-            <div key={scene.id} className="shrink-0">
-              <SceneCard scene={scene} index={index} edit={edit} compact />
-            </div>
-          ))
-        )}
-        <IconButton label={t('edit.scene.add')} onClick={edit.requestAdd} className="shrink-0">
-          <Plus aria-hidden size={20} />
-        </IconButton>
-      </div>
-    </SortableList>
+    <ReorderMessagesContext.Provider value={messages && {
+      ...messages, instructions: t('shell.reorder.horizontalInstructions'),
+    }}>
+      <SortableList ids={edit.scenes.map((scene) => scene.id)} onMove={edit.requestReorderTo} horizontal>
+        <div
+          data-slot="scene-strip"
+          aria-label={t('edit.scene.list')}
+          className="flex w-full shrink-0 items-center gap-2 overflow-x-auto p-2 md:hidden"
+        >
+          {edit.scenes.length === 0 ? (
+            <p className="shrink-0 px-1 text-[15px] text-[var(--text-muted)]">{t('edit.scene.empty')}</p>
+          ) : (
+            edit.scenes.map((scene, index) => (
+              <div key={scene.id} className="shrink-0">
+                <SceneCard scene={scene} index={index} edit={edit} compact />
+              </div>
+            ))
+          )}
+          <IconButton label={t('edit.scene.add')} onClick={edit.requestAdd} className="shrink-0">
+            <Plus aria-hidden size={20} />
+          </IconButton>
+        </div>
+      </SortableList>
+    </ReorderMessagesContext.Provider>
   );
 }
