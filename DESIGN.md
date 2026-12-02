@@ -5,7 +5,7 @@
 ## 브랜드
 
 - 서비스 이름과 저장소 이름은 `core/config/brand.yaml` 하나에만 둔다. 화면, 문서, 시험은 그 값을 읽고 이름을 다시 적지 않는다.
-- 대표 색은 `--primary`(중립 잉크), 강조는 파랑 하나(`--emphasis`), 서체는 `--font-family-sans`(Pretendard), 말투는 이 문서의 Voice & Microcopy 절이다.
+- 대표 색은 코발트 파랑 `--primary`, 강조도 같은 파랑 하나(`--emphasis`), 서체는 `--font-family-sans`(Pretendard), 말투는 이 문서의 Voice & Microcopy 절이다.
 - 이름이 들어가는 화면은 브랜드 값을 참조한다. 하드코딩하지 않는다.
 
 ## Overview
@@ -16,8 +16,9 @@
 
 ## Colors
 
-- 중립은 회색 바탕(`--background`), 흰 면(`--card`, `--popover`), `--muted`, `--accent`, 선(`--border`, `--input`)이고 글자는 `--foreground`, `--sub`, `--muted-foreground`, `--disabled-foreground`다. 팔레트 단계는 `design/tokens/tokens.json`에만 있다.
-- 강조색은 파랑 하나다. `--emphasis`는 강조 단어, 안 본 변경 표시, 진행 표시의 spinner와 아이콘에 쓴다. `--progress`는 진행 글자와 그 안의 숫자에 쓰는 진한 파랑(#1B64DA)이고 흰 면 5.41, 회색 면 4.62로 4.5를 넘는다. `--ring`은 키보드 포커스 선이다.
+- 중립은 같은 파랑을 아주 조금 섞은 회색이다. 회색 바탕(`--background`), 흰 면(`--card`, `--popover`), `--muted`, `--accent`, 선(`--border`, `--input`)이고 글자는 `--foreground`, `--sub`, `--muted-foreground`, `--disabled-foreground`다. 팔레트 단계는 `design/tokens/tokens.json`에만 있다.
+- 강조색은 코발트 파랑 하나(#3A68F8)다. `--primary`는 주 단추 면이고 올림은 `--primary-hover`(#2E56DD), 눌림은 `--primary-pressed`(#2245C3)다. 흰 글자는 4.65, 6.01, 7.76으로 4.5를 넘는다. `--emphasis`는 강조 단어, 안 본 변경 표시, 진행 표시의 spinner와 아이콘에 쓴다. `--progress`는 진행 글자와 그 안의 숫자에 쓰는 진한 파랑(#2E56DD)이고 흰 면 6.01, 회색 면 5.13으로 4.5를 넘는다. `--ring`은 키보드 포커스 선이다.
+- 선택 표시는 `--selected-mark`(코발트)와 바탕 `--state-selected`(옅은 파랑 #EDF4FF)가 짝이다. 고른 카드와 이야기 방식·그림체 카드는 테두리 2px, 고른 탭은 아래 선, 고른 단계는 글자 아래 점, 고른 사이드바 항목은 아이콘, 고른 줄과 칸은 체크와 테두리를 이 색으로 그린다. 글자는 `--foreground`를 그대로 둔다. 선택 표시는 모든 바탕에서 3:1을 넘는다.
 - 의미색은 오류 `--destructive`, 주의 `--warning` 둘이다. 성공 색은 정하지 않아 만들지 않았다.
 - 빨강은 실패 문장 하나와 그 아이콘에만 쓴다. 종류를 알리는 아이콘은 회색이다.
 - 의미색은 아이콘 전용이 아니다. 글자에도 쓸 수 있지만 회색 면에서 4.5를 넘는 조합만 쓴다. 조합마다 판정은 `design/tokens/contrast.md`에 있다.

@@ -49,7 +49,7 @@
 .sidebar-item[data-force-state~='selected'] {
   background: var(--state-selected);
   border-color: var(--state-selected);
-  color: var(--foreground);
+  color: var(--selected-mark);
 }
 
 .sidebar-item:disabled {
@@ -59,7 +59,7 @@
   cursor: not-allowed;
 }
 
-/* The rail's filled action: new video stays dark whether or not it is the current page. */
+/* The rail's filled action: new video keeps the main face whether or not it is the current page. */
 .sidebar-item.sidebar-item--primary,
 .sidebar-item.sidebar-item--primary[data-selected] {
   background: var(--primary);

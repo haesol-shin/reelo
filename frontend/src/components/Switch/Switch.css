@@ -60,7 +60,7 @@
 .switch-option[data-checked] .switch-option__track,
 .switch-option[data-force-state~='selected'] .switch-option__track {
   background: var(--state-selected);
-  border-color: var(--state-selected);
+  border-color: var(--selected-mark);
 }
 
 .switch-option[data-checked] .switch-option__thumb,

@@ -349,7 +349,7 @@
 | 부품 | 변형 | 상태 | 바탕 | 글자 | 아이콘 | 테두리 | 바뀐 칸 | 메모 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `button.primary` | - | `default` | `--primary` | `--primary-foreground` | - | `--primary` | 없음 |  |
-| `button.primary` | - | `hover` | `--primary-hover` | `--primary-foreground` | - | `--primary-hover` | 바탕, 테두리 | 올림에서는 바탕을 조금 밝게 한다 |
+| `button.primary` | - | `hover` | `--primary-hover` | `--primary-foreground` | - | `--primary-hover` | 바탕, 테두리 | 올림에서는 바탕을 한 단계 진하게 한다 |
 | `button.primary` | - | `pressed` | `--primary-pressed` | `--primary-foreground` | - | `--primary-pressed` | 바탕, 테두리 |  |
 | `button.primary` | - | `disabled` | `--muted` | `--disabled-foreground` | - | `--muted` | 바탕, 글자, 테두리 |  |
 | `button.primary` | - | `loading` | `--primary` | `--primary-foreground` | - | `--primary` | 없음 | 바탕과 글자는 default와 같고 진행 표시만 더한다 |
@@ -367,7 +367,7 @@
 | `button.icon` | - | `default` | `--card` | `--foreground` | - | `--card` | 없음 |  |
 | `button.icon` | - | `hover` | `--state-hover-white` | `--foreground` | - | `--state-hover-white` | 바탕, 테두리 |  |
 | `button.icon` | - | `pressed` | `--state-pressed-white` | `--foreground` | - | `--state-pressed-white` | 바탕, 테두리 |  |
-| `button.icon` | - | `selected` | `--state-selected` | `--foreground` | - | `--foreground` | 바탕, 테두리 |  |
+| `button.icon` | - | `selected` | `--state-selected` | `--foreground` | - | `--selected-mark` | 바탕, 테두리 |  |
 | `button.icon` | - | `disabled` | `--card` | `--disabled-foreground` | - | `--card` | 글자 |  |
 | `button.icon` | - | `focus-visible` | `--card` | `--foreground` | - | `--ring` | 테두리 |  |
 | `button.trigger` | - | `default` | `--background` | `--foreground` | - | `--background` | 없음 |  |
@@ -377,7 +377,7 @@
 | `button.trigger` | - | `disabled` | `--background` | `--disabled-foreground` | - | `--background` | 글자 |  |
 | `button.trigger` | - | `focus-visible` | `--background` | `--foreground` | - | `--ring` | 테두리 |  |
 | `button.send` | - | `default` | `--primary` | `--primary-foreground` | - | `--primary` | 없음 |  |
-| `button.send` | - | `hover` | `--primary-hover` | `--primary-foreground` | - | `--primary-hover` | 바탕, 테두리 | 올림에서는 바탕을 조금 밝게 한다 |
+| `button.send` | - | `hover` | `--primary-hover` | `--primary-foreground` | - | `--primary-hover` | 바탕, 테두리 | 올림에서는 바탕을 한 단계 진하게 한다 |
 | `button.send` | - | `pressed` | `--primary-pressed` | `--primary-foreground` | - | `--primary-pressed` | 바탕, 테두리 |  |
 | `button.send` | - | `disabled` | `--muted` | `--disabled-foreground` | - | `--muted` | 바탕, 글자, 테두리 |  |
 | `button.send` | - | `loading` | `--primary` | `--primary-foreground` | - | `--primary` | 없음 | 아이콘 대신 진행 표시를 같은 색으로 둔다 |
@@ -391,7 +391,7 @@
 | `menu.item` | - | `default` | `--popover` | `--foreground` | - | `--popover` | 없음 |  |
 | `menu.item` | - | `hover` | `--state-hover-white` | `--foreground` | - | `--state-hover-white` | 바탕, 테두리 |  |
 | `menu.item` | - | `pressed` | `--state-pressed-white` | `--foreground` | - | `--state-pressed-white` | 바탕, 테두리 |  |
-| `menu.item` | - | `selected` | `--state-selected` | `--foreground` | - | `--state-selected` | 바탕, 테두리 | 고른 줄은 회색 바탕과 체크를 함께 쓴다 |
+| `menu.item` | - | `selected` | `--state-selected` | `--foreground` | - | `--state-selected` | 바탕, 테두리 | 고른 줄은 선택 바탕과 선택 표시 색 체크를 함께 쓴다 |
 | `menu.item` | - | `disabled` | `--popover` | `--disabled-foreground` | - | `--popover` | 글자 |  |
 | `menu.item` | - | `unavailable` | `--popover` | `--disabled-foreground` | - | `--popover` | 글자 | 흐린 글자와 곧 지원 꼬리표를 함께 둔다 |
 | `menu.item` | - | `focus-visible` | `--popover` | `--foreground` | - | `--ring` | 테두리 | 포커스 선을 줄 안쪽에 그린다. 누른 동안에는 포커스 선을 그리지 않는다 |
@@ -426,7 +426,7 @@
 | `skeleton.block` | - | `default` | `--muted` | `--foreground` | - | `--muted` | 없음 | 글자나 그림이 들어올 자리를 회색 면으로 채운다 |
 | `card.surface` | - | `default` | `--card` | `--foreground` | - | `--card` | 없음 | 카드는 그림자 없이 흰 면을 쓴다 |
 | `card.surface` | - | `pressed` | `--accent-pressed` | `--foreground` | - | `--accent-pressed` | 바탕, 테두리 |  |
-| `card.surface` | - | `selected` | `--card` | `--foreground` | - | `--card` | 없음 | 고른 카드는 같은 색을 쓰고 글자 굵기와 그림 진하기로 구분한다 |
+| `card.surface` | - | `selected` | `--state-selected` | `--foreground` | - | `--selected-mark` | 바탕, 테두리 | 고른 카드는 선택 바탕과 선택 표시 테두리 2px에 굵은 글자를 함께 쓴다 |
 | `card.surface` | - | `disabled` | `--card` | `--disabled-foreground` | - | `--card` | 글자 |  |
 | `card.surface` | - | `focus-visible` | `--card` | `--foreground` | - | `--ring` | 테두리 |  |
 | `steps.upcoming` | - | `default` | `--card` | `--muted-foreground` | - | `--card` | 없음 | 남은 단계는 회색 글자다. 단계 표시는 흰 화면 위에 놓는다 |
@@ -434,23 +434,23 @@
 | `steps.past` | - | `hover` | `--accent` | `--foreground` | - | `--accent` | 바탕, 테두리 |  |
 | `steps.past` | - | `pressed` | `--accent-pressed` | `--foreground` | - | `--accent-pressed` | 바탕, 테두리 |  |
 | `steps.past` | - | `focus-visible` | `--card` | `--foreground` | - | `--ring` | 테두리 |  |
-| `steps.current` | - | `default` | `--card` | `--foreground` | - | `--card` | 없음 | 지금 단계는 굵은 글자와 글자 아래 점으로 보인다. 컨셉 단계는 보기만 한다 |
+| `steps.current` | - | `default` | `--card` | `--foreground` | - | `--card` | 없음 | 지금 단계는 굵은 글자와 선택 표시 색의 글자 아래 점으로 보인다. 컨셉 단계는 보기만 한다 |
 | `tab.item` | - | `default` | `--card` | `--muted-foreground` | - | `--card` | 없음 |  |
 | `tab.item` | - | `hover` | `--state-hover-white` | `--foreground` | - | `--state-hover-white` | 바탕, 글자, 테두리 |  |
 | `tab.item` | - | `pressed` | `--state-pressed-white` | `--foreground` | - | `--state-pressed-white` | 바탕, 글자, 테두리 |  |
-| `tab.item` | - | `selected` | `--card` | `--foreground` | - | `--foreground` | 글자, 테두리 | 고른 탭은 글자 아래 선을 foreground로 그린다 |
+| `tab.item` | - | `selected` | `--card` | `--foreground` | - | `--selected-mark` | 글자, 테두리 | 고른 탭은 글자 아래 선을 선택 표시 색으로 그린다 |
 | `tab.item` | - | `disabled` | `--card` | `--disabled-foreground` | - | `--card` | 글자 |  |
 | `tab.item` | - | `focus-visible` | `--card` | `--muted-foreground` | - | `--ring` | 테두리 | 포커스 선을 줄 안쪽에 그린다. 누른 동안에는 포커스 선을 그리지 않는다 |
 | `choice.radio` | - | `default` | `--card` | `--foreground` | - | `--border` | 없음 |  |
 | `choice.radio` | - | `hover` | `--state-hover-white` | `--foreground` | - | `--border` | 바탕 |  |
 | `choice.radio` | - | `pressed` | `--state-pressed-white` | `--foreground` | - | `--border` | 바탕 |  |
-| `choice.radio` | - | `selected` | `--state-selected` | `--foreground` | - | `--primary` | 바탕, 테두리 | 고른 항목은 테두리를 primary로 바꾸고 안쪽 점을 primary로 채운다 |
+| `choice.radio` | - | `selected` | `--state-selected` | `--foreground` | - | `--selected-mark` | 바탕, 테두리 | 고른 항목은 선택 바탕에 테두리와 체크를 선택 표시 색으로 그린다 |
 | `choice.radio` | - | `disabled` | `--card` | `--disabled-foreground` | - | `--border` | 글자 |  |
 | `choice.radio` | - | `focus-visible` | `--card` | `--foreground` | - | `--ring` | 테두리 |  |
 | `choice.switch` | - | `default` | `--card` | `--foreground` | - | `--border` | 없음 |  |
 | `choice.switch` | - | `hover` | `--state-hover-white` | `--foreground` | - | `--state-hover-white` | 바탕, 테두리 |  |
 | `choice.switch` | - | `pressed` | `--state-pressed-white` | `--foreground` | - | `--state-pressed-white` | 바탕, 테두리 |  |
-| `choice.switch` | - | `selected` | `--state-selected` | `--foreground` | - | `--foreground` | 바탕, 테두리 | 고른 칸은 회색 바탕, 굵은 글자, foreground 테두리를 함께 쓴다 |
+| `choice.switch` | - | `selected` | `--state-selected` | `--foreground` | - | `--selected-mark` | 바탕, 테두리 | 켠 칸은 선택 바탕과 선택 표시 테두리를 쓰고 손잡이는 끝으로 간다 |
 | `choice.switch` | - | `disabled` | `--card` | `--disabled-foreground` | - | `--border` | 글자 |  |
 | `choice.switch` | - | `focus-visible` | `--card` | `--foreground` | - | `--ring` | 테두리 |  |
 | `reorder.row` | - | `default` | `--card` | `--foreground` | - | `--card` | 없음 |  |
@@ -467,7 +467,7 @@
 | `sidebar.item` | - | `default` | `--background` | `--muted-foreground` | - | `--background` | 없음 | 사이드바는 아이콘만 두고 이름은 tooltip으로 보인다. text 칸의 색은 아이콘 색이다 |
 | `sidebar.item` | - | `hover` | `--state-hover-gray` | `--foreground` | - | `--state-hover-gray` | 바탕, 글자, 테두리 |  |
 | `sidebar.item` | - | `pressed` | `--state-pressed-gray` | `--foreground` | - | `--state-pressed-gray` | 바탕, 글자, 테두리 |  |
-| `sidebar.item` | - | `selected` | `--state-selected` | `--foreground` | - | `--state-selected` | 바탕, 글자, 테두리 |  |
+| `sidebar.item` | - | `selected` | `--state-selected` | `--selected-mark` | - | `--state-selected` | 바탕, 글자, 테두리 |  |
 | `sidebar.item` | - | `disabled` | `--background` | `--disabled-foreground` | - | `--background` | 글자 |  |
 | `sidebar.item` | - | `focus-visible` | `--background` | `--muted-foreground` | - | `--ring` | 테두리 |  |
 | `dropzone.surface` | - | `default` | `--card` | `--foreground` | - | `--border` | 없음 | 화면 끝에서 24px 안쪽에 점선 테두리를 그린다. 끌어 오는 동안에만 보인다 |
@@ -508,18 +508,18 @@
 | `chip.surface` | - | `loading` + `focus-visible` | `--card` | `--muted-foreground` | - | `--ring` | 글자 loading, 테두리 focus-visible |
 | `chip.remove` | - | `hover` + `focus-visible` | `--state-hover-white` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 hover, 글자 hover |
 | `chip.remove` | - | `pressed` + `focus-visible` | `--state-pressed-white` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 pressed, 글자 pressed |
-| `card.surface` | - | `selected` + `focus-visible` | `--card` | `--foreground` | - | `--ring` | 테두리 focus-visible |
+| `card.surface` | - | `selected` + `focus-visible` | `--state-selected` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 selected |
 | `card.surface` | - | `pressed` + `focus-visible` | `--accent-pressed` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 pressed |
 | `steps.past` | - | `hover` + `focus-visible` | `--accent` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 hover |
 | `steps.past` | - | `pressed` + `focus-visible` | `--accent-pressed` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 pressed |
-| `tab.item` | - | `selected` + `hover` | `--state-hover-white` | `--foreground` | - | `--foreground` | 글자 selected, 테두리 selected, 바탕 hover |
+| `tab.item` | - | `selected` + `hover` | `--state-hover-white` | `--foreground` | - | `--selected-mark` | 글자 selected, 테두리 selected, 바탕 hover |
 | `tab.item` | - | `selected` + `focus-visible` | `--card` | `--foreground` | - | `--ring` | 테두리 focus-visible, 글자 selected |
 | `tab.item` | - | `hover` + `focus-visible` | `--state-hover-white` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 hover, 글자 hover |
-| `choice.radio` | - | `selected` + `hover` | `--state-selected` | `--foreground` | - | `--primary` | 바탕 selected, 테두리 selected |
+| `choice.radio` | - | `selected` + `hover` | `--state-selected` | `--foreground` | - | `--selected-mark` | 바탕 selected, 테두리 selected |
 | `choice.radio` | - | `selected` + `focus-visible` | `--state-selected` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 selected |
 | `choice.radio` | - | `hover` + `focus-visible` | `--state-hover-white` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 hover |
 | `choice.radio` | - | `pressed` + `focus-visible` | `--state-pressed-white` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 pressed |
-| `choice.switch` | - | `selected` + `hover` | `--state-selected` | `--foreground` | - | `--foreground` | 바탕 selected, 테두리 selected |
+| `choice.switch` | - | `selected` + `hover` | `--state-selected` | `--foreground` | - | `--selected-mark` | 바탕 selected, 테두리 selected |
 | `choice.switch` | - | `selected` + `focus-visible` | `--state-selected` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 selected |
 | `choice.switch` | - | `hover` + `focus-visible` | `--state-hover-white` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 hover |
 | `choice.switch` | - | `pressed` + `focus-visible` | `--state-pressed-white` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 pressed |
@@ -527,6 +527,6 @@
 | `reorder.row` | - | `pressed` + `focus-visible` | `--card` | `--foreground` | - | `--ring` | 테두리 focus-visible |
 | `player.control` | - | `hover` + `focus-visible` | `--accent` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 hover |
 | `player.control` | - | `pressed` + `focus-visible` | `--accent-pressed` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 pressed |
-| `sidebar.item` | - | `selected` + `hover` | `--state-selected` | `--foreground` | - | `--state-selected` | 바탕 selected, 글자 selected, 테두리 selected |
-| `sidebar.item` | - | `selected` + `focus-visible` | `--state-selected` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 selected, 글자 selected |
+| `sidebar.item` | - | `selected` + `hover` | `--state-selected` | `--selected-mark` | - | `--state-selected` | 바탕 selected, 글자 selected, 테두리 selected |
+| `sidebar.item` | - | `selected` + `focus-visible` | `--state-selected` | `--selected-mark` | - | `--ring` | 테두리 focus-visible, 바탕 selected, 글자 selected |
 | `sidebar.item` | - | `hover` + `focus-visible` | `--state-hover-gray` | `--foreground` | - | `--ring` | 테두리 focus-visible, 바탕 hover, 글자 hover |

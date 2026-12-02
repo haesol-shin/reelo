@@ -214,6 +214,10 @@
   background: var(--state-selected);
 }
 
+.field-item[data-selected] .field-item__indicator {
+  color: var(--selected-mark);
+}
+
 .field-item:active:not([data-disabled]) {
   background: var(--state-pressed-white);
 }

@@ -54,13 +54,14 @@
 .radio-option[data-checked],
 .radio-option[data-force-state~='selected'] {
   background: var(--state-selected);
-  border-color: var(--state-selected);
+  border-color: var(--selected-mark);
   font-weight: var(--font-weight-bold);
 }
 
 .radio-option[data-checked] .radio-option__check,
 .radio-option[data-force-state~='selected'] .radio-option__check {
   display: block;
+  color: var(--selected-mark);
 }
 
 .radio-option:disabled,

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { capture } from '../support/capture';
+import { roleRgb } from '../support/tokens';
 import { dragSecond, keyboardMoveUp } from '../support/reorder';
 
 const SCENE_COLUMN = '[data-slot="scene-column"]';
@@ -232,8 +233,8 @@ test('test_10a_the_top_bar_progress_is_blue_and_the_chevron_is_gray', async ({ p
     };
   });
   expect(colours).toEqual({
-    label: 'rgb(27, 100, 218)',
-    chevron: 'rgb(100, 107, 118)',
+    label: roleRgb('progress'),
+    chevron: roleRgb('muted-foreground'),
     spinner: true,
   });
 });

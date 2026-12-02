@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { capture } from '../support/capture';
+import { roleRgb } from '../support/tokens';
 import { dragSecond, keyboardMoveUp } from '../support/reorder';
 
 const WIDTHS = [
@@ -383,7 +384,7 @@ for (const size of WIDTHS) {
     await expect(input).toBeFocused();
     const keyboard = await fieldStyle(row);
     expect(keyboard.outline).toBe('solid');
-    expect(keyboard.outlineColor).toBe('rgb(49, 130, 246)');
+    expect(keyboard.outlineColor).toBe(roleRgb('ring'));
     await capture(page, testInfo, testInfo.outputPath(`script-line-focus-${size.width}.png`));
 
     const rowBox = (await row.boundingBox())!;
@@ -411,7 +412,7 @@ for (const size of WIDTHS) {
 
     const band = card.locator('.script-rewrite-band rect');
     await expect(band).toBeVisible();
-    await expect(band).toHaveCSS('stroke', 'rgb(27, 100, 218)');
+    await expect(band).toHaveCSS('stroke', roleRgb('progress'));
     const dashOffset = () => band.evaluate((node) => getComputedStyle(node).strokeDashoffset);
     const initial = await dashOffset();
     await expect.poll(dashOffset).not.toBe(initial);
