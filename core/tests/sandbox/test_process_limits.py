@@ -81,3 +81,13 @@ def test_17_capped_child_sees_only_the_given_environment() -> None:
     else:
         assert names - {"LC_CTYPE"} == {"NO_COLOR"}
     assert not result.memory_limited
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires Windows Job Objects")
+def test_17_memory_capped_child_can_exit_immediately() -> None:
+    command = [PYTHON, "-c", "import os; os.write(1, b'out'); os.write(2, b'err'); os._exit(101)"]
+    for _ in range(50):
+        result = run(command, timeout_s=30, memory_limit_bytes=MEMORY_LIMIT)
+        assert (result.returncode, result.stdout, result.stderr) == (101, b"out", b"err")
+        assert result.memory_cap is not None and result.memory_cap.applied
+        assert not result.timed_out
