@@ -272,7 +272,7 @@ jobs:
             targets="tests"
           fi
           echo "pytest targets: $targets"
-          python -m poetry run pytest $targets -q -rfE -m "not sandbox and not models and not realllm"
+          python -m poetry run pytest $targets -n auto --maxprocesses=4 -q -rfE -m "not sandbox and not models and not realllm"
 
   test-frontend-e2e:
     name: "test | frontend e2e"
