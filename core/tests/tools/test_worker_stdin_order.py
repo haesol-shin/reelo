@@ -45,9 +45,9 @@ def _stdin_uses(tree: ast.Module) -> list[tuple[str, int]]:
     return uses
 
 
-def test_worker_stdin_order_finds_both_workers() -> None:
+def test_worker_stdin_order_finds_the_aligner_worker() -> None:
     names = {path.parent.name for path in WORKERS}
-    assert {"align", "qwen3_tts_0_6b"} <= names
+    assert {"align"} <= names
 
 
 @pytest.mark.parametrize("path", WORKERS, ids=lambda path: path.parent.name)

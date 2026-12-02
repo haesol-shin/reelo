@@ -127,10 +127,13 @@ PREFERRED = {
     "story_structure": "numbered_three",
     "template": "fixed_stage",
     "art_style": "pixel",
+    "voice": "supertonic_m1",
 }
 """First choice of each default. Any registered item is used when it is missing.
 
-A voice has no preferred id: the engine bound to the profile and the language decide.
+The voice is the first choice only when it speaks the language with the engine bound to
+the profile; otherwise the first registered voice that does is taken, so the fixture
+profile, whose engine is `fixed_wav`, still gets a voice.
 """
 
 

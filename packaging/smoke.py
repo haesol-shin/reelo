@@ -63,42 +63,10 @@ GENERATE_TIMEOUT_S = 45 * 60.0
 JOB_TIMEOUT_S = 600.0
 """Drafting and previews use no model; they end within this or the run is stuck."""
 PROBE_TIMEOUT_S = 30 * 60.0
-DIAGNOSE_TIMEOUT_S = 25 * 60.0
-"""The diagnosis runs the worker for up to 600s, its one request for up to 240s and the torch
-import for up to 600s."""
-DIAGNOSE_DRIVER = """
-import json, os, sys
-from pathlib import Path
-root, out = Path(sys.argv[1]), Path(sys.argv[2])
-for name in ("core", "site-packages"):
-    if (root / name).is_dir():
-        sys.path.insert(0, str(root / name))
-try:
-    from app.settings import Settings
-    from app.tools.tts.qwen3_tts_0_6b.adapter import create
-    from app.tools.tts.qwen3_tts_0_6b.diagnose import SENTENCE, diagnose, synth_request
-    adapter = create(Settings())
-    argv, env = adapter.worker_launch()
-    manifest = root / "core" / "app" / "plugins" / "voices" / "sohee_ko" / "manifest.json"
-    request = synth_request(manifest, out.with_name("voice-worker-diagnosis.wav"))
-    limits = {}
-    if os.environ.get("SMOKE_DIAGNOSE_LIMIT_S"):
-        limit = float(os.environ["SMOKE_DIAGNOSE_LIMIT_S"])
-        limits = {"worker_limit_s": limit, "import_limit_s": limit, "synth_limit_s": limit}
-    report = diagnose(argv, env, sys.executable, request=request, **limits)
-    report["sentence_limit_s"] = adapter.sentence_timeout_s(SENTENCE, "ko")
-except Exception as error:
-    report = {"error": type(error).__name__ + ": " + str(error)[:300]}
-out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
-"""
-"""Run by the bundled interpreter: the adapter is built from the installed files like the
-app builds it, so this stays outside the app tree, where only bootstrap reads settings.
-`SMOKE_DIAGNOSE_LIMIT_S` shortens both limits for a test; the Release smoke leaves it unset."""
-DIAGNOSE_LOG = "voice-worker-diagnosis.log"
 ALIGN_TEXT = Path(__file__).with_name("fixtures") / "aligner-sample.txt"
 """What the sample wav of the Korean voice says; the aligner needs it as the line to time."""
-ALIGN_WAV = Path("core") / "app" / "plugins" / "voices" / "sohee_ko" / "sample.wav"
-"""The sample wav inside the installed bundle (Apache-2.0, a model-made voice)."""
+ALIGN_WAV = Path("core") / "app" / "plugins" / "voices" / "supertonic_m1" / "sample.wav"
+"""The sample wav inside the installed bundle (a model-made voice)."""
 ALIGN_TIMEOUT_S = 15 * 60.0
 NO_WAV = "no wav to align"
 """The start of the probe's align detail when the TTS part made no wav."""
@@ -138,7 +106,6 @@ except Exception as error:
 out.write_text(json.dumps(report, ensure_ascii=False) + "\\n", encoding="utf-8")
 """
 """Run by the bundled interpreter like `voice_probe.probe_align`, but on a given wav and line."""
-TTS_FAILURE_CODES = ("tts_timeout", "tts_failed")
 PAIRING_WAIT_S = 30.0
 POLL_S = 2.0
 GROUP_FAILED_GRACE_S = 60.0
@@ -388,8 +355,7 @@ def stop_launcher(
 def runtime_verdict(states: Mapping[str, str]) -> tuple[bool, str]:
     """The installer holds every item but the models: those download after the start.
 
-    Everything that is not a `model-` item must be ready (the Qwen package is ready through
-    its bundle record), and every model must still be missing.
+    Everything that is not a `model-` item must be ready , and every model must still be missing.
     """
     models = {name: state for name, state in states.items() if name.startswith("model-")}
     others = {name: state for name, state in states.items() if name not in models}
@@ -600,9 +566,6 @@ class VoicePlan:
     align_sample: Callable[[], dict[str, Any]] | None = None
     """Run the installed aligner on the committed sample wav and its transcript; used when
     the TTS leg made no wav."""
-    diagnose: Callable[[], list[str]] | None = None
-    """Run the installed worker by hand and return the lines to print; used after a
-    `tts_timeout` or `tts_failed`."""
     video_file: Path | None = None
     """Where the mp4 of the generate leg is kept, next to the smoke report; None keeps nothing."""
 
@@ -916,103 +879,6 @@ def diagnosis_environment(root: Path, env: Mapping[str, str]) -> dict[str, str]:
             **env}
 
 
-def run_diagnosis(root: Path, os_name: str, env: dict[str, str], work: Path) -> list[str]:
-    """Run the worker diagnosis with the bundled interpreter; the full text goes to a log file
-    in `work`, which a failed run keeps with the other logs. Returns the lines to print."""
-    out = work / "voice-worker-diagnosis.json"
-    out.unlink(missing_ok=True)
-    try:
-        done = subprocess.run(
-            [str(bundled_python(root, os_name)), "-c", DIAGNOSE_DRIVER, str(root), str(out)],
-            env=env, capture_output=True, check=False, timeout=DIAGNOSE_TIMEOUT_S,
-            cwd=root.parent,
-        )
-        if out.is_file():
-            report = json.loads(out.read_text(encoding="utf-8"))
-        else:
-            tail = done.stderr[-300:].decode("utf-8", "replace").strip()
-            report = {"error": f"the diagnosis exited {done.returncode} without a result: {tail}"}
-    except subprocess.TimeoutExpired:
-        report = {"error": f"the diagnosis took longer than {DIAGNOSE_TIMEOUT_S:.0f}s"}
-    lines = format_diagnosis(report)
-    (work / DIAGNOSE_LOG).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return lines
-
-
-def format_synth(synth: Mapping[str, Any], sentence_limit_s: float | None) -> list[str]:
-    """The one real request of the diagnosis: its three times and what they mean."""
-    if not synth.get("sent"):
-        return [f"diagnosis: synth request not written ({synth.get('write_error', 'no reason')})"]
-    written = synth["written_at"]
-
-    def after(at: float | None) -> str:
-        return "never" if at is None else f"+{at}s ({at - written:.1f}s after the write)"
-
-    lines = [
-        f"diagnosis: synth request written +{written}s",
-        f"diagnosis: synth first reply byte {after(synth.get('first_reply_at'))}",
-        f"diagnosis: synth received {after(synth.get('received_at'))}",
-        f"diagnosis: synth answer {after(synth.get('done_at'))}",
-    ]
-    limit = "" if sentence_limit_s is None else f"; the adapter allows {sentence_limit_s:.0f}s"
-    if synth.get("answered"):
-        took = synth["done_at"] - written
-        lines.append(f"diagnosis: synth answered in {took:.1f}s{limit}: {synth.get('answer')}")
-    elif synth.get("worker_exited"):
-        lines.append(f"diagnosis: synth worker exited before it answered{limit}")
-    elif synth.get("received_at") is not None:
-        lines.append(f"diagnosis: synth received but not answered: slow or stuck in the model{limit}")
-    elif synth.get("first_reply_at") is None:
-        lines.append(f"diagnosis: synth no reply at all: the request did not reach the worker{limit}")
-    else:
-        lines.append(f"diagnosis: synth replied without receiving the request{limit}")
-    return lines
-
-
-def format_diagnosis(report: Mapping[str, Any]) -> list[str]:
-    """The diagnosis as text: worker exit status, protocol lines, stderr tail, import timing."""
-    if "error" in report:
-        return [f"diagnosis: {report['error']}"]
-    worker = report.get("worker") or {}
-    if worker.get("ready"):
-        ending = "reported ready"
-    elif worker.get("timed_out"):
-        ending = "still running at the limit, no ready"
-    else:
-        ending = f"exited {worker.get('returncode')} before ready"
-    lines = [f"diagnosis: worker {ending} after {worker.get('seconds')}s"]
-    protocol = worker.get("lines") or []
-    lines.append(f"diagnosis: {len(protocol)} protocol lines")
-    lines += [f"diagnosis:   +{entry['at']}s {entry['text']}" for entry in protocol]
-    if worker.get("synth"):
-        lines += format_synth(worker["synth"], report.get("sentence_limit_s"))
-    lines.append("diagnosis: stderr tail:")
-    lines += [f"diagnosis:   {text}" for text in (worker.get("stderr_tail") or "").splitlines()]
-    timing = report.get("import_torch") or {}
-    if timing.get("timed_out"):
-        lines.append(f"diagnosis: import torch did not finish in {timing.get('seconds')}s")
-    else:
-        lines.append(
-            f"diagnosis: import torch exit {timing.get('returncode')}, "
-            f"{timing.get('seconds')}s wall, {timing.get('total_ms')}ms of imports"
-        )
-        lines += [
-            f"diagnosis:   {row['self_us'] / 1000:.1f}ms own, "
-            f"{row['cumulative_us'] / 1000:.1f}ms with imports  {row['module']}"
-            for row in timing.get("slowest") or []
-        ]
-    return lines
-
-
-def tts_failure_seen(result: Result) -> bool:
-    """A voice check that ended in `tts_timeout` or `tts_failed`."""
-    return any(
-        not check["ok"] and check["name"] in (CHECK_GENERATE, CHECK_TTS)
-        and any(code in check["detail"] for code in TTS_FAILURE_CODES)
-        for check in result.checks
-    )
-
-
 def probe_checks(
     result: Result, report: Mapping[str, Any],
     align_sample: Callable[[], dict[str, Any]] | None = None,
@@ -1152,12 +1018,6 @@ def voice_phase(result: Result, plan: VoicePlan) -> None:
     except Exception as error:  # noqa: BLE001 - the offline check is independent of the probe
         report = {"error": f"the probe raised {type(error).__name__}: {str(error)[:200]}"}
     probe_checks(result, report, plan.align_sample)
-    if plan.diagnose is not None and tts_failure_seen(result):
-        try:
-            for line in plan.diagnose():
-                print(line, flush=True)
-        except Exception as error:  # noqa: BLE001 - the diagnosis is a diagnostic only
-            print(f"diagnosis: raised {type(error).__name__}: {str(error)[:200]}", flush=True)
     check_offline(result, plan, jobs_before)
 
 
@@ -1204,14 +1064,10 @@ def voice_leg(
             clean = {k: v for k, v in app_env.items() if k != "BROWSER"}
             return run_align_sample(root, args.os, diagnosis_environment(root, clean), work)
 
-        def diagnose() -> list[str]:
-            clean = {k: v for k, v in app_env.items() if k != "BROWSER"}
-            return run_diagnosis(root, args.os, diagnosis_environment(root, clean), work)
-
         plan = VoicePlan(
             start, stop_app, probe, data_dir / "models", stub,
             log_file=data_dir / "log" / "launcher.log", align_sample=align_sample,
-            diagnose=diagnose, video_file=video_file,
+            video_file=video_file,
         )
         voice_phase(result, plan)
     finally:

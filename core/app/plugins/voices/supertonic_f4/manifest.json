@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "supertonic_f4",
+  "label": {
+    "ko": "수아 (여성)",
+    "en": "Sua (female)"
+  },
+  "engine_id": "supertonic-3",
+  "model": {
+    "runtime_item": "model-tts-supertonic-3",
+    "repo": "Supertone/supertonic-3",
+    "revision": "724fb5abbf5502583fb520898d45929e62f02c0b"
+  },
+  "speaker": "F4",
+  "languages": [
+    "ko",
+    "en"
+  ],
+  "settings": {
+    "speed": 1.05,
+    "seed": 0
+  },
+  "output": {
+    "sample_rate": 44100,
+    "channels": 1
+  },
+  "sample": {
+    "file": "sample.wav",
+    "sha256": "d09349b9090ce87f6f63aad484f298c9913c06b5094f4eabf19b77715a6b386d"
+  },
+  "license": {
+    "spdx": "OpenRAIL-M",
+    "source_url": "https://huggingface.co/Supertone/supertonic-3/tree/724fb5abbf5502583fb520898d45929e62f02c0b",
+    "author": "Supertone Inc.",
+    "commercial_ok": true,
+    "attribution": {
+      "ko": "Supertonic 3 (Supertone, OpenRAIL-M)",
+      "en": "Supertonic 3 (Supertone, OpenRAIL-M)"
+    },
+    "license_file": "LICENSE.txt"
+  },
+  "cloning": false
+}

@@ -22,7 +22,7 @@ from tests.jobs.support import Env, new_job, open_env, wait_until
 from tests.runtime.support import FakeTransport, Flag, make_settings, model_item, noise, served
 
 BLOBS = {
-    "model-tts-qwen3-0.6b": {"tts.bin": noise(2_000, "tts")},
+    "model-tts-supertonic-3": {"tts.bin": noise(2_000, "tts")},
     "model-align-ko": {"ko.bin": noise(1_000, "ko")},
     "model-nltk-punkt-tab": {"punkt.bin": noise(300, "punkt")},
     "model-asr-small": {"asr.bin": noise(900, "asr")},
@@ -147,7 +147,7 @@ def test_21_a_generate_waits_for_its_group_and_then_runs_without_tts_not_ready(
 
 def test_21_a_reference_waits_for_the_transcriber_alone(tmp_path: Path, env: Env) -> None:
     rig = Rig(tmp_path, env)
-    rig.prepare_now("model-tts-qwen3-0.6b", "model-align-ko", "model-nltk-punkt-tab")
+    rig.prepare_now("model-tts-supertonic-3", "model-align-ko", "model-nltk-punkt-tab")
     rig.transport.release.clear()
     with rig:
         reference = rig.submit(JobKind.reference)
@@ -161,7 +161,7 @@ def test_21_a_reference_waits_for_the_transcriber_alone(tmp_path: Path, env: Env
 def test_21_an_english_video_waits_for_the_english_aligner_too(tmp_path: Path, env: Env) -> None:
     english, korean = new_typeid("v"), new_typeid("v")
     rig = Rig(tmp_path, env, languages={english: "en", korean: "ko"})
-    rig.prepare_now("model-tts-qwen3-0.6b", "model-align-ko", "model-nltk-punkt-tab")
+    rig.prepare_now("model-tts-supertonic-3", "model-align-ko", "model-nltk-punkt-tab")
     rig.transport.release.clear()
     with rig:
         in_english = rig.submit(JobKind.generate, english)
@@ -200,7 +200,7 @@ def test_21_a_stopped_group_fails_the_held_job_with_the_same_code(
 
 def test_21_a_download_does_not_take_the_heavy_slot(tmp_path: Path, env: Env) -> None:
     rig = Rig(tmp_path, env)
-    rig.prepare_now("model-tts-qwen3-0.6b", "model-align-ko", "model-nltk-punkt-tab")
+    rig.prepare_now("model-tts-supertonic-3", "model-align-ko", "model-nltk-punkt-tab")
     rig.transport.release.clear()
     heavy_started, heavy_release = threading.Event(), threading.Event()
     original = rig.run_job

@@ -90,7 +90,7 @@ def test_dev_profile_builds_the_selected_tts_and_aligner(
     runtime = build_runtime()
     try:
         assert runtime.settings.profile == "dev"
-        assert runtime.tts.info().engine_id == "qwen3-tts-0.6b"
+        assert runtime.tts.info().engine_id == "supertonic-3"
         assert isinstance(runtime.aligner, WhisperXAligner)
     finally:
         runtime.close()

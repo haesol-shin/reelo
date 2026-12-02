@@ -83,7 +83,7 @@ for (const size of WIDTHS) {
     const cancel = dialog.getByRole('button', { name: '취소', exact: true });
     const close = dialog.getByRole('button', { name: '닫기', exact: true });
     await trigger.click();
-    await expect(dialog.locator('[data-slot="choice-select"]')).toHaveCount(7);
+    await expect(dialog.locator('[data-slot="choice-select"]')).toHaveCount(11);
     const viewport = dialog.locator('.scroll-pane__viewport');
     const jump = dialog.locator('.scroll-pane__jump .icon-button');
     await expectHiddenScrollbar(viewport);
@@ -93,7 +93,7 @@ for (const size of WIDTHS) {
     await expect(cancel).toBeInViewport();
     await capture(page, testInfo, 'voice-picker');
 
-    await dialog.getByRole('button', { pressed: false, name: '소희 (한국어)', exact: true }).click();
+    await dialog.getByRole('button', { pressed: false, name: '도윤 (남성)', exact: true }).click();
     await close.click();
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
@@ -169,14 +169,14 @@ test('test_9_the_voice_listen_and_pick_buttons_are_separate', async ({ page }) =
   await openTab(page, '영상 전체');
   await page.locator('[data-slot="voice-change"]').click();
   const dialog = page.getByRole('dialog', { name: '목소리 고르기' });
-  await dialog.getByRole('button', { name: '소희 (한국어) 듣기', exact: true }).click();
-  await expect(dialog.getByRole('button', { name: '소희 (한국어) 듣기 멈추기' })).toBeVisible();
+  await dialog.getByRole('button', { name: '도윤 (남성) 듣기', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: '도윤 (남성) 듣기 멈추기' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: '적용' })).toBeDisabled();
-  await dialog.getByRole('button', { name: '소희 (한국어)', exact: true }).click();
+  await dialog.getByRole('button', { name: '도윤 (남성)', exact: true }).click();
   await expect(dialog.getByRole('button', { name: '적용' })).toBeEnabled();
   await dialog.getByRole('button', { name: '적용' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.locator('[data-slot="voice-section"] .whole-field__value')).toHaveText('소희 (한국어)');
+  await expect(page.locator('[data-slot="voice-section"] .whole-field__value')).toHaveText('도윤 (남성)');
 });
 
 

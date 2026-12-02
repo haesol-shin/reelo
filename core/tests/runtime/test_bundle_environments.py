@@ -116,61 +116,6 @@ def test_21_aligner_import_runs_with_a_cleared_environment(
     assert env["NLTK_DATA"]
 
 
-def test_21_wheel_that_does_not_match_the_lock_fails_the_build(tmp_path: Path) -> None:
-    wheel = tmp_path / "pkg-1-py3-none-any.whl"
-    wheel.write_bytes(b"wheel bytes")
-    good = {"bytes": 11, "sha256": hashlib.sha256(b"wheel bytes").hexdigest()}
-    build.verify_wheel(wheel, good)
-    with pytest.raises(build.BuildError, match="does not match"):
-        build.verify_wheel(wheel, {**good, "bytes": 12})
-    with pytest.raises(build.BuildError, match="does not match"):
-        build.verify_wheel(wheel, {**good, "sha256": "0" * 64})
-
-
-def test_21_package_wheel_downloads_the_lock_entry_and_verifies_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    payload = b"fake wheel"
-    entry = {
-        "os": "any", "arch": "wasm32", "file": "qwen_tts-0-py3-none-any.whl",
-        "url": "https://example.invalid/qwen_tts-0-py3-none-any.whl",
-        "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
-    }
-    lock = {"items": [{"id": "package-qwen-tts", "files": [entry]}]}
-
-    class Response:
-        def __init__(self, data: bytes) -> None:
-            self.data = data
-
-        def __enter__(self) -> "Response":
-            return self
-
-        def __exit__(self, *exc: object) -> None:
-            return None
-
-        def read(self, size: int = -1) -> bytes:
-            data, self.data = self.data, b""
-            return data
-
-    served = [payload]
-    monkeypatch.setattr(
-        build.urllib.request, "urlopen", lambda *a, **k: Response(served[0])
-    )
-    path = build.package_wheel(lock, "package-qwen-tts", "linux", tmp_path)
-    assert path.read_bytes() == payload
-    served[0] = b"tampered!!"
-    with pytest.raises(build.BuildError, match="does not match"):
-        build.package_wheel(lock, "package-qwen-tts", "linux", tmp_path)
-    with pytest.raises(build.BuildError, match="no wheel"):
-        build.package_wheel({"items": []}, "package-qwen-tts", "linux", tmp_path)
-
-
-def test_21_the_shipped_lock_pins_the_wheel_the_builder_installs() -> None:
-    lock = json.loads((REPO / "core" / "config" / "runtime.lock.json").read_text("utf-8"))
-    item = next(i for i in lock["items"] if i["id"] == build.QWEN_TTS_ITEM)
-    assert item["files"][0]["os"] == "any" and item["files"][0]["file"].endswith(".whl")
-
-
 def test_21_wheels_install_without_dependencies_or_an_index(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

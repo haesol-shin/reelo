@@ -45,7 +45,7 @@ VOICE = "voice"
 TRANSCRIBE = "transcribe"
 ALIGN_EN = "align_en"
 GROUP_MODELS: dict[str, tuple[str, ...]] = {
-    VOICE: ("model-tts-qwen3-0.6b", "model-align-ko", "model-nltk-punkt-tab"),
+    VOICE: ("model-tts-supertonic-3", "model-align-ko", "model-nltk-punkt-tab"),
     TRANSCRIBE: ("model-asr-small",),
     ALIGN_EN: ("model-align-en",),
 }
@@ -53,7 +53,7 @@ GROUP_MODELS: dict[str, tuple[str, ...]] = {
 order of this table; a model item of the lock that is in no group is a test failure. The
 name avoids the `_ITEMS` suffix, which the lock preflight reads as a list of lock IDs."""
 GROUP_ORDER = tuple(GROUP_MODELS)
-GROUP_PACKAGES: dict[str, tuple[str, ...]] = {VOICE: ("package-qwen-tts",)}
+GROUP_PACKAGES: dict[str, tuple[str, ...]] = {}
 """Wheels a group needs besides its models. The installer build installs them; they are
 checked, never downloaded, so a missing one fails the group instead of waiting forever."""
 

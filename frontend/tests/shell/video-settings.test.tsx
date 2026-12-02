@@ -54,10 +54,10 @@ test('the saved voice is reflected in its sole whole-video field', async () => {
   const panel = within(await openPanel());
   fireEvent.click(panel.getByRole('button', { name: /^목소리/ }));
   const card = await screen.findByRole('dialog', { name: '목소리 고르기' });
-  fireEvent.click(within(card).getByRole('button', { name: '소희 (한국어)', pressed: false }));
+  fireEvent.click(within(card).getByRole('button', { name: '도윤 (남성)', pressed: false }));
   fireEvent.click(within(card).getByRole('button', { name: '적용' }));
 
-  expect(await panel.findByRole('button', { name: /목소리.*소희 \(한국어\)/ })).toBeTruthy();
+  expect(await panel.findByRole('button', { name: /목소리.*도윤 \(남성\)/ })).toBeTruthy();
   await openTab('이 장면');
-  expect(screen.queryByRole('button', { name: /목소리.*소희 \(한국어\)/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /목소리.*도윤 \(남성\)/ })).toBeNull();
 });

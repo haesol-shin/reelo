@@ -27,9 +27,9 @@ from app.services.pipeline.types import KeyRuntime
 from app.services.voice.service import VoiceService
 from app.settings import Settings
 from app.tools.align.adapter import UnavailableAligner
-from app.tools.tts.qwen3_tts_0_6b.adapter import (
+from app.tools.tts.supertonic_3.adapter import (
     SAMPLE_RATE,
-    Qwen3TtsAdapter,
+    SupertonicAdapter,
     create,
 )
 from tests.pipeline.support import Harness, build_harness
@@ -46,13 +46,13 @@ LINES = {
         ("It costs $12.50.", "It costs twelve dollars fifty."),
     ),
 }
-VOICES = {"ko": "sohee_ko", "en": "ryan_en"}
+VOICES = {"ko": "supertonic_m1", "en": "supertonic_m1"}
 
 
 class CountingTts:
     """The real engine behind a call counter."""
 
-    def __init__(self, inner: Qwen3TtsAdapter) -> None:
+    def __init__(self, inner: SupertonicAdapter) -> None:
         self.inner = inner
         self.calls: list[str] = []
         self.results: list[SynthResult] = []

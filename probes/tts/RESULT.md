@@ -25,10 +25,12 @@
 | qwen3-tts-1.7b | ubuntu-24.04 | 실행 대기 | | | | | |
 | moss-tts-nano-100m | ubuntu-24.04 | 실행 대기 | | | | | |
 | chatterbox-multilingual-v3 | ubuntu-24.04 | 실행 대기 | | | | | |
+| supertonic-3 | ubuntu-24.04 | 실행 대기 | | | | | |
 | qwen3-tts-0.6b | windows-latest | 설치 작업 뒤 실행 | | | | | |
 | qwen3-tts-1.7b | windows-latest | 설치 작업 뒤 실행 | | | | | |
 | moss-tts-nano-100m | windows-latest | 설치 작업 뒤 실행 | | | | | |
 | chatterbox-multilingual-v3 | windows-latest | 설치 작업 뒤 실행 | | | | | |
+| supertonic-3 | windows-latest | 설치 작업 뒤 실행 | | | | | |
 
 결과는 이 PR의 Actions 실행 artifact에서 채운다.
 
@@ -42,6 +44,7 @@ Windows 실행은 설치 작업이 끝난 뒤 `workflow_dispatch` 입력 `window
 | qwen3-tts-1.7b | Sohee | Ryan | CustomVoice preset |
 | moss-tts-nano-100m | Ava | Ava | 한국어 preset이 없어 같은 preset을 쓴다 |
 | chatterbox-multilingual-v3 | default_voice | default_voice | 묶음 reference 하나뿐이라 한국어도 같은 reference로 읽는다 |
+| supertonic-3 | M1 | M1 | voice style 하나로 두 언어를 읽는다 |
 
 모델 checkpoint와 codec revision의 원본은 후보별 `models.json` 하나다. `synth.py`는 그 파일에서 checkpoint와 revision을 읽고, `result.json`의 `models`도 같은 파일에서 만들어진다. 이 문서는 SHA를 따로 적지 않는다.
 

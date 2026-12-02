@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "supertonic_m1",
+  "label": {
+    "ko": "도윤 (남성)",
+    "en": "Doyun (male)"
+  },
+  "engine_id": "supertonic-3",
+  "model": {
+    "runtime_item": "model-tts-supertonic-3",
+    "repo": "Supertone/supertonic-3",
+    "revision": "724fb5abbf5502583fb520898d45929e62f02c0b"
+  },
+  "speaker": "M1",
+  "languages": [
+    "ko",
+    "en"
+  ],
+  "settings": {
+    "speed": 1.05,
+    "seed": 0
+  },
+  "output": {
+    "sample_rate": 44100,
+    "channels": 1
+  },
+  "sample": {
+    "file": "sample.wav",
+    "sha256": "23cd6c9b87a552f27893395c1af8fb51520cc1015a399bf9e12b12d5d0856df0"
+  },
+  "license": {
+    "spdx": "OpenRAIL-M",
+    "source_url": "https://huggingface.co/Supertone/supertonic-3/tree/724fb5abbf5502583fb520898d45929e62f02c0b",
+    "author": "Supertone Inc.",
+    "commercial_ok": true,
+    "attribution": {
+      "ko": "Supertonic 3 (Supertone, OpenRAIL-M)",
+      "en": "Supertonic 3 (Supertone, OpenRAIL-M)"
+    },
+    "license_file": "LICENSE.txt"
+  },
+  "cloning": false
+}

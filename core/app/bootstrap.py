@@ -89,7 +89,7 @@ from app.tools.downloaders import adapter as downloader_adapter
 from app.tools.media import adapter as media_adapter
 from app.tools.sandbox import adapter as sandbox_adapter
 from app.tools.tts.fixed_wav.adapter import create as create_fixed_wav
-from app.tools.tts.qwen3_tts_0_6b.adapter import create as create_qwen3_tts
+from app.tools.tts.supertonic_3.adapter import create as create_supertonic_3
 
 AdapterFactory = Callable[[Settings], object]
 Built = TypeVar("Built")
@@ -101,7 +101,7 @@ ADAPTER_FACTORIES: dict[str, dict[str, AdapterFactory]] = {
         "openai_compat": create_openai_compat,
         "claude_cli": create_claude_cli,
     },
-    "tts": {"fixed_wav": create_fixed_wav, "qwen3-tts-0.6b": create_qwen3_tts},
+    "tts": {"fixed_wav": create_fixed_wav, "supertonic-3": create_supertonic_3},
     "aligner": {
         "default": align_adapter.create,
         "skeleton": align_adapter.create_skeleton,

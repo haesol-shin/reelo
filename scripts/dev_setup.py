@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Prepare pinned runtimes, speech inference wheels and model files.
+"""Prepare pinned runtimes and model files.
 
     python scripts/dev_setup.py --runtime
     python scripts/dev_setup.py --models
-    python scripts/dev_setup.py --tts-package
 
 Runtime files go to APP_RUNTIME_DIR (default: <repo>/.local/rt); model files go
 to APP_MODEL_DIR (default: <repo>/.local/models). Model item IDs start with
@@ -24,13 +23,7 @@ lives in the project or in Poetry's cache. A project without one gets a
 ``.venv``. Each project keeps its own environment: the Poetry subprocesses
 ignore the venv or Conda environment that the caller has activated. The second
 run installs nothing and downloads no model file.
-Run --models or --tts-package with the application's Python environment: the
-verified Qwen wheel is installed there with pip --no-deps, without its demo UI.
-Its manifest revision is the SHA-1 of the wheel, not an upstream Git revision.
-Successful wheel installs are recorded separately in packages.installed.json
-under APP_RUNTIME_DIR by ``app.runtime.prepare.write_package_record``, including
-the Python environment used for installation. ``--force`` downloads the runtime
-files and the inference wheel again; a model file is replaced when it fails its
+``--force`` downloads the runtime files again; a model file is replaced when it fails its
 size or hash, so delete one to fetch it again.
 """
 
@@ -222,33 +215,6 @@ def install(lock: dict, root: Path, *, force: bool) -> list[str]:
         prepared.append(item["id"])
         print(f"installed {item['id']} {item['version']} at {installed}")
     return prepared
-
-
-def install_tts_package(lock: dict, root: Path, *, force: bool) -> list[str]:
-    app_error, models, prepare = app_modules()
-    item = next(item for item in lock["items"] if item["id"] == "package-qwen-tts")
-    entry = select_file(item, host_os(), host_arch())
-    from app.runtime import archive
-    from app.runtime.lock import relative_install_path
-
-    wheel = root.joinpath(*relative_install_path(item).parts, *archive.safe_parts(entry["file"]))
-    if force:
-        wheel.unlink(missing_ok=True)
-    try:
-        models.fetch_locked_file(
-            entry, wheel, staging=root / ".tmp", cancel=NeverCancelled()
-        )
-    except app_error as error:
-        raise SystemExit(f"wheel download failed: {error.code} {error.detail}") from error
-    subprocess.run(
-        [
-            sys.executable, "-m", "pip", "install", "--no-deps", "--no-index",
-            "--force-reinstall", "--disable-pip-version-check", str(wheel),
-        ],
-        check=True,
-    )
-    prepare.write_package_record(root, item, entry)
-    return [item["id"]]
 
 
 def poetry_command() -> list[str]:
@@ -507,22 +473,17 @@ def main(argv: list[str] | None = None) -> int:
         help="install both Poetry environments and download and verify model files",
     )
     parser.add_argument(
-        "--tts-package", action="store_true", help="install the inference wheel only"
-    )
-    parser.add_argument(
         "--force",
         action="store_true",
-        help="download the runtime files and the inference wheel again even when verified",
+        help="download the runtime files again even when verified",
     )
     args = parser.parse_args(argv)
-    if not (args.runtime or args.models or args.tts_package):
-        parser.error("pass --runtime, --models or --tts-package")
+    if not (args.runtime or args.models):
+        parser.error("pass --runtime or --models")
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
     prepared = []
     if args.runtime:
         prepared.extend(install(lock, runtime_root(), force=args.force))
-    if args.models or args.tts_package:
-        prepared.extend(install_tts_package(lock, runtime_root(), force=args.force))
     if args.models:
         prepared.extend(install_environments())
         prepared.extend(install_models(lock, model_root()))

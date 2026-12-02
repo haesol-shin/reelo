@@ -86,8 +86,7 @@ def test_speech_items_shipped_lock_entries_fit_every_host(host: tuple[str, str])
         if item["id"].startswith(("model-", "package-"))
     ]
     assert {item["id"] for item in items} == {
-        "package-qwen-tts",
-        "model-tts-qwen3-0.6b",
+        "model-tts-supertonic-3",
         "model-align-ko",
         "model-align-en",
         "model-asr-small",
