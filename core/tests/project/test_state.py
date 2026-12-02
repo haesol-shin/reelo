@@ -36,7 +36,7 @@ from app.storage.projects import SqliteProjectStore
 from app.storage.sqlite import Database
 from tests.conftest import FIXTURES, load_json
 
-ENGINE_ID = "qwen3-tts-0.6b"
+ENGINE_ID = "supertonic-3"
 """The engine the dev and release profiles bind (`providers.adapters.tts`)."""
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "app" / "plugins"
@@ -119,6 +119,8 @@ def test_4_default_voice_is_speakable_by_the_engine_each_profile_binds(
     voice = catalog.get("voice", settings.audio.voice.id)
     assert voice.engine_id == engine
     assert language.value in [value.value for value in voice.languages]
+    if engine == ENGINE_ID:
+        assert voice.id == "supertonic_m1"
 
 
 def test_4_service_defaults_follow_the_engine_of_the_tts_adapter(
@@ -127,11 +129,11 @@ def test_4_service_defaults_follow_the_engine_of_the_tts_adapter(
     deps = SimpleNamespace(
         project_store=service.projects,
         catalog=catalog,
-        tts=SimpleNamespace(info=lambda: TtsEngineInfo(ENGINE_ID, "0" * 64, 24000, ("ko", "en"))),
+        tts=SimpleNamespace(info=lambda: TtsEngineInfo(ENGINE_ID, "0" * 64, 44100, ("ko", "en"))),
     )
     bound = project_create(None, deps)  # type: ignore[arg-type]
     project = bound.create_project(CreateProjectRequest(title=None, language=Language.ko))
-    assert project.defaults.audio.voice.id == "sohee_ko"
+    assert project.defaults.audio.voice.id == "supertonic_m1"
 
 
 def test_4_new_video_copies_project_defaults(service: ProjectService) -> None:

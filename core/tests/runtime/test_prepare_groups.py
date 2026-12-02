@@ -16,7 +16,7 @@ from app.jobs import CancelFlag
 from app.ports import AppError, Cancelled
 from app.runtime import fsutil
 from app.runtime.lock import host_platform
-from app.runtime.models import GROUP_ORDER
+from app.runtime.models import GROUP_ORDER, GROUP_PACKAGES
 from app.runtime.setup import RETRY_DELAYS_S, RuntimeSetup, pause
 from app.schemas.api import PrepareErrorCode, PrepareGroupState
 from app.schemas.common import PERSONAL_OWNER_ID
@@ -32,7 +32,7 @@ from tests.runtime.support import (
 )
 
 BLOBS = {
-    "model-tts-qwen3-0.6b": {"tts.bin": noise(3_000, "tts"), "tts.json": b"{}"},
+    "model-tts-supertonic-3": {"tts.bin": noise(3_000, "tts"), "tts.json": b"{}"},
     "model-align-ko": {"ko.bin": noise(2_000, "ko")},
     "model-nltk-punkt-tab": {"punkt.bin": noise(500, "punkt")},
     "model-asr-small": {"asr.bin": noise(1_500, "asr")},
@@ -277,7 +277,7 @@ def test_21_a_group_job_downloads_its_group_and_reports_progress(
     finished = env.jobs.get(job.id)
     assert finished.state is JobState.succeeded
     assert set(finished.result["prepared"]) >= {  # type: ignore[index]
-        "model-tts-qwen3-0.6b",
+        "model-tts-supertonic-3",
         "model-align-ko",
         "model-nltk-punkt-tab",
     }
@@ -526,11 +526,12 @@ def test_21_a_user_request_queues_a_failed_group_again(
 
 
 def test_21_a_missing_wheel_fails_the_voice_group_with_model_missing(
-    tmp_path: Path, env: Env
+    tmp_path: Path, env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     items = lock_items()
+    monkeypatch.setitem(GROUP_PACKAGES, "voice", ("package-example",))
     wheel = model_item(
-        "package-qwen-tts", "python-wheels/qwen-tts", {"qwen_tts.whl": b"wheel"}
+        "package-example", "python-wheels/example", {"example.whl": b"wheel"}
     )
     items.append(wheel)
     setup, _ = make_setup(tmp_path, env, items)
@@ -538,7 +539,7 @@ def test_21_a_missing_wheel_fails_the_voice_group_with_model_missing(
     run_prepare_jobs(env, setup)
     failed = env.jobs.get(job.id)
     assert failed.error is not None and failed.error.code is JobErrorCode.model_missing
-    assert failed.error.detail["item"] == "package-qwen-tts"
+    assert failed.error.detail["item"] == "package-example"
     assert setup.groups_failed(["voice"]) == {"voice": "model_missing"}
 
 

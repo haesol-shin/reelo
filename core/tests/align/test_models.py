@@ -8,8 +8,8 @@ or a sentence fallback, whichever the synthesis engine's word scores allow. The
 low-score fallback itself is covered without models in test_mapping.py and
 test_adapter.py.
 
-The Qwen engine synthesizes each line once, then closes before the aligner runs,
-so the two torch environments are never loaded at the same time.
+The TTS engine synthesizes each line once, then closes before the aligner runs,
+so the two models are never loaded at the same time.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from app.ports import AppError
 from app.schemas.voice_manifest import VoiceManifest
 from app.settings import Settings
 from app.tools.align.adapter import create as create_aligner
-from app.tools.tts.qwen3_tts_0_6b.adapter import create as create_tts
+from app.tools.tts.supertonic_3.adapter import create as create_tts
 
 pytestmark = [pytest.mark.models, pytest.mark.timeout(1800)]
 
@@ -44,14 +44,14 @@ LINES = (
         "ko",
         "가격은 12,500원이고, 성공률은 97.3퍼센트입니다.",
         "가격은 만 이천오백 원이고, 성공률은 구십칠 점 삼 퍼센트입니다.",
-        "sohee_ko",
+        "supertonic_m1",
     ),
     (
         "E2",
         "en",
         "The price is $12.50.",
         "The price is twelve dollars and fifty cents.",
-        "ryan_en",
+        "supertonic_m1",
     ),
     (
         "K5",
@@ -59,7 +59,7 @@ LINES = (
         "CPU와 GPU의 차이를 알고 있나요? Python API로 WAV 파일을 저장해 보세요.",
         "씨 피 유와 지 피 유의 차이를 알고 있나요? "
         "파이썬 에이 피 아이로 더블유 에이 브이 파일을 저장해 보세요.",
-        "sohee_ko",
+        "supertonic_m1",
     ),
 )
 
