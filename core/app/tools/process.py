@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,6 +71,11 @@ JOB_MEMORY_SLACK = 64 * 1024 * 1024
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 JOB_OBJECT_LIMIT_JOB_MEMORY = 0x200
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+CREATE_SUSPENDED = 0x4
+TH32CS_SNAPTHREAD = 0x4
+THREAD_SUSPEND_RESUME = 0x2
+THREAD_QUERY_LIMITED_INFORMATION = 0x800
+ERROR_NO_MORE_FILES = 18
 
 
 @dataclass(frozen=True)
@@ -230,14 +236,14 @@ class _JobObject:
         ]
         self._kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
         self._kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-        self._handle = self._kernel32.CreateJobObjectW(None, None)
-        if not self._handle:
-            raise ctypes.WinError(ctypes.get_last_error())
         info = self._job_info()
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if memory_limit_bytes is not None:
             info.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY
             info.JobMemoryLimit = memory_limit_bytes
+        self._handle = self._kernel32.CreateJobObjectW(None, None)
+        if not self._handle:
+            raise ctypes.WinError(ctypes.get_last_error())
         if not self._kernel32.SetInformationJobObject(
             self._handle,
             JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -290,6 +296,78 @@ class _JobObject:
         if not self._kernel32.AssignProcessToJobObject(self._handle, int(process._handle)):  # noqa: SLF001
             raise self._ctypes.WinError(self._ctypes.get_last_error())
 
+    def resume(self, process: subprocess.Popen[bytes]) -> None:
+        ctypes = self._ctypes
+        kernel32 = self._kernel32
+        dword = self._wintypes.DWORD
+        kernel32.OpenThread.argtypes = [dword, self._wintypes.BOOL, dword]
+        kernel32.OpenThread.restype = self._wintypes.HANDLE
+        kernel32.ResumeThread.argtypes = [self._wintypes.HANDLE]
+        kernel32.ResumeThread.restype = self._wintypes.DWORD
+        kernel32.GetProcessIdOfThread.argtypes = [self._wintypes.HANDLE]
+        kernel32.GetProcessIdOfThread.restype = dword
+        thread_id = self._primary_thread_id(process.pid)
+        access = THREAD_SUSPEND_RESUME | THREAD_QUERY_LIMITED_INFORMATION
+        thread = kernel32.OpenThread(access, False, thread_id)
+        if not thread:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            # A snapshot thread ID can be reused if the child was terminated.
+            owner = kernel32.GetProcessIdOfThread(thread)
+            if not owner:
+                raise ctypes.WinError(ctypes.get_last_error())
+            if owner != process.pid:
+                raise ProcessLookupError("the suspended process no longer owns its thread")
+            suspend_count = kernel32.ResumeThread(thread)
+            if suspend_count == 0xFFFFFFFF:
+                raise ctypes.WinError(ctypes.get_last_error())
+            if suspend_count != 1:
+                raise OSError(f"unexpected initial thread suspend count: {suspend_count}")
+        finally:
+            kernel32.CloseHandle(thread)
+
+    def _primary_thread_id(self, pid: int) -> int:
+        # Popen closes the original thread handle. The suspended child has
+        # not run yet, so its only thread is the one to resume.
+        ctypes = self._ctypes
+        wintypes = self._wintypes
+        kernel32 = self._kernel32
+
+        class THREADENTRY32(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ThreadID", wintypes.DWORD),
+                ("th32OwnerProcessID", wintypes.DWORD),
+                ("tpBasePri", wintypes.LONG),
+                ("tpDeltaPri", wintypes.LONG),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
+        kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        kernel32.Thread32First.argtypes = kernel32.Thread32Next.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(THREADENTRY32),
+        ]
+        snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)
+        if snapshot == ctypes.c_void_p(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            entry = THREADENTRY32()
+            entry.dwSize = ctypes.sizeof(entry)
+            found = kernel32.Thread32First(snapshot, ctypes.byref(entry))
+            while found:
+                if entry.th32OwnerProcessID == pid:
+                    return entry.th32ThreadID
+                found = kernel32.Thread32Next(snapshot, ctypes.byref(entry))
+            error = ctypes.get_last_error()
+            if error != ERROR_NO_MORE_FILES:
+                raise ctypes.WinError(error)
+            raise ProcessLookupError("the suspended process has no thread to resume")
+        finally:
+            kernel32.CloseHandle(snapshot)
+
     def memory_limit_reached(self) -> bool:
         """True when the peak job memory came within the slack of the limit."""
         if self._memory_limit_bytes is None or not self._handle:
@@ -310,6 +388,38 @@ class _JobObject:
         if self._handle:
             self._kernel32.CloseHandle(self._handle)
             self._handle = None
+
+
+def _start_windows_process(
+    command: list[str], kwargs: dict[str, object], limit: int | None
+) -> tuple[subprocess.Popen[bytes], _JobObject, None]:
+    kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED
+    job = _JobObject(memory_limit_bytes=limit)
+    try:
+        process = subprocess.Popen(command, **kwargs)  # type: ignore[arg-type]
+    except BaseException:
+        job.close()
+        raise
+    try:
+        job.assign(process)
+        job.resume(process)
+    except BaseException as error:
+        # The child might not belong to the Job yet. Explicitly terminate it,
+        # and attempt every cleanup even if an earlier cleanup step fails.
+        process._child_created = False  # noqa: SLF001
+        try:
+            with ExitStack() as cleanup:
+                cleanup.callback(process._handle.Close)  # noqa: SLF001
+                for stream in (process.stdin, process.stdout, process.stderr):
+                    if stream is not None:
+                        cleanup.callback(stream.close)
+                cleanup.callback(process.wait, timeout=KILL_GRACE_S)
+                cleanup.callback(process.kill)
+                job.close()
+        except BaseException as cleanup_error:
+            error.add_note(f"Windows startup cleanup also failed: {cleanup_error!r}")
+        raise
+    return process, job, None
 
 
 def _start_process(
@@ -336,34 +446,16 @@ def _start_process(
         "stdout": subprocess.PIPE,
         "stderr": subprocess.PIPE,
     }
-    job = None
-    if sys.platform == "win32":
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
-    else:
-        kwargs["start_new_session"] = True
     if sys.platform == "win32":
         limit = (
             memory_cap.limit_bytes
             if memory_cap is not None and memory_cap.mechanism == "job_object"
             else None
         )
-        job = _JobObject(memory_limit_bytes=limit)
-    try:
-        process = subprocess.Popen(command, **kwargs)  # type: ignore[arg-type]
-    except BaseException:
-        if job is not None:
-            job.close()
-        raise
-    pgid = None if os.name == "nt" else os.getpgid(process.pid)
-    if job is not None:
-        try:
-            job.assign(process)
-        except OSError:
-            process.kill()
-            process.wait()
-            job.close()
-            raise
-    return process, job, pgid
+        return _start_windows_process(command, kwargs, limit)
+    kwargs["start_new_session"] = True
+    process = subprocess.Popen(command, **kwargs)  # type: ignore[arg-type]
+    return process, None, os.getpgid(process.pid)
 
 
 def _drain(stream, limit: int, overflow: threading.Event) -> tuple[bytes, bool]:  # type: ignore[no-untyped-def]
