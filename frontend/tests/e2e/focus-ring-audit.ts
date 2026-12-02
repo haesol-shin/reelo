@@ -460,9 +460,10 @@ export async function auditFocusRings(
   page: Page,
   findings: FocusFinding[],
   state: string,
-  options: { scope?: string; arrows?: boolean } = {},
+  options: { arrows?: boolean } & ({ scope?: string; popup?: false } | { scope: string; popup: true }) = {},
 ): Promise<void> {
   const { scope, arrows } = options;
+  const popup = options.popup ? page.locator(options.scope).filter({ visible: true }).first() : undefined;
   const seenTabs = new Set<string>();
   const inspected = new Set<string>();
   const report: FocusFinding[] = [];
@@ -513,41 +514,40 @@ export async function auditFocusRings(
     }
   };
 
-  // Keyboard-opened popups can focus the first row and close as soon as Tab
-  // leaves. Keep that genuine focus-visible stop and its roving peers.
-  let keyboardPopup = false;
+  // Some roving widgets focus the container before an arrow enters its rows.
   if (arrows) {
     let initial = await page.evaluate(readStop, { scope, initial: true });
     if (initial?.focusVisible && (initial.role === 'menu' || initial.role === 'listbox')) {
-      keyboardPopup = true;
       await page.keyboard.press('ArrowDown');
       initial = await page.evaluate(readStop, { scope, initial: true });
     }
     if (initial?.focusVisible && Object.hasOwn(ARROWS, initial.role)) await visitWithArrows(initial);
   }
   let empty = 0;
-  let closed = false;
+  let finished = false;
   for (let index = 0; index < TAB_LIMIT; index++) {
     await page.keyboard.press('Tab');
     const stop = await page.evaluate(readStop, { scope });
     if (!stop) {
       // A single stop on the document can be the browser's wrap boundary.
       if (++empty < 2) continue;
-      // Tab out of a scoped popup closes it and drops focus: the walk is done.
-      if (seenTabs.size && (scope === undefined || !keyboardPopup)) record('document', 'Tab traversal lost document focus before finding a cycle');
-      closed = true;
+      // Only a confirmed popup dismissal excuses losing document focus.
+      if ((popup || seenTabs.size) && (popup === undefined || await popup.isVisible())) {
+        record('document', 'Tab traversal lost document focus before finding a cycle');
+      }
+      finished = true;
       break;
     }
     empty = 0;
     if (seenTabs.has(stop.key)) {
-      closed = true;
+      finished = true;
       break;
     }
     seenTabs.add(stop.key);
     await visitWithArrows(stop);
   }
   const traversalFindings: FocusFinding[] = [];
-  if (!closed) traversalFindings.push({ state, control: scope ?? 'document', issue: `Tab traversal did not finish within ${TAB_LIMIT} presses` });
+  if (!finished) traversalFindings.push({ state, control: scope ?? 'document', issue: `Tab traversal did not finish within ${TAB_LIMIT} presses` });
   if (!inspected.size) traversalFindings.push({ state, control: scope ?? 'document', issue: 'Keyboard traversal found no focus stops in scope' });
   else if (!hasFocusVisibleStop) traversalFindings.push({ state, control: scope ?? 'document', issue: 'No in-scope keyboard focus stop matched :focus-visible' });
   findings.push(...traversalFindings, ...report);
