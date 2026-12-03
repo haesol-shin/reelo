@@ -1945,6 +1945,8 @@ export interface components {
             /** Instance */
             instance: string;
             job_id?: components["schemas"]["EntityId"] | null;
+            /** Max Bytes */
+            max_bytes?: number | null;
             /** Message Key */
             message_key: string;
             /** Retryable */

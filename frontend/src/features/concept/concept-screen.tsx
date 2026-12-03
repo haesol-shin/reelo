@@ -17,7 +17,7 @@ import { WaitStatus } from '@/shared/lib/wait-status';
 
 import { attachmentKindOf, linkPolicy, newAttachmentId, validateReferenceUrl } from './attachments';
 import { CARD_GAP, CARD_WIDTH, clampCardText, cardColumns, STORY_CARD_ORDER } from './cards';
-import { catalogStyleName, referenceLinkFailureKey, referenceWaitKey, storyBeatLabel, valueLabel } from './labels';
+import { catalogStyleName, referenceFailureText, referenceWaitKey, storyBeatLabel, valueLabel } from './labels';
 import { cardIdForSettings, SHORT_OPTIONS } from './model';
 import { storyPicture, storyPictureSrcSet, stylePicture, stylePictureSrcSet } from './pictures';
 import {
@@ -79,8 +79,8 @@ function DialogWindow({ title, children, initialFocus, locked = false, testId, o
   );
 }
 
-function Modal({ title, children, actions, onClose }: {
-  title: string; children: ReactNode; actions?: ReactNode; onClose: () => void;
+function Modal({ title, children, actions, closeLabel, onClose }: {
+  title: string; children: ReactNode; actions?: ReactNode; closeLabel?: string; onClose: () => void;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const { t } = useLocale();
@@ -90,7 +90,7 @@ function Modal({ title, children, actions, onClose }: {
         <h2 className="concept-dialog__title">{title}</h2>
         {children}
         <div className="concept-dialog__actions">
-          <Button ref={cancel} variant="secondary" onClick={onClose}>{t('concept.cancel')}</Button>
+          <Button ref={cancel} variant="secondary" onClick={onClose}>{closeLabel ?? t('concept.cancel')}</Button>
           {actions}
         </div>
       </div>
@@ -468,7 +468,7 @@ function ReferenceEntry({ onClose, onDone }: { onClose: () => void; onDone: () =
   const [consent, setConsent] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [analysisError, setAnalysisError] = useState<string>();
+  const [analysisError, setAnalysisError] = useState<{ key: string; vars?: Record<string, number> }>();
   const checked = validateReferenceUrl(link);
   const ready = file !== null || (policy.enabled && checked.ok && (!policy.consentRequired || consent));
   // The disabled start button says what is missing, in the order the user fills the window.
@@ -525,9 +525,7 @@ function ReferenceEntry({ onClose, onDone }: { onClose: () => void; onDone: () =
       await analyzeConceptReference(attachment);
       onDone();
     } catch (error) {
-      setAnalysisError(attachment.kind === 'link'
-        ? referenceLinkFailureKey(error) ?? 'concept.error.jobFailed'
-        : 'concept.error.jobFailed');
+      setAnalysisError(referenceFailureText(error, attachment.kind));
     } finally {
       setBusy(false);
     }
@@ -604,7 +602,7 @@ function ReferenceEntry({ onClose, onDone }: { onClose: () => void; onDone: () =
           ) : null}
         </div>
         {conceptApiIsMock() ? <p className="concept-reference-form__note">{t('concept.mockNotice')}</p> : null}
-        {analysisError === undefined ? null : <p role="alert">{t(analysisError)}</p>}
+        {analysisError === undefined ? null : <p role="alert">{t(analysisError.key, analysisError.vars)}</p>}
         <footer className="concept-reference-form__actions">
           {busy || ready ? null : <p className="concept-reference-form__note" data-testid="reference-start-reason">{t(startReasonKey)}</p>}
           {busy ? <p className="concept-reference-form__note" data-testid="reference-cancel-reason">{t('concept.reference.waitCancel')}</p> : null}
@@ -674,7 +672,10 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
     setPlanOrigin(getConceptSnapshot()?.pending != null ? from : null);
     setEntry(null);
   };
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<{
+    pending: boolean;
+    error: string | null;
+  } | null>(null);
   const styleEntry = useConceptStyleEntry();
   // A stale count from an earlier visit must not open the window; only a new ask does.
   const seenStyleEntry = useRef(styleEntry);
@@ -805,7 +806,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
           </Button>
         </div>}
         {snapshot.readNotice === null ? null : <p role="status">{t(snapshot.readNotice)}</p>}
-        {snapshot.error === null || snapshot.pending !== null ? null : <div role="alert" className="concept-review">
+        {snapshot.error === null || snapshot.pending !== null || confirming?.error === snapshot.error ? null : <div role="alert" className="concept-review">
           <p>{snapshot.error.startsWith('concept.') ? t(snapshot.error) : snapshot.error}</p>
           {snapshot.error === 'concept.error.catalog' ? (
             <Button variant="ghost" disabled={snapshot.loading} onClick={() => void reloadConceptCatalog()}>
@@ -915,7 +916,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
         {snapshot.canUndo ? <Button variant="ghost" disabled={snapshot.busy} onClick={undoConcept}>{t('concept.undo')}</Button> : null}
         <Button disabled={frozen || readingDraft || snapshot.pending !== null}
           aria-describedby={confirmBlocked === null ? undefined : 'concept-confirm-note'}
-          onClick={() => setConfirming(true)}>{t('concept.confirm')}</Button>
+          onClick={() => setConfirming({ pending: false, error: null })}>{t('concept.confirm')}</Button>
       </footer>}
       {entry === 'reference' ? <ReferenceEntry onClose={() => setEntry(null)} onDone={() => finishEntry('reference')} /> : null}
       {entry === 'style' ? <StyleEntry onClose={() => setEntry(null)} onDone={() => finishEntry('style')} ComposerComponent={ComposerComponent} /> : null}
@@ -923,17 +924,35 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
         ? <PlanWindow plan={snapshot.pending} catalog={catalog} busy={snapshot.busy}
           error={snapshot.error === 'concept.error.catalog' ? null : snapshot.error} origin={planOrigin}
           unsupported={[...new Set([...snapshot.pending.unsupported, ...snapshot.unsupported])]} /> : null}
-      {confirming ? <Modal title={t('concept.confirm.title')} onClose={() => setConfirming(false)}
-        actions={<Button disabled={frozen || readingDraft || snapshot.pending !== null} onClick={() => void confirmConcept().then((scriptRebuilt) => {
-          setConfirming(false);
-          onConfirmed?.(scriptRebuilt);
-        }, () => undefined)}>{t('concept.confirm')}</Button>}>
+      {confirming !== null ? <Modal title={t('concept.confirm.title')}
+        closeLabel={confirming.pending ? t('concept.confirm.close') : undefined}
+        onClose={() => setConfirming(null)}
+        actions={<Button disabled={confirming.pending || frozen || readingDraft || snapshot.pending !== null} onClick={() => {
+          const attempt = { pending: true, error: null };
+          setConfirming(attempt);
+          void confirmConcept().then((scriptRebuilt) => {
+            setConfirming(null);
+            onConfirmed?.(scriptRebuilt);
+          }, (failure: unknown) => {
+            const error = failure instanceof Error && failure.message.startsWith('concept.')
+              ? failure.message : 'concept.error.saveFailed';
+            setConfirming((previous) => previous === attempt
+              ? { pending: false, error }
+              : previous);
+          });
+        }}>{t('concept.confirm')}</Button>}>
         <p className="concept-dialog__help">{t('concept.confirm.help')}</p>
         <dl className="concept-dialog__values">
           <div><dt>{t('concept.story')}</dt><dd>{storyBeats != null && settings.origins[STORY_BEATS] === 'reference' ? `${story} · ${t('concept.confirm.fromReference')}` : story}</dd></div>
           <div><dt>{t('concept.style')}</dt><dd>{catalogStyleName(catalog, settings.visual.art_style, language) ?? valueLabel(settings.visual.art_style, t)}</dd></div>
           <div><dt>{t('concept.character')}</dt><dd>{valueLabel(settings.visual.character?.slots.body, t)}</dd></div>
         </dl>
+        {confirming.pending ? <div data-slot="concept-confirm-wait">
+          <WaitStatus>{t('concept.confirm.waiting')}</WaitStatus>
+          <p className="concept-dialog__help">{t('concept.confirm.waitingNote')}</p>
+        </div> : null}
+        {confirming.error === null ? null
+          : <p role="alert">{t(confirming.error)}</p>}
       </Modal> : null}
     </section>
   );

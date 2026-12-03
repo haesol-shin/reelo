@@ -29,7 +29,7 @@ from app.schemas.preset import Preset
 from app.schemas.settings import CaptionPlace, CaptionPosition
 from app.schemas.style_manifest import StyleManifest
 from app.schemas.template_manifest import TemplateManifest
-from app.schemas.video import RevisionInfo, Video, VideoBuild
+from app.schemas.video import MAX_DRAFT_MESSAGE_CHARS, RevisionInfo, Video, VideoBuild
 from app.schemas.voice_manifest import VoiceManifest
 
 
@@ -121,6 +121,7 @@ class Problem(ContractModel):
     job_id: EntityId | None = None
     found: int | None = None
     supported: int | None = None
+    max_bytes: Annotated[int, Field(ge=1)] | None = None
 
 
 class BaseRevision(ContractModel):
@@ -331,7 +332,7 @@ class CreateVideoRequest(ContractModel):
 
 class DraftRequest(ContractModel):
     base_revision: Annotated[int, Field(ge=1)]
-    message: Annotated[str, Field(min_length=1, max_length=2000)]
+    message: Annotated[str, Field(min_length=1, max_length=MAX_DRAFT_MESSAGE_CHARS)]
     card_id: CatalogId | None
 
 

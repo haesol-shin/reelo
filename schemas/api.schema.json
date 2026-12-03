@@ -2740,6 +2740,19 @@
           ],
           "default": null
         },
+        "max_bytes": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Bytes"
+        },
         "message_key": {
           "pattern": "^error\\.[a-z_.]+$",
           "title": "Message Key",
@@ -4181,7 +4194,7 @@
           "$ref": "#/$defs/VideoStage"
         },
         "topic": {
-          "maxLength": 500,
+          "maxLength": 2000,
           "title": "Topic",
           "type": "string"
         }

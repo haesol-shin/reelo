@@ -297,7 +297,10 @@ async def upload_reference(
             while chunk := await file.read(1024 * 1024):
                 total += len(chunk)
                 if total > app.settings.app.uploads.reference_max_bytes:
-                    raise AppError("payload_too_large")
+                    raise AppError(
+                        "payload_too_large",
+                        detail={"max_bytes": app.settings.app.uploads.reference_max_bytes},
+                    )
                 staged.write(chunk)
                 digest.update(chunk)
             if not total:

@@ -344,7 +344,8 @@ def test_upload_limit_stops_a_streaming_multipart_body(
                 "Idempotency-Key": key,
             },
         )
-        assert_problem(response, 413, "payload_too_large")
+        problem = assert_problem(response, 413, "payload_too_large")
+        assert problem["max_bytes"] == 1024
         assert calls == []
 
         accepted = env.client.post(

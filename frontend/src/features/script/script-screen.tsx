@@ -219,10 +219,16 @@ export function ScriptScreen({
         aria-label={t('script.title')}
         className="script-screen"
       >
-        {draftState === 'failed' || (draftState === 'ready' && loadFailed) ? (
-          <p role="alert" className="script-message">
-            {t('script.error.load')}
-          </p>
+        {loadFailed ? (
+          <div role="alert" className="script-message">
+            <p>{t('script.error.load')}</p>
+            <Button
+              variant="secondary"
+              onClick={() => void ensureScript(language, { id: videoId, topic, script: userScript }, serverVideoId)}
+            >
+              {t('script.reload')}
+            </Button>
+          </div>
         ) : (
           <div className="script-opening">
             <WaitStatus>{t(writing || draftState === 'pending' ? 'script.writing' : 'script.loading')}</WaitStatus>

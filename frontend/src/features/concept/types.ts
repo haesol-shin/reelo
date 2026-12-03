@@ -77,6 +77,8 @@ export interface ConceptJob {
   /** The current phase of an active reference job, reported by the server. */
   referencePhase?: 'receiving' | 'analyzing';
   result?: ConceptResult;
+  /** Why a failed job failed, as the server reported it. */
+  failure?: { code: string; reason?: string; limit?: number };
 }
 
 /** One settings path the draft or a chat changed, with the mark's change count. */

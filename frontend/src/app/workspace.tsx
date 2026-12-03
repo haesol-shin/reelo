@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   ApiProblemError,
+  RevisionConflictError,
   createProject,
   createVideo,
   messageKeyOf,
@@ -10,7 +11,15 @@ import {
   type Language,
   type Preset,
 } from '@/shared/api/client';
-import { attachConceptExtras, beginConcept, reloadConcept, resumeConcept, setConceptDraftQueued } from '@/features/concept/store';
+import {
+  attachConceptExtras,
+  beginConcept,
+  getConceptSnapshot,
+  reloadConcept,
+  resumeConcept,
+  setConceptDraftQueued,
+  useConcept,
+} from '@/features/concept/store';
 import type { Attachment } from '@/features/concept/types';
 import { resetRememberedScene } from '@/features/edit/edit-context';
 import { clearSceneConfirmRequest, requestSceneConfirm } from '@/features/edit/scene-confirm-request';
@@ -31,6 +40,7 @@ import { ScriptRoute } from './routes/script';
 import { AppShell } from './shell/app-shell';
 import { PlaceholderComposer } from './shell/composer';
 import { JobAnnouncer, JobBanner, JobStatusShort } from './shell/job-banner';
+import { draftStateOf } from './shell/draft-state';
 import { readLatestProjectVideo, savedStage } from './shell/saved-project';
 import { DEFAULT_LANGUAGE, type CardPick, type View } from './shell/shell-config';
 
@@ -96,7 +106,11 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
   } | null>(null);
   const sessionSeq = useRef(0);
   const resumeRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => resumeRequest.current?.abort(), []);
+  const retryRequest = useRef<{ videoId: string } | null>(null);
+  useEffect(() => () => {
+    resumeRequest.current?.abort();
+    retryRequest.current = null;
+  }, []);
   const pendingExtras = useRef<Attachment[]>([]);
   const [jobId, setJobId] = useState<string | null>(null);
   // The concept reload after a finished draft lands after the job state; the
@@ -105,17 +119,31 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
   const [draft, setDraft] = useState('');
   const [card, setCard] = useState<CardPick | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [actionErrorKey, setActionErrorKey] = useState<string | null>(null);
   // When the profile uses the user's own key an `llm_auth` failure asks for the key again on the first screen; other profiles keep the header notice.
   const [authFailureKey, setAuthFailureKey] = useState<string | null>(null);
+  const concept = useConcept();
   const job = useJob(jobId);
   const draftJob = job.job?.id === jobId ? job.job : null;
+  const conceptIsOpen = view === 'concept' && video !== null && concept?.document.id === video.id;
+  const unconfirmedConcept = conceptIsOpen && !concept.document.confirmed;
+  const canRetryDraft = unconfirmedConcept && concept.document.topic.trim() !== '';
   const serverScriptVideoId = import.meta.env.VITE_API_MODE === 'mock' ? null : video?.id ?? null;
-  const draftState = serverScriptVideoId === null || jobId === null
-    ? 'ready'
-    : draftJob?.state === 'succeeded'
-      ? draftJob.result?.status === 'applied' ? 'ready' : 'failed'
-      : draftJob?.state === 'failed' || draftJob?.state === 'cancelled' ? 'failed' : 'pending';
+  const draftState = draftStateOf(serverScriptVideoId !== null, jobId, draftJob);
+
+  const discardDraftRetry = useCallback(() => {
+    const attempt = retryRequest.current;
+    if (attempt === null) return;
+    retryRequest.current = null;
+    setConceptDraftQueued(attempt.videoId, false);
+    setRetrying(false);
+  }, []);
+
+  const openStage = useCallback((stage: View) => {
+    if (stage !== 'concept') discardDraftRetry();
+    setView(stage);
+  }, [discardDraftRetry]);
 
   /**
    * One sentence starts a video: a project holds it, the video is the unit the
@@ -177,7 +205,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
       ) {
         setAuthFailureKey(error.messageKey);
       } else {
-        setActionErrorKey(messageKeyOf(error));
+        setActionErrorKey(`errors.${messageKeyOf(error)}`);
       }
     } finally {
       setSubmitting(false);
@@ -187,51 +215,103 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
   const draftWritten = draftJob?.state === 'succeeded' ? draftJob.id : null;
   const draftApplied = draftJob?.result?.status === 'applied';
   const openVideoId = video?.id ?? null;
+  const openVideoSession = video?.scriptSessionId ?? null;
   const draftFailed = draftJob?.state === 'failed' || draftJob?.state === 'cancelled';
   useEffect(() => {
     if (openVideoId !== null && draftFailed) setConceptDraftQueued(openVideoId, false);
-  }, [openVideoId, draftFailed]);
+  }, [openVideoId, openVideoSession, draftFailed]);
   // The draft job writes the concept values, so the screen reads the video
   // again before it starts the files and links held back at the start.
   useEffect(() => {
-    if (draftWritten === null || openVideoId === null) return;
+    if (draftWritten === null || openVideoId === null || getConceptSnapshot()?.document.confirmed) return;
+    const sequence = sessionSeq.current;
     const extras = pendingExtras.current;
     pendingExtras.current = [];
     let cancelled = false;
+    const ownsRead = () => !cancelled && sessionSeq.current === sequence &&
+      getConceptSnapshot()?.document.id === openVideoId;
     void reloadConcept(openVideoId, draftApplied)
       .then((ok) => {
-        if (!cancelled) setDraftRead(ok ? 'done' : 'failed');
+        if (ownsRead()) setDraftRead(ok ? 'done' : 'failed');
       })
       .catch(() => {
-        if (!cancelled) setDraftRead('failed');
+        if (ownsRead()) setDraftRead('failed');
       })
       .finally(() => {
         // The reply state is settled above; the held files and links start on
         // their own so a slow upload never keeps the first reply waiting.
-        if (!cancelled) void attachConceptExtras(extras).catch(() => undefined);
+        if (ownsRead()) {
+          void attachConceptExtras(extras).catch(() => undefined);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [draftApplied, draftWritten, openVideoId]);
+  }, [draftApplied, draftWritten, openVideoId, openVideoSession]);
 
   // The job started with no usable key: back to the first screen with the
   // sentence the user typed, so the key can be replaced and the sentence sent again.
   // Only where the key block renders; dev on the CLI and an unread runtime keep the job banner.
   const authFailed =
-    runtimeHead.llmKey.ownKey && draftJob?.state === 'failed' && draftJob.error?.code === 'llm_auth';
+    canRetryDraft && runtimeHead.llmKey.ownKey && draftJob?.state === 'failed' && draftJob.error?.code === 'llm_auth';
   const typedSentence = video?.topic ?? null;
   useEffect(() => {
     if (!authFailed || typedSentence === null) return;
+    discardDraftRetry();
+    sessionSeq.current += 1;
     setView('first');
     setVideo(null);
     setJobId(null);
     setDraft(typedSentence);
     setAuthFailureKey('error.llm_auth_required');
-  }, [authFailed, typedSentence]);
+  }, [authFailed, discardDraftRetry, typedSentence]);
+
+  // Match the active concept, not just the video ID: opening the same video again starts a new session.
+  const retryDraft = async () => {
+    const current = getConceptSnapshot();
+    if (!canRetryDraft || !draftFailed || current === null || current.document.id !== video?.id ||
+        current.document.confirmed || current.busy || resumeRequest.current !== null ||
+        retryRequest.current !== null) return;
+    const { id, revision, topic, settings } = current.document;
+    const attempt = { videoId: id };
+    retryRequest.current = attempt;
+    const isCurrent = () => retryRequest.current === attempt && getConceptSnapshot()?.document.id === id;
+    setRetrying(true);
+    setActionErrorKey(null);
+    // While the POST is in flight, confirmation must wait just as it does for an accepted draft.
+    setConceptDraftQueued(id, true);
+    try {
+      const started = await submitDraft(id, {
+        base_revision: revision,
+        message: topic,
+        card_id: settings.origins['/format/card_id'] === 'user' ? settings.format.card_id ?? null : null,
+      });
+      if (!isCurrent() || getConceptSnapshot()?.document.confirmed) return;
+      setDraftRead('waiting');
+      setJobId(started.id);
+    } catch (error) {
+      if (!isCurrent() || getConceptSnapshot()?.document.confirmed) return;
+      setConceptDraftQueued(id, false);
+      if (error instanceof RevisionConflictError) {
+        const reloaded = await reloadConcept(id);
+        if (isCurrent()) {
+          setActionErrorKey(reloaded ? `errors.${error.messageKey}` : 'shell.job.retryReloadFailed');
+        }
+      } else {
+        setActionErrorKey(`errors.${messageKeyOf(error)}`);
+      }
+    } finally {
+      if (retryRequest.current === attempt) {
+        retryRequest.current = null;
+        setRetrying(false);
+      }
+    }
+  };
 
   const openNewVideo = () => {
     resumeRequest.current?.abort();
+    discardDraftRetry();
+    sessionSeq.current += 1;
     setView('first');
     setVideo(null);
     setJobId(null);
@@ -253,7 +333,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
       const saved = await readLatestProjectVideo(projectId, signal);
       if (signal.aborted) return;
       if (saved === null) {
-        setActionErrorKey('error.not_found');
+        setActionErrorKey('errors.error.not_found');
         return;
       }
       const head = saved.video;
@@ -265,10 +345,12 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
       if (signal.aborted) return;
       await resumeConcept(head.id, signal);
       if (signal.aborted) return;
+      discardDraftRetry();
       clearSceneConfirmRequest();
-      if (openDraft !== null) setConceptDraftQueued(head.id, true);
+      const draftActive = openDraft?.state === 'queued' || openDraft?.state === 'running' || openDraft?.state === 'cancelling';
+      if (draftActive) setConceptDraftQueued(head.id, true);
       setJobId(openDraft?.id ?? null);
-      setDraftRead(openDraft === null ? 'idle' : 'waiting');
+      setDraftRead(draftActive ? 'waiting' : 'idle');
       pendingExtras.current = [];
       setAuthFailureKey(null);
       sessionSeq.current += 1;
@@ -282,7 +364,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
       if (stage === 'export') openResultCard(head.id);
       setView(stage);
     } catch (error) {
-      if (!signal.aborted) setActionErrorKey(messageKeyOf(error));
+      if (!signal.aborted) setActionErrorKey(`errors.${messageKeyOf(error)}`);
     } finally {
       if (resumeRequest.current === controller) resumeRequest.current = null;
     }
@@ -319,14 +401,20 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
           onDismiss={() => setActionErrorKey(null)}
           dismissLabel={t('shell.notice.dismiss')}
         >
-          {t(`errors.${actionErrorKey}`)}
+          {t(actionErrorKey)}
         </HeaderNotice>
       )}
-      {job.failureKey === null ? null : (
+      {!unconfirmedConcept || jobId === null || job.failureKey === null || (job.job !== null && draftJob === null) ? null : (
         <HeaderNotice tone="error">{t(`errors.${job.failureKey}`)}</HeaderNotice>
       )}
       {/* A finished job leaves the line to the announcer, so the faces keep their place under the top bar. */}
-      {job.job === null || job.job.state === 'succeeded' ? null : <JobBanner job={job.job} />}
+      {!unconfirmedConcept || draftJob === null || draftJob.state === 'succeeded' ? null : (
+        <JobBanner
+          job={draftJob}
+          onRetry={canRetryDraft ? () => void retryDraft() : undefined}
+          retrying={retrying || concept.busy}
+        />
+      )}
     </div>
   );
 
@@ -338,14 +426,14 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
       brand={displayName}
       onNewVideo={openNewVideo}
       onOpenProject={(projectId) => void openSavedProject(projectId)}
-      onStage={setView}
+      onStage={openStage}
       draftWaiting={draftJob === null ? jobId !== null : (
         draftJob.state === 'queued' || draftJob.state === 'running' || draftJob.state === 'cancelling' ||
         (draftJob.state === 'succeeded' && draftRead === 'waiting')
       )}
       header={header}
-      jobStatus={job.job === null ? null : <JobStatusShort job={job.job} />}
-      announcer={<JobAnnouncer job={job.job} />}
+      jobStatus={!unconfirmedConcept || draftJob === null ? null : <JobStatusShort job={draftJob} />}
+      announcer={<JobAnnouncer job={unconfirmedConcept ? draftJob : null} />}
       composer={
         view === 'first' ? null : (
           <PlaceholderComposer
@@ -371,8 +459,11 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
           onSubmit={(_text, attachments, options) => void startFromSentence(attachments, options)}
         />
       ) : view === 'concept' ? (
-        <ConceptRoute onNext={(scriptRebuilt) => {
-          if (scriptRebuilt && video !== null) {
+        <ConceptRoute key={video?.scriptSessionId} onNext={(scriptRebuilt) => {
+          if (video === null || video.scriptSessionId !== `${video.id}#${sessionSeq.current}` ||
+              getConceptSnapshot()?.document.id !== video.id) return;
+          discardDraftRetry();
+          if (scriptRebuilt) {
             sessionSeq.current += 1;
             // The rebuilt draft is the chosen story; the typed sentence must not overwrite its first line.
             setVideo({ ...video, script: null, scriptSessionId: `${video.id}#${sessionSeq.current}` });

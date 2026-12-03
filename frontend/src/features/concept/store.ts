@@ -66,6 +66,7 @@ const ERROR_JOB = 'concept.error.jobFailed';
 const ERROR_NO_SESSION = 'concept.error.noSession';
 const ERROR_BUSY = 'concept.error.busy';
 const ERROR_SAVE = 'concept.error.saveFailed';
+const ERROR_REWRITE = 'concept.error.rewriteFailed';
 const ERROR_STYLE_ATTACHMENT = 'concept.error.styleAttachment';
 
 /** Errors that leave the plan proposed, so its window offers another try. */
@@ -523,6 +524,9 @@ function sendError(error: unknown, fallback: string): string {
     }
     if (error.code === 'not_found') {
       return ERROR_NO_SESSION;
+    }
+    if (error.code === 'script_invalid') {
+      return ERROR_REWRITE;
     }
   }
   return fallback;
@@ -1235,9 +1239,10 @@ export async function confirmConcept(): Promise<boolean> {
     try {
       await saveSelections(session);
     } catch (error) {
-      setError(session, sendError(error, ERROR_SAVE));
+      const key = sendError(error, ERROR_SAVE);
+      setError(session, key);
       emit();
-      throw error;
+      throw new Error(key, { cause: error });
     } finally {
       session.busy = Math.max(0, session.busy - 1);
       emit();
@@ -1291,11 +1296,12 @@ export async function confirmConcept(): Promise<boolean> {
     emit();
     return confirmed.scriptRebuilt === true;
   } catch (error) {
+    const key = sendError(error, ERROR_SAVE);
     if (sessions.get(session.document.id) === session) {
-      setError(session, sendError(error, ERROR_SAVE));
+      setError(session, key);
       emit();
     }
-    throw error;
+    throw new Error(key, { cause: error });
   } finally {
     session.busy = Math.max(0, session.busy - 1);
     emit();
@@ -1507,9 +1513,13 @@ async function runJob(
   if (job.state !== 'succeeded') {
     setError(session, ERROR_JOB);
     emit();
-    // The server's reason rides on the error, so a caller can say why the job failed.
-    const reason = job.result?.unsupported.find((entry) => entry.startsWith('error.'));
-    throw new ConceptApiError(reason === undefined ? 'job_failed' : reason.slice('error.'.length), 0, ERROR_JOB);
+    const failure = job.failure;
+    throw new ConceptApiError(
+      failure?.code ?? 'job_failed',
+      0,
+      ERROR_JOB,
+      failure,
+    );
   }
   if (job.kind === 'style') {
     try {

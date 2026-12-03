@@ -151,12 +151,18 @@ export const ORIGIN_PATHS = [
 export class ConceptApiError extends Error {
   readonly code: string;
   readonly status: number;
+  /** The server's `detail.reason` of a failed job, such as `too_long`. */
+  readonly reason?: string;
+  /** The limit the server named: bytes for `payload_too_large`, milliseconds for a `too_long` job. */
+  readonly limit?: number;
 
-  constructor(code: string, status: number, message: string) {
+  constructor(code: string, status: number, message: string, extra: { reason?: string; limit?: number } = {}) {
     super(message);
     this.name = 'ConceptApiError';
     this.code = code;
     this.status = status;
+    this.reason = extra.reason;
+    this.limit = extra.limit;
   }
 }
 
@@ -741,13 +747,9 @@ export class MockConceptApi implements ConceptApi {
       if (reference !== undefined) job.result.reference = reference === null ? null : { ...reference, palette: [...reference.palette] };
     } catch (error) {
       job.state = 'failed';
-      job.result = {
-        plan: null,
-        notes: [],
-        unsupported: [
-          error instanceof ConceptApiError ? `error.${error.code}` : error instanceof Error ? error.message : 'Job failed',
-        ],
-      };
+      job.failure = error instanceof ConceptApiError
+        ? { code: error.code, reason: error.reason, limit: error.limit }
+        : { code: 'job_failed' };
     }
     return Promise.resolve(cloneJob(job));
   }

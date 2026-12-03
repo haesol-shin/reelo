@@ -352,14 +352,19 @@ class ReferenceService:
         info = self._probe(source, link=link)
         duration = info.duration_ms or 0
         with ctx.stage(Stage.ref_frames):
-            frames = self.media.extract_frames(
-                source,
-                every_ms=max(MIN_EVERY_MS, math.ceil(duration / SAMPLE_FRAMES)),
-                max_frames=SAMPLE_FRAMES,
-                max_side=FRAME_SIDE,
-                out_dir=work / FRAME_DIR,
-                cancel=cancel,
-            )
+            try:
+                frames = self.media.extract_frames(
+                    source,
+                    every_ms=max(MIN_EVERY_MS, math.ceil(duration / SAMPLE_FRAMES)),
+                    max_frames=SAMPLE_FRAMES,
+                    max_side=FRAME_SIDE,
+                    out_dir=work / FRAME_DIR,
+                    cancel=cancel,
+                )
+            except AppError as error:
+                if error.code in UNDECODABLE:
+                    raise self._invalid(link=link, reason="undecodable") from error
+                raise
             if not frames:
                 raise self._invalid(link=link, reason="no_frames")
             cuts = measure.frame_cuts(frames)
