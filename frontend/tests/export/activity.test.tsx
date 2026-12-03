@@ -174,7 +174,7 @@ test('generation time and distinct rebuilt scenes use job evidence, not unrelate
   const anotherVideo = { ...first, video_id: 'v_test_other_video', result: { rebuilt_scene_ids: ['scene-four'] } };
 
   expect(jobUsageMetrics(videoId, [first, second, preview, anotherVideo]))
-    .toEqual({ durationMs: 12_000, rebuiltCount: 2, tokens: null });
+    .toEqual({ durationMs: 12_000, rebuiltCount: 2 });
 });
 
 test('rebuilt scenes count what the latest run made, not what earlier runs made', () => {
@@ -196,31 +196,6 @@ test('checkpoints do not prove regeneration, but an explicitly empty result prov
   const videoId = 'v_test_unknown_metrics';
   const cached = { ...job('generate', 'succeeded'), video_id: videoId };
   cached.checkpoints = [{ stage: 'clip', scene_id: 'scene-one', line_id: null, artifact_id: 'artifact', digest: '0'.repeat(64) }];
-  expect(jobUsageMetrics(videoId, [cached])).toEqual({ durationMs: null, rebuiltCount: null, tokens: null });
+  expect(jobUsageMetrics(videoId, [cached])).toEqual({ durationMs: null, rebuiltCount: null });
   expect(jobUsageMetrics(videoId, [{ ...cached, result: { rebuilt_scene_ids: [] } }]).rebuiltCount).toBe(0);
-});
-
-test('recorded token zero is a measurement, and missing token counts are unknown', () => {
-  const videoId = 'v_test_token_metrics';
-  const usage = {
-    stage: 'llm_precheck' as const,
-    provider: 'synthetic',
-    model: 'synthetic',
-    effort: null,
-    input_tokens: 0,
-    output_tokens: 14,
-    cache_read_tokens: null,
-    retries: 0,
-    wall_ms: 10,
-  };
-  const precheck = { ...job('precheck', 'succeeded'), video_id: videoId, usage: [usage] };
-  expect(jobUsageMetrics(videoId, [precheck]).tokens).toEqual({ input: 0, output: 14 });
-  expect(jobUsageMetrics(videoId, [{
-    ...precheck,
-    usage: [usage, { ...usage, input_tokens: 3, cache_read_tokens: 7, cache_write_tokens: 11 }],
-  }]).tokens).toEqual({ input: 21, output: 28 });
-  expect(jobUsageMetrics(videoId, [{
-    ...precheck,
-    usage: [usage, { ...usage, input_tokens: null }],
-  }]).tokens).toBeNull();
 });

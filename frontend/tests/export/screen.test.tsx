@@ -6,8 +6,12 @@ import { ApiProblemError } from '@/shared/api/client';
 
 import { builtView, FINAL_ID, job, METRICS, REPORT, renderExport, stubApi, unbuiltView } from './fixtures';
 
-const FACT_LABELS = ['길이', '형식', '자막', '사용량'];
+const FACT_LABELS = ['길이', '형식', '자막', 'AI 사용량'];
 const SCENE_NUMBERS = ['장면 1', '장면 2', '장면 3'];
+const KEEP_NAME = '이 설정 다음 영상에 쓰기';
+const KEPT_NAME = '이 설정 저장됨';
+const PRESET_NOTICE = '다음 영상도 이 설정으로 시작해요.';
+const MP4_NOTICE = 'mp4 파일을 저장했어요. 다운로드 폴더를 확인해 주세요.';
 
 beforeEach(() => {
   window.sessionStorage.clear();
@@ -364,9 +368,9 @@ test('test_10a_the_top_bar_save_is_a_named_primary_button_that_dims_until_the_fi
   expect(ready.getAttribute('data-slot')).toBe('next-action');
 });
 
-test('test_27_an_unknown_cost_and_unknown_tokens_read_unconfirmed', async () => {
+test('test_27_an_unknown_cost_reads_unconfirmed', async () => {
   const api = stubApi({
-    metrics: vi.fn(async () => ({ ...METRICS, input_tokens: null, output_tokens: null, cost_micro_usd: null })),
+    metrics: vi.fn(async () => ({ ...METRICS, cost_micro_usd: null })),
   });
   renderExport(builtView(), api);
   const card = await showUsage();
@@ -374,12 +378,9 @@ test('test_27_an_unknown_cost_and_unknown_tokens_read_unconfirmed', async () => 
   const usage = card.querySelector<HTMLElement>('[data-slot="export-usage"]');
   await waitFor(() => expect(usage?.textContent).toContain('1분 23초'));
   expect(card.querySelector('[data-slot="usage-cost"]')?.textContent).toBe('미확인');
-  const facts = card.querySelector<HTMLElement>('[data-slot="result-facts"]');
-  expect(facts?.textContent).toContain('미확인');
-  expect(facts?.textContent).not.toContain('토큰');
 });
 
-test('test_27_known_usage_shows_time_tokens_cost_and_the_rebuilt_scenes', async () => {
+test('test_27_known_usage_shows_time_cost_and_the_rebuilt_scenes_without_token_counts', async () => {
   const run = job('generate', 'succeeded', { rebuilt_scene_ids: ['s_0scene2000000000000000000'] });
   run.started_at = '2026-11-20T00:00:00Z';
   run.ended_at = '2026-11-20T00:00:12Z';
@@ -393,8 +394,8 @@ test('test_27_known_usage_shows_time_tokens_cost_and_the_rebuilt_scenes', async 
   expect(usage?.textContent).not.toContain('1분 5초');
   expect(usage?.textContent).toContain('$0.01');
   expect(usage?.textContent).toContain('1개');
-  expect(card.querySelector('[data-slot="result-facts"]')?.textContent).toContain('입력 1,240, 출력 680 토큰');
-  expect(usage?.textContent).not.toContain('토큰');
+  expect(card.textContent).not.toContain('토큰');
+  expect(card.textContent).not.toContain('1,240');
 });
 
 test('test_the_usage_button_toggles_details_and_the_same_dialog_can_return_to_edit', async () => {
@@ -438,12 +439,78 @@ test('test_13_saving_for_the_next_video_is_an_explicit_action_that_sends_only_th
 
   fireEvent.click(within(card).getByRole('button', { name: '이 설정 다음 영상에 쓰기' }));
 
-  expect(await screen.findByText('다음 영상도 이 설정으로 시작해요.')).toBeTruthy();
+  expect(await screen.findByText(PRESET_NOTICE)).toBeTruthy();
   expect(api.savePreset).toHaveBeenCalledWith(view.video.project_id, {
     video_id: view.video.id,
     name: view.video.topic,
   });
-  expect(within(card).getByRole('button', { name: '이 설정 다음 영상에 쓰기' })).toBeTruthy();
+  expect(await within(card).findByRole('button', { name: KEPT_NAME })).toBeTruthy();
+});
+
+test('test_13_one_notice_shows_at_a_time_and_a_newer_one_replaces_it', async () => {
+  recordDownloads();
+  renderExport(builtView(), stubApi());
+  const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+
+  fireEvent.click(within(card).getByRole('button', { name: 'mp4 내려받기' }));
+  expect(await screen.findByText(MP4_NOTICE)).toBeTruthy();
+  expect(document.querySelectorAll('.toast-surface')).toHaveLength(1);
+
+  fireEvent.click(within(card).getByRole('button', { name: KEEP_NAME }));
+  expect(await screen.findByText(PRESET_NOTICE)).toBeTruthy();
+  expect(screen.queryByText(MP4_NOTICE)).toBeNull();
+  expect(document.querySelectorAll('.toast-surface')).toHaveLength(1);
+});
+
+test('test_13_the_notice_of_a_top_bar_save_shows_once_when_the_result_window_is_closed', async () => {
+  recordDownloads();
+  renderExport(builtView(), stubApi());
+  await closeCard();
+
+  fireEvent.click(screen.getByRole('button', { name: 'mp4 내려받기' }));
+
+  expect(await screen.findByText(MP4_NOTICE)).toBeTruthy();
+  expect(document.querySelectorAll('.toast-surface')).toHaveLength(1);
+});
+
+test('test_13_the_saved_setting_button_stays_marked_until_the_settings_change', async () => {
+  const view = builtView();
+  const screenView = renderExport(view, stubApi());
+  const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+
+  fireEvent.click(within(card).getByRole('button', { name: KEEP_NAME }));
+
+  const kept = await within(card).findByRole<HTMLButtonElement>('button', { name: KEPT_NAME });
+  expect(kept.disabled).toBe(true);
+  expect(kept.querySelector('svg')).not.toBeNull();
+  expect(within(card).queryByRole('button', { name: KEEP_NAME })).toBeNull();
+
+  const changed = {
+    ...view,
+    video: {
+      ...view.video,
+      settings: { ...view.video.settings, caption: { ...view.video.settings.caption, mode: 'typewriter' as const } },
+    },
+  };
+  screenView.showView(changed);
+  expect(await screen.findByRole('button', { name: KEEP_NAME })).toBeTruthy();
+});
+
+test('test_13_reopening_a_saved_video_does_not_show_the_old_notice_again', async () => {
+  const view = builtView();
+  const api = stubApi();
+  const first = renderExport(view, api);
+  const card = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+  fireEvent.click(within(card).getByRole('button', { name: KEEP_NAME }));
+  expect(await screen.findByText(PRESET_NOTICE)).toBeTruthy();
+
+  first.unmount();
+  renderExport(view, api, { sameSession: true });
+
+  const reopened = await screen.findByRole('dialog', { name: '영상을 다 만들었어요' });
+  expect(await within(reopened).findByRole('button', { name: KEPT_NAME })).toBeTruthy();
+  expect(screen.queryByText(PRESET_NOTICE)).toBeNull();
+  expect(document.querySelectorAll('.toast-surface')).toHaveLength(0);
 });
 
 test('test_13_a_failed_save_for_the_next_video_says_so_and_can_be_tried_again', async () => {

@@ -1,24 +1,31 @@
 import { API_BASE } from '@/shared/api/client';
 import { mockMediaUrl } from '@/shared/api/mock/media';
 
-export type SavedFile = 'mp4' | 'srt';
+/** What the export notice can say: a file went to the downloads folder, or the next-video setting is kept. */
+export type NoticeKind = 'mp4' | 'srt' | 'preset';
 
-/** The last file a save button started; the token tells two saves of the same kind apart. */
-let saved: { kind: SavedFile; token: number } | null = null;
+/** The last thing announced; the token tells two of the same kind apart. */
+let notice: { kind: NoticeKind; token: number } | null = null;
 const listeners = new Set<() => void>();
 
-export function subscribeSaved(listener: () => void): () => void {
+export function subscribeNotice(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-export function readSaved(): { kind: SavedFile; token: number } | null {
-  return saved;
+export function readNotice(): { kind: NoticeKind; token: number } | null {
+  return notice;
 }
 
-/** Starts a file download without leaving the page, and tells the save notice which file went. */
+/** Shows one notice; a new one replaces the one on screen. */
+export function announce(kind: NoticeKind): void {
+  notice = { kind, token: (notice?.token ?? 0) + 1 };
+  for (const listener of listeners) listener();
+}
+
+/** Starts a file download without leaving the page, and announces which file went. */
 export function startDownload(href: string): void {
   const match = /\/download\/(mp4|srt)$/u.exec(href)?.[1];
   const kind = match === 'mp4' || match === 'srt' ? match : undefined;
@@ -34,8 +41,5 @@ export function startDownload(href: string): void {
   link.click();
   link.remove();
 
-  if (kind !== undefined) {
-    saved = { kind, token: (saved?.token ?? 0) + 1 };
-    for (const listener of listeners) listener();
-  }
+  if (kind !== undefined) announce(kind);
 }

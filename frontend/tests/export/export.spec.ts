@@ -127,7 +127,7 @@ eachWidth('test_10a_the_result_card_is_814_wide_and_stacks_the_facts_from_the_to
   await expect(card.getByRole('button', { name: '이 설정 다음 영상에 쓰기' })).toBeVisible();
 
   const labels = await card.locator('dt').allTextContents();
-  expect(labels).toEqual(['길이', '형식', '자막', '사용량']);
+  expect(labels).toEqual(['길이', '형식', '자막', 'AI 사용량']);
 
   const geometry = await card.evaluate((node) => {
     const rect = (selector: string) => node.querySelector(selector)?.getBoundingClientRect();
@@ -170,7 +170,7 @@ eachWidth('test_usage_expands_in_the_result_dialog_and_closing_returns_to_workin
   await expect(card).toBeVisible();
   await expect(usage).toHaveAttribute('aria-expanded', 'true');
   await expect(details.getByRole('heading', { name: '시간과 사용량' })).toBeVisible();
-  await expect(card.getByText('사용량', { exact: true })).toHaveCount(1);
+  await expect(card.getByText('AI 사용량', { exact: true })).toHaveCount(1);
   await expect(card.getByText('토큰', { exact: true })).toHaveCount(0);
   const edges = await card.locator('dd').evaluateAll((values) =>
     values.map((value) => Math.round(value.getBoundingClientRect().left)),

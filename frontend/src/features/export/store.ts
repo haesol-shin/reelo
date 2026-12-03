@@ -3,6 +3,7 @@ import { useLayoutEffect, useSyncExternalStore } from 'react';
 import type { Job, VideoView } from '@/shared/api/client';
 import { pollDelay } from '@/shared/lib/use-job';
 
+import { announce } from './download';
 import { createExportApi, type ExportApi, type Metrics, type PrecheckReport, type Preset } from './api';
 import { finalArtifactId, inFlight, precheckFromJob } from './model';
 
@@ -27,6 +28,8 @@ export interface ExportState {
   /** The result card pops up once per finished video, never on a plain visit. */
   cardOpen: boolean;
   preset: 'idle' | 'saving' | 'saved' | 'failed';
+  /** The settings the last successful save kept, so the saved mark ends when they change. */
+  presetSettings: string | null;
 }
 
 function initial(): ExportState {
@@ -40,6 +43,7 @@ function initial(): ExportState {
     stopped: null,
     cardOpen: false,
     preset: 'idle',
+    presetSettings: null,
   };
 }
 
@@ -271,6 +275,7 @@ export function useExportSession(
       view: waitingForResult ? video : null,
       cardOpen: same && previous.cardOpen,
       preset: same && previous.preset !== 'saving' ? previous.preset : 'idle',
+      presetSettings: same ? previous.presetSettings : null,
     });
     if (videoId !== null && !waitingForResult && !loadingWorkspace) void load(videoId, video, mine, job);
     return () => {
@@ -312,7 +317,8 @@ export function saveForNextVideo(name: string, onSaved: (preset: Preset) => void
     .then((preset) => {
       if (epoch !== mine) return;
       onSaved(preset);
-      patch({ preset: 'saved' });
+      patch({ preset: 'saved', presetSettings: JSON.stringify(view.video.settings) });
+      announce('preset');
     })
     .catch(() => {
       if (epoch === mine) patch({ preset: 'failed' });
