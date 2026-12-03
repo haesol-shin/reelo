@@ -2,7 +2,7 @@
   "schema_version": 1,
   "api_version": 1,
   "id": "pixel",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "label": {
     "ko": "픽셀",
     "en": "Pixel"
@@ -161,6 +161,94 @@
       "slot": null,
       "file": "sprites/icon_arrow.json",
       "sha256": "3a50beb8bbd5f7093802f5d1edffa93ebefb246eae264002115b974d4977e1a1",
+      "license_id": "apache"
+    },
+    {
+      "id": "icon_scroll",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/icon_scroll.json",
+      "sha256": "3cbebff381fec5c942b8a7f458c5ab9a104905046cdd126892f4c599a23897c7",
+      "license_id": "apache"
+    },
+    {
+      "id": "icon_computer",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/icon_computer.json",
+      "sha256": "3cc31e9f28fdeb6fd4f41bf5eb11764c38a57234cbea52b48db3cdb33fc4fdcc",
+      "license_id": "apache"
+    },
+    {
+      "id": "icon_lightbulb",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/icon_lightbulb.json",
+      "sha256": "f2e7ea67b8cb5267e04fdfac1f6918a8f042db3d55cbc02265b46bad86048dcb",
+      "license_id": "apache"
+    },
+    {
+      "id": "icon_chest",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/icon_chest.json",
+      "sha256": "aa342b5f96445e7994a4f5652499f224c1bbf7f9a63cdde6d79f369486e11252",
+      "license_id": "apache"
+    },
+    {
+      "id": "icon_clock",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/icon_clock.json",
+      "sha256": "5593b4effbec967f0bf4c68da624ac368212dd710f031514708f1a606fc5fc24",
+      "license_id": "apache"
+    },
+    {
+      "id": "icon_heart",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/icon_heart.json",
+      "sha256": "2c7c12c5e56bf3046fc92566b3c0a8c3d015c9ff9e7404a563e3a64f7f5ffdde",
+      "license_id": "apache"
+    },
+    {
+      "id": "npc_king",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/npc_king.json",
+      "sha256": "e83c096284e0216f91b7a28291d853f279f77e5c61a62112320f80695f3ceb33",
+      "license_id": "apache"
+    },
+    {
+      "id": "npc_dog",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/npc_dog.json",
+      "sha256": "3a89301d4367c770cd6d5e96288c419ab876036dc23d2596e510a553c3b960bd",
+      "license_id": "apache"
+    },
+    {
+      "id": "npc_cat",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/npc_cat.json",
+      "sha256": "112cc6c00ad7d287a10afe983fe39fca6389fdc86e98ff8e9819a34d6645e179",
+      "license_id": "apache"
+    },
+    {
+      "id": "emote_question",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/emote_question.json",
+      "sha256": "b780f56f4bdd6f45c820f0a358e575fad38b1ffcbb8d9439ff69c120b7f0ded0",
+      "license_id": "apache"
+    },
+    {
+      "id": "emote_exclaim",
+      "kind": "icon",
+      "slot": null,
+      "file": "sprites/emote_exclaim.json",
+      "sha256": "817b03d91e167acbc909821c98bf24a64d9d8b33b8dcc82975cbfa8284721ade",
       "license_id": "apache"
     },
     {

@@ -49,7 +49,7 @@ export const CONCEPT_LOCK_KEYS: readonly LockKey[] = [
 
 export const PIXEL_REF: PinnedRef = {
   id: 'pixel',
-  revision: 'e667f3a51a4cddc0272d84f383d7811180bb6284d4a474045779c95f94c7b835',
+  revision: '83b9173defc323e40760a4a015519e8515f3dfba04fca725aded2cf8f29d722a',
 };
 
 export const DEFAULT_FONT_REF: PinnedRef = {
@@ -967,10 +967,10 @@ export function resetConceptValue(
     return withDefaultOrigin(settings, pointer, true, catalog);
   }
   if (pointer === '/motion/transition') {
-    return withDefaultOrigin(settings, pointer, 'cut', catalog);
+    return withDefaultOrigin(settings, pointer, 'fade', catalog);
   }
   if (pointer === '/motion/character_motion') {
-    return withDefaultOrigin(settings, pointer, 'none', catalog);
+    return withDefaultOrigin(settings, pointer, 'pop', catalog);
   }
   if (pointer === '/audio/bgm/enabled') {
     return withDefaultOrigin(settings, pointer, true, catalog);

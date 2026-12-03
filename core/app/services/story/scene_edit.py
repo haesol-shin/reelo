@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from pydantic import Field
 
@@ -31,8 +31,10 @@ from app.schemas.change import Op, PlanWarning, ReplaceSceneOp, SetOp, WarningCo
 from app.schemas.common import CatalogId, ContractModel, EntityId, Origin
 from app.schemas.job import Stage, WaitingOn
 from app.schemas.scene import (
+    Anchor,
     CueAt,
     Element,
+    ElementKind,
     PlacementAnchor,
     Scene,
     SceneMotion,
@@ -46,12 +48,15 @@ from app.services.story.scene_data import (
     ENTRY_MOTIONS,
     ask_json,
     new_entity_id,
+    scene_catalog,
     scene_slot,
     shot_problems,
 )
 
 SCENE_REWRITE_MAX_TOKENS = 1000
 MAX_SFX_PER_SCENE = 2
+MAX_ELEMENTS = 6
+MAX_ADDED_ELEMENTS = 3
 
 _LINES_PATH = re.compile(r"^/scenes/([^/]+)/lines$")
 _TOKEN = re.compile(r"[0-9A-Za-z가-힣]+")
@@ -149,6 +154,15 @@ class SfxChoice(ContractModel):
     offset_ms: Annotated[int, Field(ge=-500, le=2000)]
 
 
+class AssetChoice(ContractModel):
+    """One asset element the model adds to the target scene: a prop, a side character
+    or an emote bubble. ``reveal_line_index`` counts lines of this response."""
+
+    value: CatalogId
+    anchor: Anchor
+    reveal_line_index: Annotated[int, Field(ge=0, le=3)] | None = None
+
+
 class SceneRewriteResponse(ContractModel):
     """Model output of the scene route. Missing fields mean "leave it alone"."""
 
@@ -159,6 +173,10 @@ class SceneRewriteResponse(ContractModel):
     shot: Shot | None = None
     anchor: PlacementAnchor | None = None
     motion: SceneMotion | None = None
+    add_elements: Annotated[list[AssetChoice], Field(max_length=MAX_ADDED_ELEMENTS)] | None = (
+        None
+    )
+    remove_elements: Annotated[list[EntityId], Field(max_length=MAX_ELEMENTS)] | None = None
     notes: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=300)]], Field(max_length=5)
     ] = Field(default_factory=list)
@@ -205,7 +223,9 @@ def plan_scene_rewrite(
             task=LlmTask.scene_rewrite,
             schema_model=SceneRewriteResponse,
             parts=_rewrite_parts(video, scene, instruction, sfx_options),
-            validate=lambda item: _rewrite_problems(item, scene, video, instruction, sfx_ids),
+            validate=lambda item: _rewrite_problems(
+                item, scene, video, instruction, sfx_ids, catalog
+            ),
             llm=llm,
             ctx=ctx,
             max_output_tokens=SCENE_REWRITE_MAX_TOKENS,
@@ -267,6 +287,8 @@ def _scene_rewrite(
                 ]
             }
         )
+    if response.add_elements is not None or response.remove_elements is not None:
+        visual = _with_elements(scene, visual or scene.visual, response, lines)
     if response.shot is not None or response.anchor is not None or response.motion is not None:
         visual = _framed(visual or scene.visual, response)
     if visual is not None and visual != scene.visual:
@@ -285,6 +307,32 @@ def _scene_rewrite(
         notes=list(response.notes),
         unsupported=list(response.unsupported),
     )
+
+
+def _with_elements(
+    scene: Scene,
+    visual: SceneVisual | None,
+    response: SceneRewriteResponse,
+    lines: list[Line],
+) -> SceneVisual:
+    """The visual without the removed elements and with the added assets after the rest."""
+    if visual is None:
+        raise AppError("scene_visual_missing", detail={"scene_id": scene.id})
+    removed = set(response.remove_elements or [])
+    added = [
+        Element(
+            id=new_entity_id("e"),
+            kind=ElementKind.asset,
+            value=choice.value,
+            anchor=choice.anchor,
+            reveal_line_id=(
+                lines[choice.reveal_line_index].id if choice.reveal_line_index is not None else None
+            ),
+        )
+        for choice in response.add_elements or []
+    ]
+    kept = [element for element in visual.elements if element.id not in removed]
+    return visual.model_copy(update={"elements": [*kept, *added]})
 
 
 def _framed(visual: SceneVisual | None, response: SceneRewriteResponse) -> SceneVisual | None:
@@ -340,9 +388,15 @@ def _rewrite_parts(
             "shot": scene.visual.shot.value if scene.visual and scene.visual.shot else None,
             "anchor": scene.visual.characters[0].anchor.value if _has_character(scene) else None,
             "motion": scene.visual.characters[0].motion.value if _has_character(scene) else None,
-            "element_kinds": sorted(
-                {element.kind.value for element in scene.visual.elements}
-            ) if scene.visual else [],
+            "elements": [
+                {
+                    "id": element.id,
+                    "kind": element.kind.value,
+                    "value": element.value,
+                    "anchor": element.anchor.value,
+                }
+                for element in (scene.visual.elements if scene.visual else [])
+            ],
             "beat_id": scene.beat_id,
             "beat_label": scene.beat_label,
             "lines": [
@@ -374,6 +428,7 @@ def _rewrite_problems(
     video: Video,
     instruction: str,
     sfx_ids: set[str],
+    catalog: CatalogPort | None,
 ) -> list[str]:
     problems: list[str] = []
     if response.scene_id != scene.id:
@@ -391,6 +446,7 @@ def _rewrite_problems(
                 problems.append(f"unknown sfx id: {choice.sfx_id}")
             if choice.line_index >= line_count:
                 problems.append(f"line_index out of range: {choice.line_index}")
+    problems.extend(_element_problems(response, scene, line_count, video, catalog))
     problems.extend(_framing_problems(response, scene, video))
     if (
         response.lines is None
@@ -399,6 +455,8 @@ def _rewrite_problems(
         and response.shot is None
         and response.anchor is None
         and response.motion is None
+        and response.add_elements is None
+        and response.remove_elements is None
         and not response.notes
         and not response.unsupported
     ):
@@ -406,10 +464,71 @@ def _rewrite_problems(
     return problems
 
 
+class _Result(NamedTuple):
+    """An element of the scene after the response, as far as the shot rules read it."""
+
+    kind: ElementKind
+    value: str
+
+
+def _result_elements(visual: SceneVisual, response: SceneRewriteResponse) -> list[_Result]:
+    removed = set(response.remove_elements or [])
+    kept = [_Result(item.kind, item.value) for item in visual.elements if item.id not in removed]
+    added = [_Result(ElementKind.asset, item.value) for item in response.add_elements or []]
+    return [*kept, *added]
+
+
+def _element_problems(
+    response: SceneRewriteResponse,
+    scene: Scene,
+    line_count: int,
+    video: Video,
+    catalog: CatalogPort | None,
+) -> list[str]:
+    """Whether the elements the response removes and adds can be applied to the scene."""
+    if response.add_elements is None and response.remove_elements is None:
+        return []
+    visual = scene.visual
+    if visual is None:
+        return ["the scene has no visual to change elements of"]
+    problems: list[str] = []
+    present = {element.id for element in visual.elements}
+    problems.extend(
+        f"remove_elements {element_id} is not an element of this scene"
+        for element_id in response.remove_elements or []
+        if element_id not in present
+    )
+    added = response.add_elements or []
+    if len(_result_elements(visual, response)) > MAX_ELEMENTS:
+        problems.append(f"a scene holds at most {MAX_ELEMENTS} elements")
+    if any(
+        item.reveal_line_index is not None and item.reveal_line_index >= line_count
+        for item in added
+    ):
+        problems.append("reveal_line_index is out of range")
+    if added:
+        if catalog is None:
+            problems.append("add_elements needs the catalog")
+        else:
+            allowed = set(scene_catalog(catalog, video).assets)
+            problems.extend(
+                f"element asset {item.value} is not an allowed asset"
+                for item in added
+                if item.value not in allowed
+            )
+    return problems
+
+
 def _framing_problems(
     response: SceneRewriteResponse, scene: Scene, video: Video
 ) -> list[str]:
-    if response.shot is None and response.anchor is None and response.motion is None:
+    if (
+        response.shot is None
+        and response.anchor is None
+        and response.motion is None
+        and response.add_elements is None
+        and response.remove_elements is None
+    ):
         return []
     visual = scene.visual
     if visual is None:
@@ -420,11 +539,16 @@ def _framing_problems(
         problems.append("the scene has no character to place or move")
     if response.motion is not None and response.motion not in ENTRY_MOTIONS:
         problems.append("motion must be none, pop or move")
-    shot = response.shot or visual.shot
-    if shot is not None:
-        anchor = response.anchor or (placement.anchor if placement is not None else None)
-        kinds = {element.kind for element in visual.elements}
-        problems.extend(shot_problems(shot, anchor, kinds, scene_slot(video, scene.id)))
+    anchor = response.anchor or (placement.anchor if placement is not None else None)
+    problems.extend(
+        shot_problems(
+            response.shot or visual.shot,
+            anchor,
+            _result_elements(visual, response),
+            scene_slot(video, scene.id),
+            placement is not None,
+        )
+    )
     return problems
 
 

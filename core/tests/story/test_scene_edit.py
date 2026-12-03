@@ -15,7 +15,15 @@ from app.plugins.registry import Registry
 from app.ports import AppError, LlmRequest, LlmResult
 from app.schemas.change import WarningCode
 from app.schemas.job import Stage, Usage
-from app.schemas.scene import Element, Placement, Scene, SceneVisual, SfxCue, Shot
+from app.schemas.scene import (
+    Element,
+    Placement,
+    PlacementAnchor,
+    Scene,
+    SceneVisual,
+    SfxCue,
+    Shot,
+)
 from app.schemas.script import Line, Span
 from app.schemas.video import Video
 from app.services.story.scene_edit import plan_scene_rewrite, stale_wording_warnings
@@ -518,7 +526,7 @@ def test_20_scene_chat_keeps_the_shot_change_when_lines_are_rewritten(
     [
         ({"shot": "dialog"}, "a dialog shot needs caption_mode typewriter"),
         ({"shot": "summary"}, "only the last scene may use the summary shot"),
-        ({"shot": "prop_focus"}, "a prop_focus shot needs an asset or code element"),
+        ({"shot": "prop_focus"}, "a prop_focus shot needs a prop asset or code element"),
         ({"shot": "close", "anchor": "top_left"}, "a close shot keeps the character"),
         ({"motion": "bob"}, "motion must be none, pop or move"),
     ],
@@ -552,3 +560,135 @@ def test_20_scene_chat_cannot_place_a_scene_without_a_character(ctx: LocalJobCon
     repair = json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
     assert any("no character" in item for item in repair)
     assert result.ops == [] and result.unsupported
+
+
+NPC_ID = "e_0gv16xq3n089nbs6wykgccs0zg"
+
+
+def _video_two_shot() -> Video:
+    """The character scene as a two shot: the hero at the left and a king at the right."""
+    video = _video_with_character()
+    target = video.scene_order[1]
+    scene = video.scenes[target]
+    assert scene.visual is not None
+    hero = scene.visual.characters[0].model_copy(update={"anchor": PlacementAnchor.left})
+    king = Element(id=NPC_ID, kind="asset", value="npc_king", anchor="right", reveal_line_id=None)
+    visual = scene.visual.model_copy(
+        update={
+            "characters": [hero],
+            "shot": Shot.two_shot,
+            "elements": [*scene.visual.elements, king],
+        }
+    )
+    scene = scene.model_copy(update={"visual": visual})
+    return video.model_copy(update={"scenes": {**video.scenes, target: scene}})
+
+
+def _visual_after(result: Any) -> SceneVisual:
+    return SceneVisual.model_validate(result.ops[-1].value)
+
+
+def test_20_scene_chat_stands_a_side_character_beside_the_hero(ctx: LocalJobContext) -> None:
+    video = _video_with_character()
+    target = video.scene_order[1]
+    llm = ScriptedLlm(
+        {
+            "scene_id": target,
+            "shot": "two_shot",
+            "anchor": "left",
+            "add_elements": [{"value": "npc_king", "anchor": "right"}],
+        }
+    )
+
+    result = plan_scene_rewrite(
+        video, target, "왕을 옆에 세워 줘", llm=llm, ctx=ctx, catalog=Registry()
+    )
+
+    after = _visual_after(result)
+    assert (after.shot, after.characters[0].anchor) == ("two_shot", "left")
+    assert [(item.kind, item.value) for item in after.elements] == [
+        ("label", "순서"), ("asset", "npc_king")
+    ]
+    assert after.elements[0].id == ELEMENT_ID
+    payload = json.loads(llm.requests[0].parts[-1].text)["scene"]
+    assert [item["id"] for item in payload["elements"]] == [ELEMENT_ID]
+
+
+def test_20_scene_chat_pops_an_emote_bubble_on_a_line(ctx: LocalJobContext) -> None:
+    video = _video_with_character()
+    target = video.scene_order[1]
+    llm = ScriptedLlm(
+        {
+            "scene_id": target,
+            "add_elements": [
+                {"value": "emote_question", "anchor": "top", "reveal_line_index": 1}
+            ],
+        }
+    )
+
+    result = plan_scene_rewrite(
+        video, target, "물음표 띄워 줘", llm=llm, ctx=ctx, catalog=Registry()
+    )
+
+    bubble = _visual_after(result).elements[-1]
+    assert (bubble.value, bubble.reveal_line_id) == ("emote_question", SECOND_LINE_ID)
+
+
+def test_20_scene_chat_removes_the_side_character_with_its_shot(ctx: LocalJobContext) -> None:
+    video = _video_two_shot()
+    target = video.scene_order[1]
+    llm = ScriptedLlm({"scene_id": target, "shot": "wide", "remove_elements": [NPC_ID]})
+
+    result = plan_scene_rewrite(video, target, "왕은 빼 줘", llm=llm, ctx=ctx)
+
+    after = _visual_after(result)
+    assert after.shot == "wide"
+    assert [item.id for item in after.elements] == [ELEMENT_ID]
+
+
+@pytest.mark.parametrize(
+    ("bad", "problem"),
+    [
+        (
+            {"add_elements": [{"value": "npc_king", "anchor": "right"}]},
+            "an npc_* asset element needs the two_shot shot",
+        ),
+        (
+            {"add_elements": [{"value": "npc_unicorn", "anchor": "right"}]},
+            "element asset npc_unicorn is not an allowed asset",
+        ),
+        ({"remove_elements": ["e_0gv16xq3n089nbs6wykgccs0zh"]}, "is not an element of this scene"),
+        (
+            {"add_elements": [{"value": "emote_exclaim", "anchor": "top", "reveal_line_index": 2}]},
+            "reveal_line_index is out of range",
+        ),
+    ],
+)
+def test_20_scene_chat_repairs_an_element_change_the_scene_cannot_take(
+    ctx: LocalJobContext, bad: dict[str, Any], problem: str
+) -> None:
+    video = _video_with_character()
+    target = video.scene_order[1]
+    fixed = {"scene_id": target, "notes": ["다시 알려 줘요."]}
+    llm = ScriptedLlm({"scene_id": target, **bad}, fixed)
+
+    plan_scene_rewrite(video, target, "옆에 세워 줘", llm=llm, ctx=ctx, catalog=Registry())
+
+    repair = json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
+    assert any(problem in item for item in repair)
+
+
+def test_20_scene_chat_keeps_the_side_character_while_the_shot_stays_two_shot(
+    ctx: LocalJobContext,
+) -> None:
+    video = _video_two_shot()
+    target = video.scene_order[1]
+    llm = ScriptedLlm(
+        {"scene_id": target, "shot": "close"}, {"scene_id": target, "unsupported": ["왕이 있어요."]}
+    )
+
+    result = plan_scene_rewrite(video, target, "가까이", llm=llm, ctx=ctx)
+
+    repair = json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
+    assert any("needs the two_shot shot" in item for item in repair)
+    assert result.ops == []

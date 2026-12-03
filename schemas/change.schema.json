@@ -868,7 +868,8 @@
         "close",
         "prop_focus",
         "dialog",
-        "summary"
+        "summary",
+        "two_shot"
       ],
       "title": "Shot",
       "type": "string"

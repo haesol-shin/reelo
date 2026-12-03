@@ -26,6 +26,20 @@ from app.services.templates.service import TemplatesService
 
 STYLES = ("flat", "cutout")
 LABELS = {"flat": ("플랫", "Flat"), "cutout": ("컷아웃", "Cutout")}
+# Props, side characters and emote bubbles only the pixel style draws so far.
+PIXEL_ONLY_ASSETS = {
+    "icon_scroll",
+    "icon_computer",
+    "icon_lightbulb",
+    "icon_chest",
+    "icon_clock",
+    "icon_heart",
+    "npc_king",
+    "npc_dog",
+    "npc_cat",
+    "emote_question",
+    "emote_exclaim",
+}
 CANDIDATE = {
     "preset_id": None,
     "slots": {
@@ -178,7 +192,7 @@ def _compose(
 
 def test_6_default_styles_share_the_pixel_rig_and_themes(registry: Registry) -> None:
     pixel = _manifest(registry, "pixel")
-    pixel_assets = {asset.id for asset in pixel.assets}
+    pixel_assets = {asset.id for asset in pixel.assets} - PIXEL_ONLY_ASSETS
     for style_id in STYLES:
         manifest = _manifest(registry, style_id)
         assert manifest.origin.value == "builtin"

@@ -2369,7 +2369,7 @@ export interface components {
          * @description How a scene is framed. A scene without a shot renders at the old single size.
          * @enum {string}
          */
-        Shot: "wide" | "close" | "prop_focus" | "dialog" | "summary";
+        Shot: "wide" | "close" | "prop_focus" | "dialog" | "summary" | "two_shot";
         /**
          * SlotName
          * @enum {string}

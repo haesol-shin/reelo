@@ -43,6 +43,7 @@ from app.schemas.common import (
 from app.schemas.job import Stage, WaitingOn
 from app.schemas.scene import (
     Anchor,
+    AssetLike,
     Element,
     ElementKind,
     Placement,
@@ -52,6 +53,9 @@ from app.schemas.scene import (
     SceneVisual,
     Shot,
     TransitionIn,
+    is_emote,
+    is_prop,
+    is_side_figure,
 )
 from app.schemas.settings import ProgressMode
 from app.schemas.style_manifest import StyleManifest
@@ -84,7 +88,6 @@ class SceneDataResponse(ContractModel):
     shot: Shot
     anchor: PlacementAnchor | None = None
     motion: SceneMotion | None = None
-    transition_in: TransitionIn
     elements: Annotated[list[ElementChoice], Field(max_length=6)] = Field(
         default_factory=list
     )
@@ -306,7 +309,9 @@ def plan_scene_data(
                 max_output_tokens=SCENE_DATA_MAX_TOKENS,
             )
             backgrounds[scene.id] = response.background_id
-            visual = _build_visual(scene, response, role_none)
+            visual = _build_visual(
+                scene, response, role_none, scene_transition(slot, before, response.background_id)
+            )
             ops.append(
                 SetOp(
                     op="set",
@@ -397,30 +402,39 @@ def _scene_problems(
             problems.append("anchor is required when the video has a character")
         if response.motion not in ENTRY_MOTIONS:
             problems.append("motion must be none, pop or move")
-    if slot.first and response.transition_in is not TransitionIn.fade:
-        problems.append("the first scene must fade in")
     problems.extend(
-        shot_problems(
-            response.shot, response.anchor, {element.kind for element in response.elements}, slot
-        )
+        shot_problems(response.shot, response.anchor, response.elements, slot, not role_none)
     )
     line_ids = {line.id for line in scene.lines}
     problems.extend(_element_problems(response, choices, line_ids, progress_mode))
     return problems
 
 
+def scene_transition(
+    slot: SceneSlot, previous_background_id: str | None, background_id: str
+) -> TransitionIn:
+    """How a scene starts: the first scene and a change of place fade in, the rest cut."""
+    if slot.first or background_id != previous_background_id:
+        return TransitionIn.fade
+    return TransitionIn.cut
+
+
 def shot_problems(
-    shot: Shot,
+    shot: Shot | None,
     anchor: PlacementAnchor | None,
-    kinds: set[ElementKind],
+    elements: Sequence[AssetLike],
     slot: SceneSlot,
+    has_character: bool,
 ) -> list[str]:
     """What a shot needs from the scene: its elements, its place in the video, its anchor."""
     problems: list[str] = []
+    kinds = {element.kind for element in elements}
     if shot is Shot.close and anchor is not None and anchor not in BOTTOM_ROW:
         problems.append("a close shot keeps the character on the bottom row")
-    if shot is Shot.prop_focus and not kinds & {ElementKind.asset, ElementKind.code}:
-        problems.append("a prop_focus shot needs an asset or code element to enlarge")
+    if shot is Shot.prop_focus and not (
+        ElementKind.code in kinds or any(is_prop(element) for element in elements)
+    ):
+        problems.append("a prop_focus shot needs a prop asset or code element to enlarge")
     if shot is Shot.summary:
         if not slot.last:
             problems.append("only the last scene may use the summary shot")
@@ -428,6 +442,33 @@ def shot_problems(
             problems.append("a summary shot needs label elements for its card")
     if shot is Shot.dialog and slot.caption_mode is not CaptionMode.typewriter:
         problems.append("a dialog shot needs caption_mode typewriter")
+    problems.extend(_figure_problems(shot, anchor, elements, has_character))
+    return problems
+
+
+def _figure_problems(
+    shot: Shot | None,
+    anchor: PlacementAnchor | None,
+    elements: Sequence[AssetLike],
+    has_character: bool,
+) -> list[str]:
+    """The side character of a two shot and the emote bubble over the hero."""
+    problems: list[str] = []
+    sides = sum(is_side_figure(element) for element in elements)
+    if shot is Shot.two_shot:
+        if not has_character:
+            problems.append("a two_shot needs the character")
+        if sides != 1:
+            problems.append("a two_shot needs exactly one npc_* asset element")
+        if anchor is not None and anchor is not PlacementAnchor.left:
+            problems.append("a two_shot keeps the character at the bottom left")
+    elif sides:
+        problems.append("an npc_* asset element needs the two_shot shot")
+    emotes = sum(is_emote(element) for element in elements)
+    if emotes > 1:
+        problems.append("use at most one emote_* asset element in a scene")
+    if emotes and not has_character:
+        problems.append("an emote_* bubble needs the character")
     return problems
 
 
@@ -470,6 +511,7 @@ def _build_visual(
     scene: Scene,
     response: SceneDataResponse,
     role_none: bool,
+    transition_in: TransitionIn,
 ) -> SceneVisual:
     characters: list[Placement] = []
     if not role_none:
@@ -505,6 +547,6 @@ def _build_visual(
         characters=characters,
         elements=elements,
         sfx=[],
-        transition_in=response.transition_in,
+        transition_in=transition_in,
         shot=response.shot,
     )

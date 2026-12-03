@@ -11,7 +11,7 @@
   "status": "ready",
   "extends": {
     "id": "pixel",
-    "revision": "e667f3a51a4cddc0272d84f383d7811180bb6284d4a474045779c95f94c7b835"
+    "revision": "83b9173defc323e40760a4a015519e8515f3dfba04fca725aded2cf8f29d722a"
   },
   "renderer": {
     "kind": "sandbox",
@@ -96,7 +96,7 @@
     "request_digest": "0000000000000000000000000000000000000000000000000000000000000000",
     "parent": {
       "id": "pixel",
-      "revision": "e667f3a51a4cddc0272d84f383d7811180bb6284d4a474045779c95f94c7b835"
+      "revision": "83b9173defc323e40760a4a015519e8515f3dfba04fca725aded2cf8f29d722a"
     },
     "reference_digest": null,
     "job_id": "j_08c71zekrt8ceaqnmy5jjy5zvn",

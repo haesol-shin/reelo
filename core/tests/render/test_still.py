@@ -29,8 +29,9 @@ from app.schemas.settings import CaptionPlace
 from app.schemas.template_manifest import TemplateManifest
 from app.schemas.video import Video
 from app.services.render.layers import CORNER_CELLS, SKIN_CELL, nine_slice
+from app.services.render.motion import GROW_TO, SCALE_STEP, rest_pose
 from app.services.render.pixel import decode_png
-from app.services.render.service import PROGRESS_FALLBACK
+from app.services.render.service import ICON_CELL, PROGRESS_FALLBACK
 from app.services.render.text import ELLIPSIS, fit, open_font
 from tests.render.conftest import Studio, Token, load
 
@@ -721,10 +722,16 @@ def test_29_still_matches_reviewed_reference_png(
 
 
 def _shot_plan(
-    studio: Studio, shot: str | None, elements: list[dict[str, Any]], **video: Any
+    studio: Studio,
+    shot: str | None,
+    elements: list[dict[str, Any]],
+    anchor: str | None = None,
+    **video: Any,
 ) -> tuple[Any, Video, dict[str, bytes], bytes | None]:
     scene = copy.deepcopy(load("scene_full_stage.json"))
     scene["visual"]["elements"] = elements
+    if anchor is not None:
+        scene["visual"]["characters"][0]["anchor"] = anchor
     if shot is not None:
         scene["visual"]["shot"] = shot
     built = studio.video(scene, layout="full_stage", **video)
@@ -778,9 +785,76 @@ def test_30_summary_stacks_every_label_into_one_card(studio: Studio) -> None:
     assert record["elements_not_drawn"] == []
 
 
-@pytest.mark.parametrize("shot", ["wide", "close", "prop_focus", "dialog", "summary"])
+@pytest.mark.parametrize("shot", ["wide", "close", "prop_focus", "dialog", "summary", "two_shot"])
 def test_30_every_shot_renders_a_still(studio: Studio, shot: str) -> None:
     elements = [_element("asset", "icon_arrow"), _element("label", "요약", "left", 1)]
+    if shot == "two_shot":
+        elements.append(_element("asset", "npc_cat", "right", 2))
     _, built, parts, layer = _shot_plan(studio, shot, elements)
     frame, _ = studio.service.compose(built, built.scene_order[0], parts, layer)
     assert frame.size == (1080, 1920)
+
+
+@pytest.mark.parametrize("npc", ["npc_king", "npc_dog", "npc_cat"])
+def test_30_two_shot_stands_the_side_figure_on_the_hero_ground_line(
+    studio: Studio, npc: str
+) -> None:
+    plan, *_ = _shot_plan(studio, "two_shot", [_element("asset", npc, "right")], anchor="left")
+    region = plan.res.template.regions.visual
+    side = plan.elements[0]
+    assert side is not None and plan.figure is not None
+    hero_right = region.x + plan.figure_at[0] + plan.figure.width
+    assert side.x > hero_right
+    assert side.x + side.image.width <= region.x + region.w
+    assert side.y + side.image.height == region.y + plan.figure_at[1] + plan.figure.height
+    assert side.image.height <= plan.figure.height
+    assert side.image.height > 12 * 10
+
+
+def test_30_two_shot_draws_the_hero_at_the_two_shot_size(studio: Studio) -> None:
+    sizes = {
+        shot: _shot_plan(studio, shot, [_element("asset", "npc_king")], anchor="left")[0]
+        .figure.height
+        for shot in ("wide", "two_shot", "close")
+    }
+    assert sizes["wide"] < sizes["two_shot"] < sizes["close"]
+
+
+def test_30_emote_hangs_over_the_hero_head_not_at_its_anchor_slot(studio: Studio) -> None:
+    elements = [_element("asset", "emote_question", "bottom")]
+    plan, *_ = _shot_plan(studio, "wide", elements, anchor="center")
+    region = plan.res.template.regions.visual
+    bubble = plan.elements[0]
+    assert bubble is not None and plan.figure is not None
+    head = region.y + plan.figure_at[1]
+    assert bubble.y + bubble.image.height <= head
+    centre = bubble.x + bubble.image.width // 2
+    assert abs(centre - (region.x + plan.figure_at[0] + plan.figure.width // 2)) <= 1
+    assert bubble.image.height >= 12 * 10
+
+
+def test_30_emote_stays_inside_the_region_when_the_hero_stands_at_the_top(
+    studio: Studio,
+) -> None:
+    elements = [_element("asset", "emote_exclaim")]
+    plan, *_ = _shot_plan(studio, "close", elements, anchor="top_center")
+    region = plan.res.template.regions.visual
+    bubble = plan.elements[0]
+    assert bubble is not None
+    assert inside(Box(x=bubble.x, y=bubble.y, w=bubble.image.width, h=bubble.image.height), region)
+
+
+def test_30_prop_focus_enlarges_the_prop_and_not_an_emote_bubble(studio: Studio) -> None:
+    elements = [_element("asset", "emote_exclaim"), _element("asset", "icon_lightbulb", "top", 1)]
+    plan, *_ = _shot_plan(studio, "prop_focus", elements)
+    bubble, prop = plan.elements
+    assert bubble is not None and prop is not None
+    assert prop.image.height > bubble.image.height
+    assert rest_pose(plan.scene).elements == (SCALE_STEP, GROW_TO)
+
+
+def test_30_a_side_character_outside_a_two_shot_is_an_icon(studio: Studio) -> None:
+    plan, *_ = _shot_plan(studio, "wide", [_element("asset", "npc_king", "left")])
+    side = plan.elements[0]
+    assert side is not None
+    assert side.image.height == 16 * ICON_CELL

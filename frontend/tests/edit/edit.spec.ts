@@ -455,7 +455,7 @@ test('test_10a_the_scene_target_chip_can_be_cleared_and_sends', async ({ page })
   await expect(input).toBeEnabled();
   await input.fill('신나는 BGM 만들어 줘');
   await composer.getByRole('button', { name: '보내기' }).click();
-  await expect(page.locator('[data-slot="edit-chat"]')).toContainText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」', {
+  await expect(page.locator('[data-slot="edit-chat"]')).toContainText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치, 옆 인물, 소품, 말풍선을 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」「왕을 옆에 세워 줘」「물음표 띄워 줘」', {
     timeout: 5000,
   });
   await composer.getByRole('button', { name: '장면 1 빼기' }).click();
