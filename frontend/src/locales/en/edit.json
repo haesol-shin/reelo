@@ -47,6 +47,7 @@
   "chat.cancelled": "The request was stopped.",
   "chat.empty": "No conversation yet. A change you ask for appears here.",
   "chat.error": "The request could not be sent.",
+  "chat.interrupted": "The request was interrupted. Send it again.",
   "chat.label": "Conversation",
   "chat.noChange": "In this scene I can change the line text, tone, background, expression and position. Example: \"Make the line shorter\"",
   "chat.proposed": "There is a change to review.",

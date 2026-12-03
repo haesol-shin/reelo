@@ -61,6 +61,7 @@ export interface ChatMessage {
     | 'cancelled'
     | 'queueDiscarded'
     | 'stale'
+    | 'interrupted'
     | 'videoStopped';
   targetId?: string | null;
   sceneIds?: string[];
@@ -172,7 +173,7 @@ const INITIAL: EditState = {
 
 type EditAction =
   | { type: 'loading' }
-  | { type: 'loaded'; view: VideoView; selected: string | null; pending: ChangePlan | null; job: Job | null; entryPreview: boolean }
+  | { type: 'loaded'; view: VideoView; selected: string | null; pending: ChangePlan | null; job: Job | null; entryPreview: boolean; chatJob: Job | null; interruptedChat: boolean }
   | { type: 'refresh'; view: VideoView; band?: boolean }
   | { type: 'load-failed'; error?: string }
   | { type: 'select'; id: string }
@@ -259,6 +260,9 @@ function selectedFor(view: VideoView, storedScene: string | null): string | null
   return stored ?? order[0] ?? null;
 }
 
+/** The wait line of a request sent before the page was loaded again has no sent line of its own. */
+export const RESUMED_CHAT_ID = 'resumed-chat';
+
 function reducer(state: EditState, action: EditAction): EditState {
   switch (action.type) {
     case 'loading':
@@ -275,6 +279,11 @@ function reducer(state: EditState, action: EditAction): EditState {
         entryPreview: action.entryPreview,
         pending: action.pending,
         pendingSelect: action.pending?.target.scene_id ?? null,
+        chatJob: action.chatJob,
+        activeChatMessageId: action.chatJob === null ? null : RESUMED_CHAT_ID,
+        messages: action.interruptedChat
+          ? [{ id: newLocalId('l'), role: 'assistant', kind: 'interrupted' }]
+          : [],
       };
     }
     case 'refresh': {
@@ -786,6 +795,8 @@ export function EditProvider({
         let resumed: Job | null = null;
         let resumeFailed = false;
         let entryPreview = false;
+        let chatJob: Job | null = null;
+        let interruptedChat = false;
         const ownPreview = readScenePreview(videoId);
         for (const jobId of view.open_jobs) {
           let open: Job;
@@ -799,6 +810,11 @@ export function EditProvider({
             resumed = open;
             entryPreview = false;
             break;
+          }
+          if (open.kind === 'chat') {
+            if (jobInFlight(open)) chatJob ??= open;
+            else interruptedChat = true;
+            continue;
           }
           if (open.kind === 'preview' && (ownPreview === open.id || ownPreview === `entry:${open.id}`)) {
             resumed = open;
@@ -818,6 +834,8 @@ export function EditProvider({
           pending: pending?.status === 'proposed' ? pending : null,
           job: resumed,
           entryPreview: entryPreview || buildOnEntry,
+          chatJob,
+          interruptedChat,
         });
         if (resumeFailed && resumed === null) dispatch({ type: 'action-error', error: 'edit.error.resume' });
         if (buildOnEntry) {

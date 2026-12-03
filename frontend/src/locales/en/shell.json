@@ -94,7 +94,7 @@
   "reorder.pickedUp": "Picked up item {position} of {total}.",
   "scroll.jump": "Go to the bottom",
   "session.connecting": "Connecting.",
-  "session.missing": "Open this again with the connection code shown on the computer.",
+  "session.missing": "Open the app again from its shortcut.",
   "stage.composerPlaceholder": "Write what to change",
   "stage.concept": "Concept",
   "stage.current": "Current step",

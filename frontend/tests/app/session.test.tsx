@@ -102,7 +102,7 @@ test('test_13_a_missing_session_is_told_and_the_screen_stays', async () => {
   await renderApp(routes);
 
   expect(
-    await screen.findByText('컴퓨터 화면에 보이는 연결 코드로 다시 열어 주세요.'),
+    await screen.findByText('앱을 바로가기로 다시 열어 주세요.'),
   ).toBeTruthy();
   expect(screen.getByRole('heading', { name: '한 문장으로 영상을 만들어요' })).toBeTruthy();
 });
@@ -118,7 +118,7 @@ test('test_13_a_rate_limited_pairing_keeps_its_message', async () => {
   await renderApp(routes);
 
   expect(await screen.findByText('잠시 뒤에 다시 해 주세요.')).toBeTruthy();
-  expect(screen.queryByText('컴퓨터 화면에 보이는 연결 코드로 다시 열어 주세요.')).toBeNull();
+  expect(screen.queryByText('앱을 바로가기로 다시 열어 주세요.')).toBeNull();
 });
 
 test('test_13_an_offline_session_read_tells_the_network_problem', async () => {
@@ -130,7 +130,7 @@ test('test_13_an_offline_session_read_tells_the_network_problem', async () => {
   await renderApp(routes);
 
   expect(await screen.findByText('서버에 연결하지 못했어요.')).toBeTruthy();
-  expect(screen.queryByText('컴퓨터 화면에 보이는 연결 코드로 다시 열어 주세요.')).toBeNull();
+  expect(screen.queryByText('앱을 바로가기로 다시 열어 주세요.')).toBeNull();
 });
 
 test('test_13_an_expired_pair_code_asks_for_the_code_again', async () => {
@@ -144,6 +144,6 @@ test('test_13_an_expired_pair_code_asks_for_the_code_again', async () => {
   await renderApp(routes);
 
   expect(
-    await screen.findByText('컴퓨터 화면에 보이는 연결 코드로 다시 열어 주세요.'),
+    await screen.findByText('앱을 바로가기로 다시 열어 주세요.'),
   ).toBeTruthy();
 });

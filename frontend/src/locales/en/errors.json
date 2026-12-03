@@ -1,6 +1,6 @@
 {
   "error.revision_conflict": "Something changed elsewhere first. The newest version is loaded.",
-  "error.unauthenticated": "The connection ended. Open it again with the connection code.",
+  "error.unauthenticated": "The connection ended. Open the app again from its shortcut.",
   "error.forbidden_origin": "Only requests from this screen are accepted.",
   "error.forbidden_host": "This address cannot connect.",
   "error.rate_limited": "Try again in a moment.",
