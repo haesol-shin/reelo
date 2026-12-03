@@ -14,7 +14,7 @@ import pytest
 
 from app.plugins.registry import Registry
 from app.ports import AppError
-from app.schemas.api import BaseRevision, CreateProjectRequest, CreateVideoRequest
+from app.schemas.api import BaseRevision, CreateProjectRequest, CreateVideoRequest, DraftRequest
 from app.schemas.change import (
     ChangePlan,
     ChangeSource,
@@ -30,7 +30,7 @@ from app.schemas.common import Language, Origin
 from app.schemas.project import Project
 from app.schemas.script import Script
 from app.schemas.settings import LockKey, LockState
-from app.schemas.video import CreatedBy, Video
+from app.schemas.video import MAX_DRAFT_MESSAGE_CHARS, CreatedBy, Video, VideoStage
 from app.services.project import revision, state
 from app.services.project.service import ProjectService
 from app.storage.paths import Layout
@@ -128,6 +128,25 @@ def test_26_commit_writes_the_next_revision_and_marks_the_plan(service: ProjectS
     assert (stored.status, stored.applied_revision) == (ChangeStatus.applied, 2)
     assert service.commit(stored, base_revision=1) == committed
     assert len(service.projects.list_revisions(video.id)) == 2
+
+
+def test_draft_request_at_the_length_limit_can_be_saved_and_confirmed(
+    service: ProjectService,
+) -> None:
+    video = new_video(service)
+    request = DraftRequest(
+        base_revision=video.revision, message="별" * MAX_DRAFT_MESSAGE_CHARS, card_id=None
+    )
+    saved = service.commit(
+        plan(service, video, [set_op("/topic", request.message)]),
+        base_revision=request.base_revision,
+    )
+
+    confirmed = service.confirm_concept(saved.id, base_revision=saved.revision)
+
+    assert confirmed.stage is VideoStage.concept_confirmed
+    assert confirmed.topic == request.message
+    assert confirmed.script is None
 
 
 def test_26_proposed_plan_goes_stale_when_the_head_moves(service: ProjectService) -> None:

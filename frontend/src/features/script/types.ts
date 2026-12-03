@@ -8,7 +8,7 @@ export type TargetDuration = 30 | 60 | 120;
 /** The backend stages the script gate moves between (CONTRACTS 4.1). */
 export type ScriptStage = 'draft' | 'concept_confirmed' | 'script_confirmed' | 'scenes_confirmed';
 
-export type ScriptDraftState = 'pending' | 'ready' | 'failed';
+export type ScriptDraftState = 'pending' | 'ready';
 
 /**
  * One spoken line. The screen writes the same value to `display_text` and

@@ -1,6 +1,23 @@
+import { Button } from '@/components/Button/Button';
 import type { Job } from '@/shared/api/client';
 import { useLocale, type Translate } from '@/shared/lib/i18n/locale';
 import { cn } from '@/shared/lib/utils';
+
+function failureReason(job: Job): 'auth' | 'timeout' | 'busy' | 'quota' | 'other' {
+  switch (job.error?.code) {
+    case 'llm_auth':
+      return 'auth';
+    case 'llm_timeout':
+    case 'deadline_exceeded':
+      return 'timeout';
+    case 'llm_rate_limited':
+      return 'busy';
+    case 'llm_quota':
+      return 'quota';
+    default:
+      return 'other';
+  }
+}
 
 function jobText(t: Translate, job: Job): string {
   switch (job.state) {
@@ -17,7 +34,7 @@ function jobText(t: Translate, job: Job): string {
     case 'cancelled':
       return t('shell.job.cancelled');
     case 'failed':
-      return t('shell.job.failed');
+      return t(`shell.job.failed.${failureReason(job)}`);
     default:
       return '';
   }
@@ -55,10 +72,20 @@ export function JobStatusShort({ job }: { job: Job }) {
  * One line about the draft job; the announcer reads its changes. From the
  * tablet width up the conversation says the wait itself, so the line shows
  * there only once the job failed or stopped and the screen never shifts for a wait.
+ * A failed or stopped draft offers the retry when the caller passes one.
  */
-export function JobBanner({ job }: { job: Job }) {
+export function JobBanner({
+  job,
+  onRetry,
+  retrying = false,
+}: {
+  job: Job;
+  onRetry?: () => void;
+  retrying?: boolean;
+}) {
   const { t } = useLocale();
   const waiting = job.state === 'queued' || job.state === 'running' || job.state === 'cancelling';
+  const retryable = onRetry !== undefined && (job.state === 'failed' || job.state === 'cancelled');
   return (
     <div
       data-slot="job-banner"
@@ -70,6 +97,11 @@ export function JobBanner({ job }: { job: Job }) {
     >
       <span className="font-bold text-[var(--text-strong)]">{t('shell.job.label')}</span>
       <span>{jobText(t, job)}</span>
+      {retryable ? (
+        <Button variant="secondary" size="sm" disabled={retrying} onClick={onRetry} className="ml-auto shrink-0">
+          {t('shell.job.retry')}
+        </Button>
+      ) : null}
     </div>
   );
 }

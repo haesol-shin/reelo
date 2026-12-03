@@ -64,6 +64,21 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('script screen', () => {
+  test('test_fx24_a_script_that_cannot_load_reloads_in_place', async () => {
+    vi.spyOn(api, 'open').mockRejectedValueOnce(new Error('offline'));
+    render(
+      <LocaleProvider language="ko" setLanguage={() => undefined}>
+        <ScriptScreen videoId="v_reload" topic="커피 이야기" />
+      </LocaleProvider>,
+    );
+
+    expect((await screen.findByRole('alert')).textContent).toBe('대본을 불러오지 못했어요.다시 불러오기');
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+
+    await screen.findByRole('heading', { name: '대본' });
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
+  });
+
   test.each([
     { writing: true, label: '대본을 쓰고 있어요.' },
     { writing: false, label: '대본을 불러오는 중이에요.' },

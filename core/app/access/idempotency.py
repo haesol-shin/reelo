@@ -158,7 +158,7 @@ class _MultipartDigest:
         if self._part == FILE_FIELD:
             self._file_bytes += size
             if self._file_bytes > self._file_limit:
-                raise AppError("payload_too_large")
+                raise _too_large(self._file_limit)
             self._file.update(data[start:end])
             return
         self._field_bytes += size
@@ -183,6 +183,11 @@ class _MultipartDigest:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _too_large(file_limit: int) -> AppError:
+    """The file limit rides on the 413 so the screen can name it."""
+    return AppError("payload_too_large", detail={"max_bytes": file_limit})
+
+
 async def _chunks(receive: Receive) -> AsyncIterator[bytes]:
     while True:
         message = await receive()
@@ -202,7 +207,7 @@ async def _multipart_digest(
     raw_limit = file_limit + FORM_OVERHEAD_BYTES
     length = headers.get("content-length", "")
     if length.isdigit() and int(length) > raw_limit:
-        raise AppError("payload_too_large")
+        raise _too_large(file_limit)
     _, options = parse_options_header(headers.get("content-type", ""))
     boundary = options.get(b"boundary")
     if not boundary:
@@ -214,7 +219,7 @@ async def _multipart_digest(
         async for chunk in _chunks(receive):
             total += len(chunk)
             if total > raw_limit:
-                raise AppError("payload_too_large")
+                raise _too_large(file_limit)
             spool.write(chunk)
             parser.write(chunk)
         parser.finalize()
@@ -312,7 +317,7 @@ class IdempotencyMiddleware:
                 await self._reject(scope, receive, send, "rate_limited")
                 return
             except AppError as error:
-                await self._reject(scope, receive, send, error.code)
+                await self._reject(scope, receive, send, error.code, error.detail)
                 return
             if stored is not None:
                 await _stored_response(stored.status, stored.body)(scope, receive, send)
@@ -339,8 +344,15 @@ class IdempotencyMiddleware:
             )
         return await _json_digest(receive, spool)
 
-    async def _reject(self, scope: Scope, receive: Receive, send: Send, code: str) -> None:
-        await self.reject(scope, code, DETAILS[code])(scope, receive, send)
+    async def _reject(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+        code: str,
+        extra: Mapping[str, Any] | None = None,
+    ) -> None:
+        await self.reject(scope, code, DETAILS[code], extra)(scope, receive, send)
 
     async def _run_once(
         self,

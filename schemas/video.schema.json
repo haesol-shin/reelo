@@ -1572,7 +1572,7 @@
           "$ref": "#/$defs/VideoStage"
         },
         "topic": {
-          "maxLength": 500,
+          "maxLength": 2000,
           "title": "Topic",
           "type": "string"
         }

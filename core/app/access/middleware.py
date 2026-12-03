@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Mapping
+from typing import Any, Protocol
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import Response
@@ -11,8 +12,14 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.access import ISSUED_COOKIES, SECURITY_HEADERS
 from app.ports import AppError
 
-Reject = Callable[[Scope, str, str], Response]
-"""Build the problem response for an error code and a detail sentence."""
+
+class Reject(Protocol):
+    """Build the problem response for an error code, a detail sentence and the context members."""
+
+    def __call__(
+        self, scope: Scope, code: str, detail: str, extra: Mapping[str, Any] | None = None
+    ) -> Response: ...
+
 
 DETAILS = {
     "forbidden_host": "The Host header is not allowed.",

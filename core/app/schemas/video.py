@@ -21,6 +21,8 @@ from app.schemas.scene import Scene
 from app.schemas.script import Script
 from app.schemas.settings import Settings
 
+MAX_DRAFT_MESSAGE_CHARS = 2000
+
 
 class VideoStage(StrEnum):
     draft = "draft"
@@ -146,7 +148,7 @@ class Video(ContractModel):
     change_id: EntityId | None
     stage: VideoStage
     derived_from: DerivedFrom | None
-    topic: Annotated[str, Field(max_length=500)]
+    topic: Annotated[str, Field(max_length=MAX_DRAFT_MESSAGE_CHARS)]
     material: Annotated[list[Material], Field(max_length=5)]
     reference: ReferenceSummary | None
     settings: Settings

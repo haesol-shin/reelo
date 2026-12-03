@@ -3729,6 +3729,18 @@
               }
             ]
           },
+          "max_bytes": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Bytes"
+          },
           "message_key": {
             "pattern": "^error\\.[a-z_.]+$",
             "title": "Message Key",
@@ -6177,7 +6189,7 @@
             "$ref": "#/components/schemas/VideoStage"
           },
           "topic": {
-            "maxLength": 500,
+            "maxLength": 2000,
             "title": "Topic",
             "type": "string"
           }

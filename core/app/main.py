@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
@@ -82,7 +82,7 @@ STATUS_BY_CODE: dict[str, int] = {
 # Problem.errors holds at most this many items (schema maxItems).
 MAX_ERRORS = 100
 RETRYABLE = frozenset({"rate_limited", "job_running", "internal"})
-CONTEXT_FIELDS = ("current_revision", "job_id", "found", "supported")
+CONTEXT_FIELDS = ("current_revision", "job_id", "found", "supported", "max_bytes")
 
 
 def problem(
@@ -117,10 +117,18 @@ def problem(
     )
 
 
-def _reject(scope: Scope, code: str, detail: str) -> JSONResponse:
+def _reject(
+    scope: Scope, code: str, detail: str, extra: Mapping[str, Any] | None = None
+) -> JSONResponse:
     """Problem response for a request refused before routing."""
     error = ApiErrorCode(code)
-    return problem(Request(scope), STATUS_BY_CODE[error.value], error, detail)
+    return problem(
+        Request(scope),
+        STATUS_BY_CODE[error.value],
+        error,
+        detail,
+        extra=dict(extra) if extra else None,
+    )
 
 
 def _use_problem_media_type(document: dict[str, Any]) -> None:

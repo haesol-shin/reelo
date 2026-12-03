@@ -33,6 +33,9 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   font-size: var(--font-size-small);
   line-height: var(--line-height-small);
 }
+.script-message > p {
+  margin: 0 0 var(--space-8);
+}
 
 .script-document {
   position: relative;

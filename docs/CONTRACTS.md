@@ -123,7 +123,7 @@ schema 검사 뒤 `services/project`의 의미 검사기가 다음을 거절한�
 - `type`은 `https://app.invalid/problems/<code>`다. `.invalid`는 [RFC 2606](https://www.rfc-editor.org/rfc/rfc2606)이 예약한 이름이라 이 주소에 실제 문서를 두지 않는다.
 - 확장 멤버는 `code`, `message_key`, `retryable`, `errors`다. `code`는 앱 오류 코드이고 `message_key`는 화면 문구 key이며 `retryable`은 같은 요청을 다시 보낼 수 있는지다. 화면 문구는 `message_key`로 frontend locale에서 찾는다.
 - `errors`는 의미 검사 실패 목록이다. 영상 저장이나 변경 적용이 의미 검사에서 `invalid_combination`이나 `unknown_catalog_id`로 실패하면 실패한 항목을 검사 순서대로 최대 100개 담고, 변경 적용은 그 변경이 새로 만든 항목만 담는다. 각 item의 `pointer`는 영상 안 JSON Pointer이고 `code`는 [1.3절](#13-의미-검사)의 코드다. 그 밖의 오류는 빈 목록이다.
-- 문맥 값은 확장 멤버로 돌려준다: `current_revision`(409 `revision_conflict`), `job_id`(409 `job_running`), `found`와 `supported`(422 `unsupported_version`).
+- 문맥 값은 확장 멤버로 돌려준다: `current_revision`(409 `revision_conflict`), `job_id`(409 `job_running`), `found`와 `supported`(422 `unsupported_version`), `max_bytes`(413 `payload_too_large`, 파일 업로드 한도 바이트).
 
 ## 4. HTTP API 목록
 
@@ -196,6 +196,7 @@ schema 검사 뒤 `services/project`의 의미 검사기가 다음을 거절한�
 - `requires_confirmation`이 false인 계획은 `POST /changes`에서 바로 적용하고 `applied_revision`을 채운다. UI는 되돌리기를 보인다.
 - 확인이 필요한 조건은 대본 재작성, 여러 장면 변경, lock 변경, 사용자 값 덮어쓰기, TTS나 렌더 재실행이다.
 - `draft` job은 base_revision이 아직 head면 결과를 바로 적용한다. head가 바뀌었으면 계획을 `proposed`로 남긴다.
+- 첫 초안을 요청하기 전에 입력 원문을 `Video.topic`에 저장한다. `Video.topic`과 `DraftRequest.message`는 같은 길이 상한을 써서 첫 초안이 실패해도 컨셉 확정과 재시도에 원문을 쓸 수 있다.
 - head가 바뀐 뒤의 `proposed` 계획은 `stale`이 된다. 적용 요청은 409 `change_stale`이다.
 - 이미 `applied`인 계획의 적용은 `base_revision` 검사보다 먼저 200과 그 `applied_revision`의 Video를 돌려준다. 새 revision을 만들지 않고, 응답을 잃은 client의 재시도가 성공한다. `rejected` 계획의 적용은 409다.
 - 앞뒤 장면의 옛 표현은 `stale_wording_in_neighbor` 경고만 남긴다. 자동으로 고치지 않는다.

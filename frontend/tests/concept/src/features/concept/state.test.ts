@@ -228,7 +228,7 @@ test('test_a_failed_reference_job_throws_the_servers_reason_as_a_code', async ()
     id: 'job-failed',
     kind: 'reference',
     state: 'failed',
-    result: { plan: null, notes: [], unsupported: ['error.download_failed'] },
+    failure: { code: 'download_failed' },
   };
   vi.spyOn(api, 'submitReference').mockResolvedValue(failed);
 

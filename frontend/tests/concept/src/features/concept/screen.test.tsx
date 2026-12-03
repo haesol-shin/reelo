@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { ConceptScreen, type EntryComposerProps } from '@/features/concept/concept-screen';
-import { createMockConceptApi, type MockConceptApi } from '@/features/concept/api';
+import { ConceptApiError, createMockConceptApi, type MockConceptApi } from '@/features/concept/api';
 import { PIXEL_REF } from '@/features/concept/model';
 import {
   analyzeConceptReference,
@@ -979,4 +979,59 @@ test('test_13_a_replacement_plan_for_missing_style_parts_opens_the_same_window_w
   expect(dialog.textContent).not.toContain('/visual');
   // The note that only repeats the window is not shown while it is open.
   expect(screen.queryByText(/대체안을 확인한 뒤 적용하세요/u)).toBeNull();
+});
+
+test.each([
+  ['a file over the upload limit', new ConceptApiError('payload_too_large', 413, '', { limit: 314572800 }), '파일이 너무 커요 (최대 300MiB)'],
+  ['a video past the length limit', new ConceptApiError('upload_invalid', 0, '', { reason: 'too_long', limit: 90000 }), '영상이 너무 길어요 (최대 90초)'],
+  ['a video that cannot be decoded', new ConceptApiError('upload_invalid', 0, '', { reason: 'undecodable' }), '영상을 읽지 못했어요'],
+])('test_8_reference_window_tells_%s_apart', async (_name, failure, message) => {
+  vi.spyOn(api, 'submitReference').mockRejectedValue(failure);
+  renderConcept();
+  fireEvent.click(screen.getByRole('button', { name: '참고 영상으로 채우기' }));
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.concept-dialog')!;
+  fireEvent.change(dialog.querySelector<HTMLInputElement>('input[type="file"]')!, {
+    target: { files: [new File(['video'], 'clip.mp4', { type: 'video/mp4' })] },
+  });
+  await act(async () => {
+    fireEvent.submit(dialog.querySelector('form')!);
+  });
+
+  expect((await within(dialog).findByRole('alert', { hidden: true })).textContent).toBe(message);
+});
+
+test('test_15_the_confirm_window_shows_the_wait_and_the_failure_inside_itself', async () => {
+  openDialogsLikeABrowser();
+  const referenceError = '작업을 마치지 못했어요. 지금 값과 재료는 그대로 두었어요.';
+  vi.spyOn(api, 'submitReference').mockRejectedValue(new ConceptApiError('internal', 500, 'Reference failed'));
+  await expect(analyzeConceptReference({
+    id: 'a_ref', kind: 'reference', name: 'clip.mp4', state: 'ready',
+    file: new File(['video'], 'clip.mp4', { type: 'video/mp4' }),
+  })).rejects.toThrow('Reference failed');
+  let fail: (error: Error) => void = () => undefined;
+  vi.spyOn(api, 'confirm').mockImplementation(() => new Promise((_resolve, reject) => {
+    fail = reject;
+  }));
+  renderConcept();
+  await screen.findByRole('heading', { name: '컨셉' });
+  expect(screen.getByRole('alert').textContent).toBe(referenceError);
+  fireEvent.click(screen.getByRole('button', { name: '정하고 대본 만들기' }));
+  const dialog = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('dialog.concept-dialog');
+    if (found === null) throw new Error('The confirm window is not there');
+    return found;
+  });
+  expect(within(dialog).queryByRole('alert', { hidden: true })).toBeNull();
+
+  fireEvent.click(within(dialog).getByRole('button', { name: '정하고 대본 만들기', hidden: true }));
+  await waitFor(() => expect(within(dialog).queryByText('컨셉을 정하고 대본을 맞추는 중이에요.')).not.toBeNull());
+  expect(within(dialog).getByText('창을 닫아도 계속돼요. 성공하면 대본 화면으로 가요.')).toBeTruthy();
+  expect(within(dialog).getByRole('button', { name: '창 닫기', hidden: true })).toBeTruthy();
+
+  await act(async () => {
+    fail(new ConceptApiError('script_invalid', 422, 'Could not rebuild the draft'));
+  });
+  expect(within(dialog).queryByText('컨셉을 정하고 대본을 맞추는 중이에요.')).toBeNull();
+  expect(within(dialog).getByRole('alert', { hidden: true }).textContent)
+    .toBe('대본을 새로 쓰지 못했어요. 컨셉은 그대로예요. 다시 눌러 주세요.');
 });

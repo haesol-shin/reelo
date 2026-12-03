@@ -34,6 +34,7 @@ interface CatalogList {
 interface Problem {
   code?: string;
   message_key?: string;
+  max_bytes?: number;
 }
 
 const NO_TARGET = { scene_id: null, pointer: null } as const;
@@ -77,6 +78,18 @@ export function newMaterialId(): string {
   return `m_${text}`;
 }
 
+/** The code, the reason and the limit a failed job carries in its error detail. */
+function failureOf(error: ServerJob['error']): NonNullable<ConceptJob['failure']> {
+  if (error === null) return { code: 'internal' };
+  const { reason, max_ms, max_bytes } = error.detail;
+  const limit = max_ms ?? max_bytes;
+  return {
+    code: error.code,
+    reason: typeof reason === 'string' ? reason : undefined,
+    limit: typeof limit === 'number' ? limit : undefined,
+  };
+}
+
 function conceptCode(code: string | undefined): string {
   if (code === 'stale_revision') return 'revision_conflict';
   return code ?? 'internal';
@@ -115,7 +128,9 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   }
   if (response.status < 200 || response.status >= 300) {
     const problem = (payload ?? {}) as Problem;
-    throw new ConceptApiError(conceptCode(problem.code), response.status, problem.message_key ?? '');
+    throw new ConceptApiError(conceptCode(problem.code), response.status, problem.message_key ?? '', {
+      limit: typeof problem.max_bytes === 'number' ? problem.max_bytes : undefined,
+    });
   }
   return payload as T;
 }
@@ -301,7 +316,7 @@ export class HttpConceptApi implements ConceptApi {
       video = await this.head(input.videoId);
     }
     const ops: unknown[] = [];
-    if (input.videoId === undefined) {
+    if (video.topic !== input.topic) {
       ops.push({ op: 'set', path: '/topic', value: input.topic, origin: 'user' });
     }
     // The first screen's card is the user's pick; the draft fills what the card owns.
@@ -469,8 +484,8 @@ export class HttpConceptApi implements ConceptApi {
         onReferenceJob?.(source);
       }
       if (source.state !== 'succeeded') {
-        const reason = source.result?.unsupported.find((entry) => entry.startsWith('error.'));
-        throw new ConceptApiError(reason?.slice('error.'.length) ?? 'internal', 500, 'The reference could not be analyzed');
+        const failure = source.failure;
+        throw new ConceptApiError(failure?.code ?? 'internal', 500, 'The reference could not be analyzed', failure);
       }
     }
     const video = await this.head(videoId);
@@ -588,7 +603,7 @@ export class HttpConceptApi implements ConceptApi {
       return { ...base, result: await this.toResult(job) };
     }
     if (base.state === 'failed') {
-      return { ...base, result: { plan: null, notes: [], unsupported: [job.error === null ? 'error.internal' : `error.${job.error.code}`] } };
+      return { ...base, failure: failureOf(job.error) };
     }
     if (job.kind === 'reference' && base.state === 'running') {
       const stage = job.stages.at(-1);
@@ -628,6 +643,8 @@ export class HttpConceptApi implements ConceptApi {
         ? 'receiving' : parts.find((part) => part.referencePhase !== undefined)?.referencePhase;
       return { id, kind, state: 'running', ...(referencePhase === undefined ? {} : { referencePhase }) };
     }
+    const failed = parts.find((part) => part.state === 'failed');
+    if (failed !== undefined) return { id, kind, state: 'failed', failure: failed.failure };
     const results = parts.flatMap((part) => (part.result === undefined ? [] : [part.result]));
     const video = await this.head(entry.videoId);
     const merged: ConceptResult = {
@@ -641,7 +658,7 @@ export class HttpConceptApi implements ConceptApi {
     return {
       id,
       kind,
-      state: parts.some((part) => part.state === 'failed') ? 'failed' : 'succeeded',
+      state: 'succeeded',
       result: merged,
     };
   }

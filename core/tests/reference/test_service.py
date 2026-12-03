@@ -507,7 +507,7 @@ def test_20_upload_over_the_size_limit_is_refused_and_removed(
         service.ingest(staged, None, ctx=ctx)
 
     assert caught.value.code == "upload_invalid"
-    assert caught.value.detail["reason"] == "too_large"
+    assert caught.value.detail == {"reason": "too_large", "max_bytes": 1000}
     assert not _work(tmp_path).exists()
 
 
@@ -523,7 +523,7 @@ def test_20_upload_over_the_length_limit_is_refused_and_removed(
         service.analyze(source, draft_video(), ctx=ctx)
 
     assert caught.value.code == "upload_invalid"
-    assert caught.value.detail["reason"] == "too_long"
+    assert caught.value.detail == {"reason": "too_long", "max_ms": 1000}
     assert not _work(tmp_path).exists() and not source.exists()
 
 
@@ -547,6 +547,42 @@ def test_20_upload_that_is_not_a_video_is_refused_and_removed(
         service.analyze(source, draft_video(), ctx=ctx)
 
     assert caught.value.code == "upload_invalid"
+    assert not _work(tmp_path).exists()
+
+
+@pytest.mark.parametrize(
+    ("code", "is_link", "expected_code", "detail"),
+    [
+        ("media_failed", False, "upload_invalid", {"reason": "undecodable"}),
+        ("media_failed", True, "media_invalid_input", {"reason": "undecodable"}),
+        ("media_timeout", False, "media_timeout", {"step": "extract_frames"}),
+        ("media_unavailable", False, "media_unavailable", {"step": "extract_frames"}),
+    ],
+)
+def test_20_frame_decode_failure_distinguishes_bad_input_from_tool_errors(
+    registry: Registry,
+    clip: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    code: str,
+    is_link: bool,
+    expected_code: str,
+    detail: dict[str, str],
+) -> None:
+    def fail_frames(*args: Any, **kwargs: Any) -> None:
+        raise AppError(code, detail={"step": "extract_frames"})
+
+    service = _service(registry, tmp_path, ScriptedLlm(), downloader=Downloader(clip))
+    monkeypatch.setattr(service.media, "extract_frames", fail_frames)
+    url = "https://www.youtube.com/watch?v=secretvideo99" if is_link else None
+    ctx = _context(tmp_path, url=url)
+    source = service.ingest(None if is_link else clip, url, ctx=ctx)
+
+    with pytest.raises(AppError) as caught:
+        service.analyze(source, draft_video(), ctx=ctx)
+
+    assert caught.value.code == expected_code
+    assert caught.value.detail == detail
     assert not _work(tmp_path).exists()
 
 
