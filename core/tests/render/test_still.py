@@ -718,3 +718,69 @@ def test_29_still_matches_reviewed_reference_png(
     path = studio.still(video, scene["id"])
     with Image.open(path) as rendered, Image.open(REFERENCES / reference) as expected:
         assert rendered.convert("RGB").tobytes() == expected.convert("RGB").tobytes()
+
+
+def _shot_plan(
+    studio: Studio, shot: str | None, elements: list[dict[str, Any]], **video: Any
+) -> tuple[Any, Video, dict[str, bytes], bytes | None]:
+    scene = copy.deepcopy(load("scene_full_stage.json"))
+    scene["visual"]["elements"] = elements
+    if shot is not None:
+        scene["visual"]["shot"] = shot
+    built = studio.video(scene, layout="full_stage", **video)
+    parts, layer = studio.inputs(built, scene["id"])
+    return studio.service._plan(built, scene["id"], parts, layer), built, parts, layer
+
+
+def _element(kind: str, value: str, anchor: str = "top", index: int = 0) -> dict[str, Any]:
+    return {
+        "id": f"e_0{'abcdef'[index]}" + "a" * 24,
+        "kind": kind,
+        "value": value,
+        "anchor": anchor,
+        "reveal_line_id": None,
+    }
+
+
+def test_30_each_shot_draws_the_character_at_its_own_size(studio: Studio) -> None:
+    heights = {
+        shot: _shot_plan(studio, shot, [])[0].figure.height
+        for shot in ("close", "dialog", "wide", "summary")
+    }
+    assert heights["close"] > heights["dialog"] > heights["wide"] >= heights["summary"]
+
+
+def test_30_prop_focus_enlarges_the_first_icon_inside_the_visual_region(studio: Studio) -> None:
+    icon = _element("asset", "icon_arrow")
+    plan, built, *_ = _shot_plan(
+        studio, "prop_focus", [_element("label", "작은 말", "bottom", 1), icon]
+    )
+    region = plan.res.template.regions.visual
+    focus = plan.elements[1]
+    assert focus is not None
+    grown = Box(
+        x=focus.x - focus.image.width // 4,
+        y=focus.y - focus.image.height // 4,
+        w=focus.image.width * 3 // 2,
+        h=focus.image.height * 3 // 2,
+    )
+    assert inside(grown, region)
+    assert focus.image.width > plan.elements[0].image.width
+    assert abs(focus.x + focus.image.width // 2 - (region.x + region.w // 2)) <= 1
+
+
+def test_30_summary_stacks_every_label_into_one_card(studio: Studio) -> None:
+    labels = [_element("label", "첫째 줄"), _element("label", "둘째 줄", "left", 1)]
+    plan, built, parts, layer = _shot_plan(studio, "summary", labels)
+    assert plan.elements[0] is not None and plan.elements[1] is None
+    assert plan.skipped == []
+    _, record = studio.service.compose(built, built.scene_order[0], parts, layer)
+    assert record["elements_not_drawn"] == []
+
+
+@pytest.mark.parametrize("shot", ["wide", "close", "prop_focus", "dialog", "summary"])
+def test_30_every_shot_renders_a_still(studio: Studio, shot: str) -> None:
+    elements = [_element("asset", "icon_arrow"), _element("label", "요약", "left", 1)]
+    _, built, parts, layer = _shot_plan(studio, shot, elements)
+    frame, _ = studio.service.compose(built, built.scene_order[0], parts, layer)
+    assert frame.size == (1080, 1920)

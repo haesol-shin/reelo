@@ -243,7 +243,7 @@ def default_settings(
             position=CaptionPosition.bottom,
             highlight=True,
         ),
-        motion=Motion(transition=Transition.cut, character_motion=CharacterMotion.none),
+        motion=Motion(transition=Transition.fade, character_motion=CharacterMotion.pop),
         locks=dict(DEFAULT_LOCKS),
         origins={
             "/language": Origin.user,

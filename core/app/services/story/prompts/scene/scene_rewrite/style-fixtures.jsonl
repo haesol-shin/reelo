@@ -2,3 +2,4 @@
 {"id": "scene_rewrite-ko-casual", "language": "ko", "register": "casual", "input": {"instruction": "비유를 요리에서 게임으로 바꿔 줘", "scene": "장면 2. 커피 고르는 건 게임 아이템 고르기랑 비슷하다."}}
 {"id": "scene_rewrite-en-neutral", "language": "en", "register": "neutral", "input": {"instruction": "make the example shorter", "scene": "Scene 3. Think of it like choosing coffee beans at a market."}}
 {"id": "scene_rewrite-ko-position", "language": "ko", "register": "friendly", "input": {"instruction": "캐릭터를 오른쪽으로 옮겨 줘", "scene": "장면 2. 첫째, 원두가 신선한지 본다."}}
+{"id": "scene_rewrite-ko-close", "language": "ko", "register": "friendly", "input": {"instruction": "이 장면은 가까이 보여 줘", "scene": "장면 2. 받아쓰기 숙제가 끝나지 않아요!"}}

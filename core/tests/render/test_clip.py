@@ -14,12 +14,16 @@ import pytest
 
 from app.ports import AppError, MediaInfo, frame_count
 from app.schemas.artifact import Timing
+from app.schemas.settings import CharacterMotion, Motion, Transition
 from app.schemas.text import clusters
 from app.services.render import RenderService
 from app.services.render.motion import (
+    BREATH_PX,
+    GROW_TO,
     SCALE_STEP,
     caption_state,
     poses,
+    rest_pose,
 )
 from app.services.render.service import OUTPUT, _typed
 from app.services.render.text import fit, units
@@ -191,7 +195,9 @@ def test_29_pop_character_grows_from_nothing_with_overshoot(studio: Studio) -> N
     built = studio.video(scene)
     scales = [
         pose.figure_scale
-        for pose in poses(built.scenes[scene["id"]], timing_for(scene), [20], -800)
+        for pose in poses(
+            built.scenes[scene["id"]], timing_for(scene), [20], -800, built.settings.motion
+        )
     ]
     assert scales[0] == 0
     assert max(scales) > SCALE_STEP
@@ -204,7 +210,9 @@ def test_29_move_character_slides_in_to_its_anchor(studio: Studio) -> None:
     built = studio.video(scene)
     offsets = [
         pose.figure_dx
-        for pose in poses(built.scenes[scene["id"]], timing_for(scene), [20], -800)
+        for pose in poses(
+            built.scenes[scene["id"]], timing_for(scene), [20], -800, built.settings.motion
+        )
     ]
     assert offsets[0] == -800
     assert offsets == sorted(offsets)
@@ -216,7 +224,10 @@ def test_29_bob_hops_only_while_a_line_is_spoken(studio: Studio) -> None:
     scene["visual"]["characters"][0]["motion"] = "bob"
     built = studio.video(scene)
     timing = timing_for(scene, speech_ms=600, tail_ms=400)
-    hops = [pose.figure_dy for pose in poses(built.scenes[scene["id"]], timing, [20], -800)]
+    hops = [
+        pose.figure_dy
+        for pose in poses(built.scenes[scene["id"]], timing, [20], -800, built.settings.motion)
+    ]
     assert min(hops[:18]) < 0
     assert set(hops[19:]) == {0}
 
@@ -226,7 +237,8 @@ def test_29_element_pops_in_when_its_reveal_line_starts(studio: Studio) -> None:
     built = studio.video(scene, layout="full_stage", mode="phrase", role="subject")
     timing = timing_for(scene)
     second_start = timing.lines[1].start_ms
-    for index, pose in enumerate(poses(built.scenes[scene["id"]], timing, [20, 20], -800)):
+    shown = poses(built.scenes[scene["id"]], timing, [20, 20], -800, built.settings.motion)
+    for index, pose in enumerate(shown):
         t = index * 1000 // 30
         if t < second_start:
             assert pose.elements == (None,)
@@ -335,3 +347,103 @@ def test_12_encoded_clip_matches_timing_length_and_has_no_sound(studio: Studio) 
     assert len(ffmpeg.video_packets(path)) == frame_count(timing.duration_ms)
     assert info.duration_ms is not None
     assert abs(info.duration_ms - timing.duration_ms) <= 1000 // 30 // 2 + 1
+
+
+def _shot_scene(shot: str, **visual: Any) -> dict[str, Any]:
+    scene = copy.deepcopy(load("scene_full_stage.json"))
+    scene["visual"].update(shot=shot, **visual)
+    return scene
+
+
+def _shot_poses(
+    studio: Studio, scene: dict[str, Any], timing: Timing, motion: Motion, **video: Any
+) -> list[Any]:
+    built = studio.video(scene, **video)
+    settings = built.settings.model_copy(update={"motion": motion})
+    shaped = built.model_copy(update={"settings": settings})
+    typed = [20] * len(scene["lines"])
+    return list(poses(shaped.scenes[scene["id"]], timing, typed, -800, motion))
+
+
+POP_BREATH = Motion(transition=Transition.fade, character_motion=CharacterMotion.pop)
+
+
+def test_30_shot_scene_fades_in_pops_and_then_breathes(studio: Studio) -> None:
+    scene = _shot_scene("wide", transition_in="fade")
+    scene["visual"]["characters"][0]["motion"] = "pop"
+    timing = timing_for(scene, speech_ms=1800, tail_ms=400)
+    shown = _shot_poses(studio, scene, timing, POP_BREATH, layout="full_stage")
+    assert shown[0].fade == 0 and shown[-1].fade == 255
+    assert shown[0].figure_scale == 0
+    settled = [pose for index, pose in enumerate(shown) if index * 1000 // 30 >= 500]
+    assert {pose.figure_scale for pose in settled} == {SCALE_STEP}
+    assert {pose.figure_dy for pose in settled} == {0, -1, -BREATH_PX}
+
+
+def test_30_character_motion_none_stops_every_figure_motion(studio: Studio) -> None:
+    scene = _shot_scene("wide", transition_in="fade")
+    scene["visual"]["characters"][0]["motion"] = "pop"
+    timing = timing_for(scene, speech_ms=1800, tail_ms=400)
+    motion = Motion(transition=Transition.cut, character_motion=CharacterMotion.none)
+    shown = _shot_poses(studio, scene, timing, motion, layout="full_stage")
+    assert {(pose.figure_scale, pose.figure_dx, pose.figure_dy) for pose in shown} == {
+        (SCALE_STEP, 0, 0)
+    }
+    assert {pose.fade for pose in shown} == {255}
+
+
+def test_30_scene_without_a_shot_ignores_the_concept_motion(studio: Studio) -> None:
+    scene = copy.deepcopy(load("scene_full_stage.json"))
+    scene["visual"]["transition_in"] = "fade"
+    timing = timing_for(scene, speech_ms=1800, tail_ms=400)
+    shown = _shot_poses(studio, scene, timing, POP_BREATH, layout="full_stage")
+    assert {pose.figure_dy for pose in shown} == {0}
+    assert shown[0].fade == 0
+    assert {pose.elements_dy for pose in shown} == {(0,)}
+    assert not any(pose.arrow for pose in shown)
+
+
+def test_30_prop_focus_grows_the_prop_when_its_line_starts(studio: Studio) -> None:
+    scene = _two_line_scene()
+    scene["visual"].update(shot="prop_focus")
+    scene["visual"]["elements"] = [
+        {**scene["visual"]["elements"][0], "kind": "asset", "value": "icon_arrow", "anchor": "top"}
+    ]
+    timing = timing_for(scene)
+    second = timing.lines[1].start_ms
+    shown = _shot_poses(studio, scene, timing, POP_BREATH, layout="full_stage", role="subject")
+    sizes = [(index * 1000 // 30, pose.elements[0]) for index, pose in enumerate(shown)]
+    assert all(size is None for t, size in sizes if t < second)
+    assert [size for t, size in sizes if second <= t < second + 40][0] == SCALE_STEP
+    assert all(size == GROW_TO for t, size in sizes if t >= second + 300)
+    ramp = [size for t, size in sizes if second <= t < second + 300]
+    assert ramp == sorted(ramp)
+    built = studio.video(scene, layout="full_stage", role="subject")
+    assert rest_pose(built.scenes[scene["id"]]).elements == (GROW_TO,)
+
+
+def test_30_dialog_arrow_blinks_once_the_line_is_fully_typed(studio: Studio) -> None:
+    scene = copy.deepcopy(load("scene_dialog_stage_typewriter.json"))
+    scene["visual"]["shot"] = "dialog"
+    text = scene["lines"][0]["display_text"]
+    spans = clusters(text)
+    step = 40
+    phrases = [
+        {"start_char": a, "end_char": b, "start_ms": i * step, "end_ms": (i + 1) * step}
+        for i, (a, b) in enumerate(spans)
+    ]
+    timing = timing_for(
+        scene, speech_ms=len(spans) * step, tail_ms=1800, mode="typewriter", phrases=[phrases]
+    )
+    full = phrases[-1]["start_ms"]
+    shown = _shot_poses(
+        studio, scene, timing, POP_BREATH, layout="dialog_stage", mode="typewriter"
+    )
+    arrows = {index * 1000 // 30: pose.arrow for index, pose in enumerate(shown)}
+    assert not any(on for t, on in arrows.items() if t < full)
+    assert arrows[min(arrows, key=lambda t: abs(t - full - 10))]
+    assert not arrows[min(arrows, key=lambda t: abs(t - full - 600))]
+    assert arrows[min(arrows, key=lambda t: abs(t - full - 1100))]
+    sink = FrameSink()
+    _clip(studio, sink, scene, timing, layout="dialog_stage", mode="typewriter")
+    assert sink.count == frame_count(timing.duration_ms)

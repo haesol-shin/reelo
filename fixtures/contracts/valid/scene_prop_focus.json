@@ -1,0 +1,37 @@
+{
+  "id": "s_0yy2rmcgs4816a52axdfjcmeb2",
+  "beat_id": "first",
+  "beat_label": "첫 번째",
+  "lines": [
+    {
+      "id": "l_000tmxhafr8vjvyf2wzeb1fc9p",
+      "display_text": "첫째, 원두가 신선한지 본다.",
+      "speech_text": "첫째, 원두가 신선한지 본다.",
+      "speaker": "narrator",
+      "highlight": []
+    }
+  ],
+  "visual": {
+    "background_id": "bg_village",
+    "characters": [
+      {
+        "anchor": "left",
+        "expression_id": "expr_happy",
+        "pose_id": "pose_idle",
+        "motion": "move"
+      }
+    ],
+    "elements": [
+      {
+        "id": "e_0wyybe1tnp8fktk2g80mbghwha",
+        "kind": "asset",
+        "value": "icon_arrow",
+        "anchor": "top",
+        "reveal_line_id": "l_000tmxhafr8vjvyf2wzeb1fc9p"
+      }
+    ],
+    "sfx": [],
+    "transition_in": "fade",
+    "shot": "prop_focus"
+  }
+}

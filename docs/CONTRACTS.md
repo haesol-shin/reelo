@@ -24,6 +24,7 @@
 - 확장 가능한 항목(그림체, 카드, 목소리, BGM, 글꼴, template, 배경, 부위, 자막 언어)은 `CatalogId` 문자열이다. 값 검사는 registry 조회로 하고 TypeID 규칙을 쓰지 않는다. 코드 enum에 새 항목을 추가하지 않는다.
 - 닫힌 값(말투, 유머, 캐릭터 역할, 캐릭터 위치, 자막 표시 모드, 자막 위치, job 상태)만 enum이다.
 - 캐릭터 위치는 3×3 아홉 자리다. `Placement.anchor`는 `top_left`·`top_center`·`top_right`, `middle_left`·`middle_center`·`middle_right`, 아래 줄인 `left`·`center`·`right` 중 하나다. 아래 줄의 세 값은 이전 저장 문서의 값이며 그대로 열린다. template의 `character_anchors`가 자리마다 좌표를 갖고 렌더는 그 점을 읽는다. 새 줄 좌표가 없는 예전 template은 그 열의 아래 줄 점에 그린다.
+- 장면의 구도는 `SceneVisual.shot`이다. 값은 `wide`, `close`, `prop_focus`, `dialog`, `summary` 다섯 개이고 없으면 예전 장면이라 한 크기로 그린다. 구도는 캐릭터 크기와 소품 배치를 정하고 위치는 `Placement.anchor`, 등장 동작은 `Placement.motion`(`none`, `pop`, `move`), 장면 시작은 `transition_in`이 정한다. 컨셉 설정은 이 값의 상한이다. `motion.character_motion`이 `none`이면 캐릭터는 움직이지 않고 `motion.transition`이 `cut`이면 모든 장면이 바로 시작한다. 구도가 없는 장면은 설정과 무관하게 예전대로 그린다.
 - video revision은 immutable이다. 변경은 새 revision을 쓴다. 과거 revision 파일은 다시 쓰지 않는다.
 - 생성 결과는 video 문서에 넣지 않는다. 기술 선택: artifact는 cache key로 index에서 찾고 `VideoBuild`로 보여 준다. 이유: undo가 같은 원본으로 돌아가면 같은 key로 이전 결과를 바로 찾는다.
 - 장면의 대사는 `Scene.lines`가 소유한다. `Script`는 원문과 출처만 갖는다.
@@ -801,6 +802,7 @@ def build_view(video: Video, services: Services) -> VideoBuild: ...
 | `fixtures/contracts/valid/scene_fixed_stage.json` | fixed_stage 장면, 진행자 |
 | `fixtures/contracts/valid/scene_full_stage.json` | full_stage 장면, 장면 속 인물 |
 | `fixtures/contracts/valid/scene_dialog_stage_typewriter.json` | dialog_stage, typewriter |
+| `fixtures/contracts/valid/scene_prop_focus.json` | `shot`이 있는 장면: prop_focus, move, fade |
 | `fixtures/contracts/valid/scene_generated_template.json` | 생성 template 시험 장면 |
 | `fixtures/contracts/valid/scene_text_edge.json` | 긴 한글, 영문 식별자, 숫자, 괄호, 혼합 문자, display와 speech 차이 |
 | `fixtures/contracts/valid/preset_min.json` | 프리셋 |
