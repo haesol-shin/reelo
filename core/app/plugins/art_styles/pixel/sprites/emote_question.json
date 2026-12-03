@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "emote_question",
+  "width": 7,
+  "height": 10,
+  "scale": 10,
+  "palette": {
+    "K": [20, 20, 28],
+    "W": [245, 245, 245]
+  },
+  "rows": [
+    ".KKKKK.",
+    "KWWWWWK",
+    "KWKKKWK",
+    "KWWWKWK",
+    "KWWKWWK",
+    "KWWWWWK",
+    "KWWKWWK",
+    ".KKWKK.",
+    "..KWK..",
+    "...K..."
+  ]
+}

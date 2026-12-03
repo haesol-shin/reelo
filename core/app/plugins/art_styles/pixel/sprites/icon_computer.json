@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "icon_computer",
+  "width": 12,
+  "height": 11,
+  "scale": 10,
+  "palette": {
+    "C": [90, 150, 230],
+    "D": [120, 70, 30],
+    "G": [120, 124, 136],
+    "K": [20, 20, 28],
+    "W": [245, 245, 245]
+  },
+  "rows": [
+    ".KKKKKKKKKK.",
+    "KGGGGGGGGGGK",
+    "KGCCCCCCCCGK",
+    "KGCWWCCCCCGK",
+    "KGCCCCCCCCGK",
+    "KGCWWWWCCCGK",
+    "KGCCCCCCCCGK",
+    "KGGGGGGGGGGK",
+    ".KKKKGGKKKK.",
+    "..KGGGGGGK..",
+    "DDDDDDDDDDDD"
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "npc_king",
+  "width": 10,
+  "height": 16,
+  "scale": 10,
+  "palette": {
+    "K": [20, 20, 28],
+    "R": [196, 44, 56],
+    "S": [246, 200, 160],
+    "W": [245, 245, 245],
+    "Y": [250, 204, 60]
+  },
+  "rows": [
+    "..Y.YY.Y..",
+    "..YYYYYY..",
+    ".WWSSSSWW.",
+    ".WSKSSKSW.",
+    ".WSSSSSSW.",
+    ".WWWWWWWW.",
+    "..WWWWWW..",
+    ".RRWWWWRR.",
+    "RRRRYYRRRR",
+    "RSRRRRRRSR",
+    "RSRRYYRRSR",
+    "RRRRRRRRRR",
+    "RRRRYYRRRR",
+    ".RRRRRRRR.",
+    "..RR..RR..",
+    ".KKK..KKK."
+  ]
+}

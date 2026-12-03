@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "icon_lightbulb",
+  "width": 9,
+  "height": 12,
+  "scale": 10,
+  "palette": {
+    "G": [120, 124, 136],
+    "K": [20, 20, 28],
+    "L": [190, 194, 204],
+    "W": [245, 245, 245],
+    "Y": [250, 204, 60]
+  },
+  "rows": [
+    "..KKKKK..",
+    ".KYYYYYK.",
+    "KYYWYYYYK",
+    "KYWYYYYYK",
+    "KYYYYYYYK",
+    "KYYYYYYYK",
+    ".KYYYYYK.",
+    "..KYYYK..",
+    "..KGGGK..",
+    "..KLLLK..",
+    "..KGGGK..",
+    "...KKK..."
+  ]
+}
