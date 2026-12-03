@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+import errno
+import json
 import threading
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 
 import pytest
 
 from app.bootstrap import _prepares_models, build_runtime
-from app.jobs import CancelFlag
+from app.jobs import CancelFlag, app_job_log
 from app.ports import AppError, Cancelled
-from app.runtime import fsutil
+from app.runtime import download, fsutil
 from app.runtime.lock import host_platform
 from app.runtime.models import GROUP_ORDER, GROUP_PACKAGES
 from app.runtime.setup import RETRY_DELAYS_S, RuntimeSetup, pause
@@ -210,7 +213,11 @@ def test_21_an_app_that_prepares_models_queues_the_voice_group_at_start(
     try:
         # The workers stay stopped, so nothing downloads: only the queueing is observed.
         runtime.runtime_setup.enabled = True
+        legacy = app_settings.model_dir / ".tmp" / "model-asr-small" / ".cache" / "huggingface"
+        legacy.mkdir(parents=True)
+        (legacy / "old.lock").touch()
         runtime._prepare_at_start()
+        assert not legacy.exists()
         jobs = runtime.job_store.unfinished()
         assert [job.kind for job in jobs] == [JobKind.runtime_prepare]
         assert runtime.job_inputs.load(jobs[0].id) == {"groups": ["voice"]}
@@ -473,20 +480,20 @@ def test_21_a_lost_connection_on_a_runtime_file_waits_and_retries_like_a_model(
     assert group_states(setup)["align_en"] is PrepareGroupState.ready
 
 
-def test_21_an_unreachable_hub_makes_the_group_retry_instead_of_fail(
+def test_21_an_unreachable_hugging_face_host_makes_the_group_retry_instead_of_fail(
     tmp_path: Path, env: Env
 ) -> None:
-    from huggingface_hub import errors
-
-    def hub(repo_id: str, filename: str, revision: str, local_dir: Path) -> str:
-        raise errors.LocalEntryNotFoundError("cannot reach the hub")
-
     item = model_item(
         "model-align-ko",
         "model-align-ko",
         BLOBS["model-align-ko"],
         base="https://huggingface.co/owner/repo/resolve/" + "b" * 40,
     )
+
+    class Unreachable:
+        def open(self, url: str, *, start: int, timeout: float) -> Any:
+            raise AppError("download_failed", detail={"reason": "connect"})
+
     pauses = Pauses()
 
     def stop_after_two(cancel: Any, seconds: float, wake: threading.Event) -> None:
@@ -494,7 +501,7 @@ def test_21_an_unreachable_hub_makes_the_group_retry_instead_of_fail(
         if len(pauses.seconds) == 2:
             raise Cancelled("end the test after two waits")
 
-    setup, _ = make_setup(tmp_path, env, [item], hf=hub, pause_for=stop_after_two)
+    setup, _ = make_setup(tmp_path, env, [item], transport=Unreachable(), pause_for=stop_after_two)
     (job,) = setup.ensure(["voice"])
     claimed = env.jobs.claim("prepare")
     assert claimed is not None and claimed.id == job.id
@@ -502,6 +509,62 @@ def test_21_an_unreachable_hub_makes_the_group_retry_instead_of_fail(
         setup.run_job(claimed, _context(env, claimed))
     assert pauses.seconds == [5.0, 15.0]
     assert setup.groups_failed(["voice"]) == {}
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 408, 429, None])
+def test_21_download_failure_classification_and_app_log(
+    tmp_path: Path, env: Env, monkeypatch: pytest.MonkeyPatch, status: int | None
+) -> None:
+    item = model_item("model-align-ko", "model-align-ko", BLOBS["model-align-ko"])
+    url = item["files"][0]["url"]
+    transport = download.HttpsTransport()
+    fake = FakeTransport(served(item, BLOBS["model-align-ko"]))
+    opens = 0
+
+    def open_request(request: Any, *, timeout: float) -> Any:
+        nonlocal opens
+        opens += 1
+        if opens == 1 and status is not None:
+            raise HTTPError(url, status, "private HTTP description", {}, None)
+        return fake.open(request.full_url, start=0, timeout=timeout)
+
+    monkeypatch.setattr(transport._opener, "open", open_request)
+    if status is None:
+        replace = download.os.replace
+
+        def deny_model(source: Path, target: Path) -> None:
+            if Path(target).name == "ko.bin":
+                raise PermissionError(errno.EACCES, "private file path")
+            replace(source, target)
+
+        monkeypatch.setattr(download.os, "replace", deny_model)
+
+    pauses = Pauses()
+    setup, _ = make_setup(tmp_path, env, [item], transport=transport, pause_for=pauses)
+    (job,) = setup.ensure(["voice"])
+    log_dir = tmp_path / "diagnostics"
+    with app_job_log(log_dir):
+        run_prepare_jobs(env, setup)
+    text = (log_dir / "log" / "app.log").read_text(encoding="utf-8")
+    assert "private" not in text and url not in text
+    records = [json.loads(line) for line in text.splitlines()]
+    saved = env.jobs.get(job.id)
+    if status in (408, 429):
+        assert saved.state is JobState.succeeded
+        assert opens == 2 and pauses.seconds == [5.0]
+        retry = next(row for row in records if row["event"] == "runtime_download_retry")
+        assert retry["http_status"] == status and retry["error_code"] == "download_failed"
+    else:
+        code = "download_blocked" if status is None else "model_missing"
+        assert saved.error is not None and saved.error.code.value == code
+        assert setup.groups_failed(["voice"]) == {"voice": code}
+        assert opens == 1 and not pauses.seconds
+        failure = next(row for row in records if row["event"] == "job_failed")
+        assert failure["error_code"] == code
+        if status is None:
+            assert saved.error.detail["errno"] == failure["errno"] == errno.EACCES
+        else:
+            assert saved.error.detail["status"] == failure["http_status"] == status
 
 
 def test_21_a_user_request_queues_a_failed_group_again(

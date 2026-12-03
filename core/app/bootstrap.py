@@ -50,7 +50,8 @@ from app.ports import (
 )
 from app.runtime import RuntimeSetup
 from app.runtime import create as create_runtime_setup
-from app.runtime.models import ALIGN_EN, VOICE
+from app.runtime.lock import model_items
+from app.runtime.models import ALIGN_EN, VOICE, cleanup_legacy_model_caches
 from app.schemas.api import PrecheckReport
 from app.schemas.change import Op, SetOp, Target
 from app.schemas.common import PERSONAL_OWNER_ID, Language, Mood, Origin
@@ -521,6 +522,7 @@ class AppRuntime:
         """
         if not self.runtime_setup.enabled:
             return
+        cleanup_legacy_model_caches(self.settings.model_dir, model_items(self.settings))
         groups = [VOICE]
         owner = PERSONAL_OWNER_ID
         if any(
