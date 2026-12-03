@@ -114,6 +114,7 @@ class HarnessContext:
     input_payload: dict[str, Any] = field(default_factory=dict)
     cancel_token: Token = field(default_factory=Token)
     progress_calls: list[tuple[int, int, WaitingOn | None]] = field(default_factory=list)
+    progress_stages: list[Stage] = field(default_factory=list)
     stage_events: list[tuple[Stage, str]] = field(default_factory=list)
     checkpoints: list[Checkpoint] = field(default_factory=list)
     usage: list[Usage] = field(default_factory=list)
@@ -131,6 +132,9 @@ class HarnessContext:
         self, *, done: int, total: int, waiting_on: WaitingOn | None = None
     ) -> None:
         self.progress_calls.append((done, total, waiting_on))
+        self.progress_stages.append(
+            next(stage for stage, state in reversed(self.stage_events) if state == "running")
+        )
 
     @contextmanager
     def stage(self, stage: Stage) -> Iterator[None]:

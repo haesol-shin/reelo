@@ -35,6 +35,9 @@ export function StillBuild({ edit }: { edit: EditValue }) {
         label={t('edit.stills.progressLabel')}
         valueText={`${done} / ${total}`}
       />
+      <p data-slot="stills-stage" className="mt-3 text-[length:var(--font-size-body)] leading-[var(--line-height-body)] text-[var(--text-muted)]">
+        {t(`edit.stills.stage.${edit.stills.stage}`)}
+      </p>
     </Dialog>
   );
 }

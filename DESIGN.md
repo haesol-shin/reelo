@@ -59,7 +59,7 @@
 ## Motion
 
 - 상태 변화는 120ms, 판은 200ms, 화면 전환은 0ms, 미리보기 바탕은 240ms이고 easing은 `ease`다.
-- `prefers-reduced-motion: reduce`에서 네 길이를 모두 0ms로 만든다.
+- `prefers-reduced-motion: reduce`에서 네 길이를 모두 0ms로 만든다. 진행 spinner는 일을 하고 있다는 유일한 신호이므로 이 길이를 쓰지 않고 줄여도 계속 돈다.
 - 움직임은 바뀐 곳에만 둔다. 화면 전환과 장면 전환에는 애니메이션을 넣지 않는다.
 
 ## Components

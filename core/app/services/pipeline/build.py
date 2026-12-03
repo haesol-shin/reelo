@@ -248,18 +248,21 @@ def _generate(run: RunState) -> None:
     scene_ids = list(video.scene_order)
     with run.stage(Stage.tts) as log:
         before = build.tts_digest()
-        for scene_id in scene_ids:
+        for done, scene_id in enumerate(scene_ids, start=1):
             build.ensure_tts(scene_id, log)
+            run.ctx.progress(done=done, total=len(scene_ids))
         if build.tts_digest() != before:
             # The engine stepped down. Earlier lines may have reused GPU WAVs;
             # select every line again so timing and later keys see only CPU WAVs.
             build.reset_tts()
-            for scene_id in scene_ids:
+            for done, scene_id in enumerate(scene_ids, start=1):
                 build.ensure_tts(scene_id, log)
+                run.ctx.progress(done=done, total=len(scene_ids))
     build.refresh_if_dirty()
     with run.stage(Stage.align) as log:
-        for scene_id in scene_ids:
+        for done, scene_id in enumerate(scene_ids, start=1):
             build.ensure_timing(scene_id, log)
+            run.ctx.progress(done=done, total=len(scene_ids))
     with run.stage(Stage.layer) as log:
         for scene_id in scene_ids:
             build.ensure_parts(scene_id, log)
@@ -269,8 +272,9 @@ def _generate(run: RunState) -> None:
             build.ensure_layer(scene_id, log)
     build.refresh_if_dirty()
     with run.stage(Stage.still) as log:
-        for scene_id in scene_ids:
+        for done, scene_id in enumerate(scene_ids, start=1):
             build.ensure_still(scene_id, build.timing(scene_id), log)
+            run.ctx.progress(done=done, total=len(scene_ids))
     # A still artifact is not an input to a clip, mix, final or srt key.
     build.dirty = False
     with run.stage(Stage.clip) as log:

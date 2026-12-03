@@ -300,3 +300,4 @@
 - 2026-12-01 | 참고 영상을 적용한 뒤 그림체 줄의 「직접 쓰기」 앞에 「이 영상 느낌으로」 카드를 둔다. [컨셉](../../docs/SPEC.md#4-세부-조정-fine-tune), [카드 명세](../../docs/components/card.md).
 - 2026-12-01 | 컨셉에서 확인이 필요한 변경은 가운데 창 하나에 새 값만 보이고, 창의 단추로만 닫는다. [컨셉](../../docs/SPEC.md#4-세부-조정-fine-tune).
 - 2026-12-02 | 제품 TTS는 Supertonic 3 하나로 정하고 목소리 10개에 가상의 이름을 붙이며 기본은 남성 M1(도윤)로 한다. [SPEC](../../docs/SPEC.md), [Voice](../../README.ko.md#목소리).
+- 2026-12-03 | 진행 spinner는 `prefers-reduced-motion: reduce`에서도 계속 돈다. 네 가지 전환 길이는 그대로 0ms다. | [DESIGN](../../DESIGN.md#motion)

@@ -34,7 +34,7 @@ async function openGallery(page: Page, query: string, cases: number): Promise<vo
 
 for (const part of galleryParts) {
   test(`test_23_gallery_matches_the_baseline_${part.id}`, async ({ page }) => {
-    // Transitions and spinners settle at once under the reduced motion tokens.
+    // Transitions settle at once under the reduced motion tokens; the screenshot freezes the spinner.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const inline = inlineCases(part);
     for (const { width, height } of WIDTHS) {

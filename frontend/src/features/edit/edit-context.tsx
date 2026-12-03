@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import { ApiProblemError, retryJob } from '@/shared/api/client';
+import { jobFailureKey } from '@/shared/lib/job-error';
 
 import type {
   BgmChoice,
@@ -25,6 +26,7 @@ import type {
   StyleOptions,
 } from './api';
 import { createEditApi, EditApiError, sceneFieldOps } from './api';
+import { buildStage, previewProgress, type BuildStage, type PreviewStageName } from './build-stage';
 import {
   changedFields,
   duplicateScene,
@@ -222,16 +224,6 @@ function phaseOf(job: Job | null, view: VideoView | null, entryPreview: boolean,
   return 'idle';
 }
 
-function sceneProgress(job: Job | null, stage: 'still' | 'clip', sceneCount: number) {
-  if (job?.progress.stage === stage && job.progress.total > 0) {
-    return { done: job.progress.done, total: job.progress.total };
-  }
-  if (job?.stages.some((record) => record.stage === stage && record.state === 'done')) {
-    return { done: sceneCount, total: sceneCount };
-  }
-  return { done: 0, total: sceneCount };
-}
-
 function generationProgress(job: Job | null, scenes: Scene[], planned: readonly string[]) {
   const clip = job?.kind === 'generate' ? job.stages.find((stage) => stage.stage === 'clip') : undefined;
   const complete = clip?.state === 'done' || job?.kind === 'generate' && job.state === 'succeeded';
@@ -250,7 +242,7 @@ function generationProgress(job: Job | null, scenes: Scene[], planned: readonly 
       state: kept || finished ? 'done' : index === checked && clip?.state === 'running' ? 'running' : 'waiting',
     };
   });
-  return { done, total: rebuild.size, scenes: rows };
+  return { done, total: rebuild.size, scenes: rows, stage: buildStage(job) };
 }
 
 function selectedFor(view: VideoView, storedScene: string | null): string | null {
@@ -499,8 +491,9 @@ export interface EditValue {
   totalSeconds: number;
   /** What the progress window needs for the time left: null while there is no running job. */
   buildClock: { startedAtMs: number; estimatedMs: number; sceneCount: number; scenesToBuild: number } | null;
-  progress: { done: number; total: number; scenes: SceneProgress[] };
-  stills: { done: number; total: number };
+  /** `stage` is the step the make is in now, with a count for it when the server has one. */
+  progress: { done: number; total: number; scenes: SceneProgress[]; stage: BuildStage | null };
+  stills: { stage: PreviewStageName; done: number; total: number };
   selectScene: (id: string) => void;
   clearTarget: () => void;
   setTab: (tab: string) => void;
@@ -941,7 +934,7 @@ export function EditProvider({
         if (videoId !== null) writeScenePreview(videoId, null);
         dispatch({ type: 'entry-preview-finished' });
       };
-      if (job.state === 'failed') dispatch({ type: 'action-error', error: 'edit.error.videoStart' });
+      if (job.state === 'failed') dispatch({ type: 'action-error', error: jobFailureKey(job, 'edit.error.videoStart') });
       void refresh().catch(() => {
         if (!cancelled && epoch === videoEpoch.current) {
           dispatch({ type: 'action-error', error: 'edit.error.load' });
@@ -997,7 +990,7 @@ export function EditProvider({
         dispatch({ type: 'generation-finished', id: job.id });
       }
     } else if (job.state === 'failed') {
-      dispatch({ type: 'action-error', error: 'edit.error.videoStart' });
+      dispatch({ type: 'action-error', error: jobFailureKey(job, 'edit.error.videoStart') });
     } else if (job.state === 'cancelled') {
       dispatch({ type: 'job', job: null });
     }
@@ -1163,8 +1156,7 @@ export function EditProvider({
     () => generationProgress(generation, scenes, generation === null ? scenesToGenerate(state.view) : state.generationSceneIds),
     [generation, state.generationSceneIds, state.view, scenes],
   );
-  const stillProgress = sceneProgress(state.job, 'still', scenes.length);
-  const { done: stillDone, total: stillTotal } = stillProgress;
+  const { stage: stillStage, done: stillDone, total: stillTotal } = previewProgress(state.job, scenes.length);
 
   const loadedVideo = state.view?.video;
   const loadedVideoId = loadedVideo?.id;
@@ -1678,7 +1670,7 @@ export function EditProvider({
           }
           : null,
       progress: videoProgress,
-      stills: { done: stillDone, total: stillTotal },
+      stills: { stage: stillStage, done: stillDone, total: stillTotal },
       selectScene,
       clearTarget: () => dispatch({ type: 'target', id: null }),
       setTab: (tab: string) => dispatch({ type: 'tab', tab }),
@@ -1731,6 +1723,7 @@ export function EditProvider({
     stopChatJob,
     state,
     stillDone,
+    stillStage,
     stillTotal,
     videoId,
     videoProgress,
@@ -1803,8 +1796,8 @@ export const EMPTY_EDIT_VALUE: EditValue = {
   styleOptions: null,
   totalSeconds: 0,
   buildClock: null,
-  progress: { done: 0, total: 0, scenes: [] },
-  stills: { done: 0, total: 0 },
+  progress: { done: 0, total: 0, scenes: [], stage: null },
+  stills: { stage: 'drawing', done: 0, total: 0 },
   selectScene: () => undefined,
   clearTarget: () => undefined,
   setTab: () => undefined,
