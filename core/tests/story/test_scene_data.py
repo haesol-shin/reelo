@@ -96,11 +96,18 @@ def _response(scene_id: str, **overrides: Any) -> dict[str, Any]:
         "shot": "wide",
         "anchor": "left",
         "motion": "none",
-        "transition_in": "fade",
         "elements": [],
     }
     payload.update(overrides)
     return payload
+
+
+def _asset(value: str, anchor: str = "right") -> dict[str, Any]:
+    return {"kind": "asset", "value": value, "anchor": anchor, "reveal_line_id": None}
+
+
+KING = _asset("npc_king")
+EMOTE = _asset("emote_question", "top")
 
 
 def _visual(op: Any) -> SceneVisual:
@@ -192,7 +199,6 @@ def test_19_scene_data_skips_the_character_when_the_role_is_none(
             "scene_id": scene_id,
             "background_id": "bg_village",
             "shot": "wide",
-            "transition_in": "fade",
             "elements": [],
         }
     )
@@ -310,14 +316,13 @@ def test_19_scene_data_rejects_unknown_scene_ids(ctx: LocalJobContext) -> None:
     assert llm.requests == []
 
 
-def test_20_scene_data_keeps_the_chosen_shot_anchor_motion_and_transition(
+def test_20_scene_data_keeps_the_chosen_shot_anchor_and_motion(
     ctx: LocalJobContext,
 ) -> None:
     video = _video()
     first, second, _ = video.scene_order
     llm = ScriptedLlm(
-        _response(first), _response(second, shot="close", anchor="center", motion="pop",
-                                    transition_in="cut")
+        _response(first), _response(second, shot="close", anchor="center", motion="pop")
     )
 
     ops = plan_scene_data(video, [first, second], llm=llm, catalog=Registry(), ctx=ctx)
@@ -336,9 +341,17 @@ def test_20_scene_data_keeps_the_chosen_shot_anchor_motion_and_transition(
 @pytest.mark.parametrize(
     ("scene_index", "bad", "problem"),
     [
-        (0, {"transition_in": "cut"}, "the first scene must fade in"),
-        (1, {"shot": "summary"}, "only the last scene may use the summary shot"),
-        (1, {"shot": "prop_focus"}, "a prop_focus shot needs an asset or code element"),
+                (1, {"shot": "summary"}, "only the last scene may use the summary shot"),
+        (1, {"shot": "prop_focus"}, "a prop_focus shot needs a prop asset or code element"),
+        (1, {"shot": "prop_focus", "elements": [EMOTE]}, "needs a prop asset or code element"),
+        (1, {"shot": "two_shot"}, "a two_shot needs exactly one npc_* asset element"),
+        (
+            1,
+            {"shot": "two_shot", "anchor": "center", "elements": [KING]},
+            "a two_shot keeps the character at the bottom left",
+        ),
+        (1, {"elements": [KING]}, "an npc_* asset element needs the two_shot shot"),
+        (1, {"elements": [EMOTE, EMOTE]}, "at most one emote_* asset element"),
         (1, {"shot": "dialog"}, "a dialog shot needs caption_mode typewriter"),
         (1, {"shot": "close", "anchor": "top_left"}, "a close shot keeps the character"),
         (1, {"motion": "bob"}, "motion must be none, pop or move"),
@@ -369,3 +382,53 @@ def test_20_scene_data_accepts_the_summary_shot_on_the_last_scene(ctx: LocalJobC
 
     assert _visual(op).shot == "summary"
     assert len(llm.requests) == 1
+
+
+def test_20_scene_data_sets_the_transition_from_the_place_not_from_the_model(
+    ctx: LocalJobContext,
+) -> None:
+    video = _video()
+    first, second, third = video.scene_order
+    llm = ScriptedLlm(
+        _response(first),
+        _response(second),
+        _response(third, background_id="bg_stars"),
+    )
+
+    ops = plan_scene_data(video, [first, second, third], llm=llm, catalog=Registry(), ctx=ctx)
+
+    assert [_visual(op).transition_in.value for op in ops] == ["fade", "cut", "fade"]
+    assert "transition_in" not in llm.requests[0].output_schema["properties"]
+
+
+def test_20_scene_data_offers_props_side_characters_and_bubbles(ctx: LocalJobContext) -> None:
+    video = _video()
+    scene_id = video.scene_order[1]
+    elements = [KING, {**EMOTE, "reveal_line_id": video.scenes[scene_id].lines[0].id}]
+    llm = ScriptedLlm(_response(scene_id, shot="two_shot", elements=elements))
+
+    (op,) = plan_scene_data(video, [scene_id], llm=llm, catalog=Registry(), ctx=ctx)
+
+    allowed = json.loads(llm.requests[0].parts[0].text)["allowed"]["assets"]
+    assert {"icon_lightbulb", "npc_king", "npc_dog", "npc_cat", "emote_exclaim"} <= set(allowed)
+    visual = _visual(op)
+    assert visual.shot == "two_shot"
+    assert [element.value for element in visual.elements] == ["npc_king", "emote_question"]
+    assert len(llm.requests) == 1
+
+
+def test_20_scene_data_keeps_two_shot_off_a_video_without_a_character(
+    ctx: LocalJobContext,
+) -> None:
+    video = _video(character_role=CharacterRole.none)
+    scene_id = video.scene_order[0]
+    bare = {"scene_id": scene_id, "background_id": "bg_village", "shot": "two_shot"}
+    llm = ScriptedLlm(
+        {**bare, "elements": [KING]},
+        {**bare, "shot": "wide", "elements": []},
+    )
+
+    plan_scene_data(video, [scene_id], llm=llm, catalog=Registry(), ctx=ctx)
+
+    repair = json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
+    assert "a two_shot needs the character" in repair

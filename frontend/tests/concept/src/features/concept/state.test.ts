@@ -280,6 +280,20 @@ test('test_catalog_failure_is_reported_and_keeps_the_last_catalog', async () => 
   expect(current().loading).toBe(false);
 });
 
+test('test_motion_reset_restores_the_fade_and_pop_the_server_starts_with', async () => {
+  await beginConcept({ topic: '움직임' });
+  await reloadConceptCatalog();
+  chooseConcept('/motion/transition', 'cut');
+  chooseConcept('/motion/character_motion', 'none');
+  expect(current().document.settings.motion).toEqual({ transition: 'cut', character_motion: 'none' });
+
+  resetConcept('/motion/transition');
+  resetConcept('/motion/character_motion');
+  expect(current().error).toBeNull();
+  expect(current().document.settings.motion).toEqual({ transition: 'fade', character_motion: 'pop' });
+  expect(current().document.settings.origins['/motion/transition']).toBe('default');
+});
+
 test('test_role_none_reset_restores_default_body_and_face_atomically', async () => {
   await beginConcept({ topic: '캐릭터' });
   await reloadConceptCatalog();

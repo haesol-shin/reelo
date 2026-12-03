@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from app.ports import FPS, AppError, frame_count
 from app.schemas.artifact import Timing, TimingLine
 from app.schemas.common import CaptionMode
-from app.schemas.scene import ElementKind, Scene, SceneMotion, Shot, TransitionIn
+from app.schemas.scene import ElementKind, Scene, SceneMotion, Shot, TransitionIn, is_prop
 from app.schemas.settings import CharacterMotion, Motion, Transition
 
 POP_MS = 400
@@ -84,12 +84,13 @@ class Pose:
 
 
 def focus_element(scene: Scene) -> int | None:
-    """Index of the element a prop focus shot enlarges: the first icon or code block."""
+    """Index of the element a prop focus shot enlarges: the first prop icon or code block.
+    A side character and an emote bubble are icons too, but never the prop."""
     assert scene.visual is not None
     if scene.visual.shot != Shot.prop_focus:
         return None
     for index, element in enumerate(scene.visual.elements):
-        if element.kind in (ElementKind.asset, ElementKind.code):
+        if element.kind == ElementKind.code or is_prop(element):
             return index
     return None
 

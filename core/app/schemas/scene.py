@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Protocol
 
 from pydantic import Field
 
@@ -69,6 +69,7 @@ class Shot(StrEnum):
     prop_focus = "prop_focus"
     dialog = "dialog"
     summary = "summary"
+    two_shot = "two_shot"
 
 
 class Placement(ContractModel):
@@ -108,3 +109,33 @@ class Scene(ContractModel):
     beat_label: Annotated[str, Field(min_length=1, max_length=40)]
     lines: Annotated[list[Line], Field(min_length=1, max_length=4)]
     visual: SceneVisual | None
+
+
+NPC_PREFIX = "npc_"
+EMOTE_PREFIX = "emote_"
+
+
+class AssetLike(Protocol):
+    """What the asset rules read: a stored element and a model's element choice both have it."""
+
+    kind: ElementKind
+    value: str
+
+
+def is_side_figure(element: AssetLike) -> bool:
+    """A side character: an ``npc_*`` asset. A two shot draws it as a figure beside the hero."""
+    return element.kind == ElementKind.asset and element.value.startswith(NPC_PREFIX)
+
+
+def is_emote(element: AssetLike) -> bool:
+    """An emote bubble: an ``emote_*`` asset, drawn over the hero's head."""
+    return element.kind == ElementKind.asset and element.value.startswith(EMOTE_PREFIX)
+
+
+def is_prop(element: AssetLike) -> bool:
+    """An icon asset that is neither a side character nor an emote bubble."""
+    return (
+        element.kind == ElementKind.asset
+        and not is_side_figure(element)
+        and not is_emote(element)
+    )

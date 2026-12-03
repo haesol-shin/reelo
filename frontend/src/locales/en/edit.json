@@ -49,7 +49,7 @@
   "chat.error": "The request could not be sent.",
   "chat.interrupted": "The request was interrupted. Send it again.",
   "chat.label": "Conversation",
-  "chat.noChange": "In this scene I can change the line text, tone, background, expression and position. Example: \"Make the line shorter\"",
+  "chat.noChange": "In this scene I can change the line text, tone, background, expression, position, side character, props and bubbles. Examples: \"Make the line shorter\", \"Put the king beside him\", \"Show a question mark\"",
   "chat.proposed": "There is a change to review.",
   "chat.queueDiscarded": "Waiting requests were not sent.",
   "chat.stale": "Another edit was saved first. Ask for this change again.",

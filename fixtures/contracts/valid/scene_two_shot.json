@@ -1,0 +1,51 @@
+{
+  "id": "s_0yy2rmcgs4816a52axdfjcmeb3",
+  "beat_id": "first",
+  "beat_label": "첫 번째",
+  "lines": [
+    {
+      "id": "l_000tmxhafr8vjvyf2wzeb1fc9q",
+      "display_text": "왕이 말했어요.",
+      "speech_text": "왕이 말했어요.",
+      "speaker": "narrator",
+      "highlight": []
+    },
+    {
+      "id": "l_000tmxhafr8vjvyf2wzeb1fc9r",
+      "display_text": "글자가 없다니!",
+      "speech_text": "글자가 없다니!",
+      "speaker": "narrator",
+      "highlight": []
+    }
+  ],
+  "visual": {
+    "background_id": "bg_castle",
+    "characters": [
+      {
+        "anchor": "left",
+        "expression_id": "expr_surprised",
+        "pose_id": "pose_idle",
+        "motion": "pop"
+      }
+    ],
+    "elements": [
+      {
+        "id": "e_0wyybe1tnp8fktk2g80mbghwhb",
+        "kind": "asset",
+        "value": "npc_king",
+        "anchor": "right",
+        "reveal_line_id": null
+      },
+      {
+        "id": "e_0wyybe1tnp8fktk2g80mbghwhc",
+        "kind": "asset",
+        "value": "emote_exclaim",
+        "anchor": "top",
+        "reveal_line_id": "l_000tmxhafr8vjvyf2wzeb1fc9r"
+      }
+    ],
+    "sfx": [],
+    "transition_in": "cut",
+    "shot": "two_shot"
+  }
+}

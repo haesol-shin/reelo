@@ -47,7 +47,15 @@ from app.ports import (
 )
 from app.schemas.artifact import Timing
 from app.schemas.common import Box, CaptionMode, CharacterRole
-from app.schemas.scene import Anchor, Element, ElementKind, Scene, Shot
+from app.schemas.scene import (
+    Anchor,
+    Element,
+    ElementKind,
+    Scene,
+    Shot,
+    is_emote,
+    is_side_figure,
+)
 from app.schemas.script import Line, Span
 from app.schemas.settings import CaptionPosition, ProgressMode
 from app.schemas.style_manifest import AssetKind, Palette, Theme
@@ -109,6 +117,7 @@ SHOT_HEIGHT_RATIO = {
     Shot.prop_focus: (1, 4),
     Shot.dialog: (1, 3),
     Shot.summary: (1, 5),
+    Shot.two_shot: (1, 3),
 }
 """Character height over the visual region height for each shot."""
 FOCUS_WIDTH_RATIO = (3, 5)
@@ -121,6 +130,10 @@ ELEMENT_MARGIN = 24
 ELEMENT_PAD = 18
 ELEMENT_OUTLINE = 6
 ICON_CELL = 12
+SIDE_MARGIN = 60
+"""Gap between a two shot's side figure and the right edge of the visual region."""
+EMOTE_HEIGHT_RATIO = (1, 6)
+"""Emote bubble height over the hero's height; never below the icon cell size."""
 PROGRESS_FALLBACK = (24, 24, 312, 72)
 STILL_DIR = "still"
 CLIP_DIR = "clip"
@@ -198,6 +211,17 @@ def _summary_labels(scene: Scene) -> list[int]:
         for index, element in enumerate(scene.visual.elements)
         if element.kind == ElementKind.label
     ]
+
+
+def _side_figure(scene: Scene) -> int | None:
+    """Index of the element a two shot draws beside the hero: the first ``npc_*`` asset."""
+    assert scene.visual is not None
+    if scene.visual.shot != Shot.two_shot:
+        return None
+    return next(
+        (index for index, element in enumerate(scene.visual.elements) if is_side_figure(element)),
+        None,
+    )
 
 
 def _caption_inner(res: Resolved) -> Box:
@@ -438,9 +462,17 @@ class RenderService:
         return image
 
     def _place_elements(
-        self, video: Video, scene: Scene, res: Resolved
+        self,
+        video: Video,
+        scene: Scene,
+        res: Resolved,
+        figure: Image.Image | None,
+        figure_at: tuple[int, int],
     ) -> list[PlacedElement | None]:
         """Lay out label, code and icon elements; ``None`` marks an element not drawn.
+
+        A two shot's side figure stands beside the hero and an emote bubble hangs over the
+        hero's head; both need the hero's figure and are icons when the scene has none.
 
         Top elements start below a progress box that sits inside the visual region.
         """
@@ -457,6 +489,7 @@ class RenderService:
         width = region.w * 3 // 4
         focus = focus_element(scene)
         card = _summary_labels(scene)
+        side = _side_figure(scene)
         for index, element in enumerate(scene.visual.elements):
             if element.kind == ElementKind.material or (card and index in card[1:]):
                 placed_all.append(None)
@@ -466,6 +499,12 @@ class RenderService:
                 continue
             if card and index == card[0]:
                 placed_all.append(self._place_card(scene, card, res, below_progress))
+                continue
+            if figure is not None and index == side:
+                placed_all.append(self._place_side_figure(element, res, figure, figure_at))
+                continue
+            if figure is not None and is_emote(element):
+                placed_all.append(self._place_emote(element, res, figure, figure_at))
                 continue
             image = self._element_image(element, res, width)
             anchor = element.anchor
@@ -492,6 +531,39 @@ class RenderService:
                 raise AppError("layout_overflow", detail={"element": element.id})
             placed_all.append(PlacedElement(image=image, x=x, y=y))
         return placed_all
+
+    def _place_side_figure(
+        self, element: Element, res: Resolved, figure: Image.Image, figure_at: tuple[int, int]
+    ) -> PlacedElement:
+        """A two shot's second figure: on the hero's ground line at the right edge, as tall
+        as the hero unless the room beside the hero is narrower. Nearest scaling keeps the
+        cells square."""
+        region = res.template.regions.visual
+        sprite = res.style.sprite(element.value, {AssetKind.icon})
+        room = region.w - SIDE_MARGIN - (figure_at[0] + figure.width) - ELEMENT_MARGIN
+        cell = max(1, min(figure.height // sprite.height, room // sprite.width))
+        image = rasterize(sprite, cell)
+        x = region.x + region.w - SIDE_MARGIN - image.width
+        y = region.y + figure_at[1] + figure.height - image.height
+        if not inside(Box(x=x, y=y, w=image.width, h=image.height), region):
+            raise AppError("layout_overflow", detail={"element": element.id})
+        return PlacedElement(image=image, x=x, y=y)
+
+    def _place_emote(
+        self, element: Element, res: Resolved, figure: Image.Image, figure_at: tuple[int, int]
+    ) -> PlacedElement:
+        """An emote bubble centred over the hero's head, above the hop height. It stays
+        inside the visual region, so a hero standing at the top keeps the bubble on it."""
+        region = res.template.regions.visual
+        sprite = res.style.sprite(element.value, {AssetKind.icon})
+        height = figure.height * EMOTE_HEIGHT_RATIO[0] // EMOTE_HEIGHT_RATIO[1]
+        cell = max(ICON_CELL, height // sprite.height)
+        image = rasterize(sprite, cell)
+        x = region.x + figure_at[0] + (figure.width - image.width) // 2
+        y = region.y + figure_at[1] - image.height - 2 * ELEMENT_MARGIN
+        x = min(max(x, region.x), region.x + region.w - image.width)
+        y = min(max(y, region.y), region.y + region.h - image.height)
+        return PlacedElement(image=image, x=x, y=y)
 
     def _place_focus(
         self, element: Element, res: Resolved, below_progress: int
@@ -1060,7 +1132,7 @@ class RenderService:
             bubble = bubble_box(res.template.regions.caption, video.settings.caption.position)
             place_box(base, decode_png(parts["skin"], "skin"), bubble)
         figure, figure_at = self._figure(video, scene, parts, res)
-        elements = self._place_elements(video, scene, res)
+        elements = self._place_elements(video, scene, res, figure, figure_at)
         stacked = _summary_labels(scene)[1:]
         top = Image.new("RGBA", OUTPUT, (0, 0, 0, 0))
         self._progress(top, video, scene, res)

@@ -1,21 +1,22 @@
 {
   "schema_version": 1,
   "id": "npc_dog",
-  "width": 10,
-  "height": 7,
+  "width": 11,
+  "height": 8,
   "scale": 10,
   "palette": {
-    "D": [120, 70, 30],
+    "D": [238, 214, 160],
     "K": [20, 20, 28],
     "R": [196, 44, 56]
   },
   "rows": [
-    ".DD.....D.",
-    "DDDD...DD.",
-    "KDKDDDDDD.",
-    "DDDRDDDDD.",
-    ".DDDDDDDD.",
-    "..D.D.D.D.",
-    ".KK.KK.KK."
+    "..KK.....K.",
+    ".KDDK...KDK",
+    "KDDDDKKKDDK",
+    "KDKDDDDDDDK",
+    "KDDDRDDDDDK",
+    ".KDDDDDDDDK",
+    "..KDKDKDKDK",
+    "..K.K.K.K.K"
   ]
 }

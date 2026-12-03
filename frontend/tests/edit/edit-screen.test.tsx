@@ -611,7 +611,7 @@ test('test_10a_the_edit_composer_targets_a_scene_and_sends', async () => {
   expect(input.placeholder).toMatch(/무엇을 바꿀까요/u);
   fireEvent.change(input, { target: { value: '신나는 BGM 만들어 줘' } });
   fireEvent.click(screen.getByRole('button', { name: '보내기' }));
-  expect(await screen.findByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」', {}, { timeout: 3000 })).toBeTruthy();
+  expect(await screen.findByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치, 옆 인물, 소품, 말풍선을 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」「왕을 옆에 세워 줘」「물음표 띄워 줘」', {}, { timeout: 3000 })).toBeTruthy();
   expect(screen.getByText('신나는 BGM 만들어 줘')).toBeTruthy();
 });
 
@@ -650,7 +650,7 @@ test('test_10a_a_message_sent_while_chat_waits_runs_after_it', async () => {
   fireEvent.change(input, { target: { value: '둘째 요청' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(await screen.findByText('둘째 요청')).toBeTruthy();
-  await waitFor(() => expect(screen.getAllByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」').length).toBeGreaterThanOrEqual(2), { timeout: 5000 });
+  await waitFor(() => expect(screen.getAllByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치, 옆 인물, 소품, 말풍선을 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」「왕을 옆에 세워 줘」「물음표 띄워 줘」').length).toBeGreaterThanOrEqual(2), { timeout: 5000 });
   expect((screen.getByRole('textbox', { name: '편집 요청' }) as HTMLTextAreaElement).disabled).toBe(false);
 });
 
@@ -701,7 +701,7 @@ test('test_10a_stopping_a_later_post_cancels_that_job_and_discards_only_the_wait
   expect(screen.queryByRole('button', { name: '요청 멈추기' })).toBeNull();
   expect(cancelled).toEqual([secondJob!.id]);
   send('멈춘 뒤 새 요청');
-  await waitFor(() => expect(screen.getAllByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」')).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치, 옆 인물, 소품, 말풍선을 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」「왕을 옆에 세워 줘」「물음표 띄워 줘」')).toHaveLength(2));
   expect(sent).toEqual(['첫 요청', '둘째 요청', '멈춘 뒤 새 요청']);
 });
 
@@ -766,7 +766,7 @@ test.each(['적용', '취소'])('test_10a_queued_chat_waits_for_the_first_propos
   const dialog = await screen.findByRole('dialog', { name: '장면을 삭제할까요?' }, { timeout: 5000 });
   expect(sentRevisions).toEqual([view.video.revision]);
   fireEvent.click(within(dialog).getByRole('button', { name: decision }));
-  await screen.findByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」', {}, { timeout: 5000 });
+  await screen.findByText('이 장면에서는 대사 글, 말투, 배경, 표정, 위치, 옆 인물, 소품, 말풍선을 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」「왕을 옆에 세워 줘」「물음표 띄워 줘」', {}, { timeout: 5000 });
   expect(sentRevisions).toEqual([view.video.revision, view.video.revision + (decision === '적용' ? 1 : 0)]);
 });
 
@@ -1045,7 +1045,7 @@ test('test_fx26_a_chat_request_sent_before_a_reload_keeps_its_wait_sign_and_its_
   openComposer(api);
   expect(await screen.findByText('요청을 반영하는 중이에요.')).toBeTruthy();
   expect(await screen.findByText(
-    '이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」',
+    '이 장면에서는 대사 글, 말투, 배경, 표정, 위치, 옆 인물, 소품, 말풍선을 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」「왕을 옆에 세워 줘」「물음표 띄워 줘」',
     {},
     { timeout: 3000 },
   )).toBeTruthy();
