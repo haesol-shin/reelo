@@ -99,6 +99,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
   const nextPreset = useRef<{ projectId: string; presetId: string; settings: Preset['settings'] } | null>(null);
   const [video, setVideo] = useState<{
     id: string;
+    projectId: string;
     scriptSessionId: string;
     topic: string;
     script: string | null;
@@ -189,6 +190,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
       sessionSeq.current += 1;
       setVideo({
         id: created.id,
+        projectId,
         scriptSessionId: `${created.id}#${sessionSeq.current}`,
         topic: message,
         script: message,
@@ -356,6 +358,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
       sessionSeq.current += 1;
       setVideo({
         id: head.id,
+        projectId: head.project_id,
         scriptSessionId: `${head.id}#${sessionSeq.current}`,
         topic: head.topic,
         script: null,
@@ -422,6 +425,7 @@ function WorkspaceBody({ session }: { session: SessionResult }) {
     <AppShell
       view={view}
       videoId={video?.id ?? null}
+      projectId={video?.projectId ?? null}
       sentence={video?.topic ?? null}
       brand={displayName}
       onNewVideo={openNewVideo}

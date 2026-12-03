@@ -195,3 +195,26 @@ def test_activity_metrics_sum_spans_by_kind(
     )
     metrics = projects.metrics(video.id)
     assert (metrics.active_ms, metrics.waiting_ms) == (2000, 2500)
+
+
+def test_rename_changes_only_the_title_and_survives_a_later_revision(
+    projects: SqliteProjectStore, project, video
+) -> None:
+    projects.put_project(project.model_copy(update={"video_ids": []}))
+    projects.append_revision(video)
+    before = projects.get_project(project.id)
+
+    renamed = projects.rename_project(project.id, "새 제목")
+    assert renamed == before.model_copy(update={"title": "새 제목"})
+    assert projects.get_project(project.id) == renamed
+
+    projects.append_revision(next_revision(video))
+    after = projects.get_project(project.id)
+    assert after.title == "새 제목"
+    assert after.video_ids == before.video_ids
+
+
+def test_rename_of_an_unknown_project_is_not_found(projects: SqliteProjectStore) -> None:
+    with pytest.raises(AppError) as gone:
+        projects.rename_project("p_missing", "이름")
+    assert gone.value.code == "not_found"

@@ -116,6 +116,15 @@ class SqliteProjectStore:
         doc = self._load(self._layout.project_file(project_id))
         return Project.model_validate(upgrade_document(doc, PROJECT_DOCUMENT_VERSION))
 
+    def rename_project(self, project_id: str, title: str) -> Project:
+        with self._db.write() as conn:
+            if not _exists(conn, "projects", project_id):
+                raise _not_found()
+            # Read after the write lock: a revision append rewrites the same file.
+            renamed = self._load_project(project_id).model_copy(update={"title": title})
+            write_atomic(self._layout.project_file(project_id), _encode(renamed))
+        return renamed
+
     def delete_project(self, project_id: str) -> None:
         """Remove the index rows first, then the files. A crash or a file error in
         between leaves unindexed files, never an index row pointing at a missing file.

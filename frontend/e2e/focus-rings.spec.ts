@@ -428,7 +428,8 @@ test('keyboard focus rings: scene check, generation, result and project shell', 
   const opener = myVideosOpener(page);
   const panel = myVideos(page);
   await open(opener, panel);
-  await expect(button(panel, new RegExp(TOPIC, 'u'))).toBeEnabled();
+  const project = panel.getByRole('button').filter({ hasText: TOPIC });
+  await expect(project).toBeEnabled();
   // Audit the whole page so controls under the panel cannot escape measurement.
   await auditFocusRings(page, findings, 'shell-my-videos-with-project');
   await page.keyboard.press('Escape');
@@ -443,7 +444,6 @@ test('keyboard focus rings: scene check, generation, result and project shell', 
 
   await titleMenu(page);
   await open(menu(page).getByRole('menuitem', { name: '내 영상', exact: true }), panel);
-  const project = button(panel, new RegExp(TOPIC, 'u'));
   await expect(project).toBeEnabled();
   await expect(panel.getByRole('heading', { name: '내 영상', exact: true })).toBeFocused();
   const focusLog = await page.evaluateHandle(() => {

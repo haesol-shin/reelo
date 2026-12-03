@@ -33,6 +33,9 @@ class UnavailableProjectStore:
     def list_projects(self, owner_id: str) -> list[Project]:
         raise NotImplementedError("storage")
 
+    def rename_project(self, project_id: str, title: str) -> Project:
+        raise NotImplementedError("storage")
+
     def delete_project(self, project_id: str) -> None:
         raise NotImplementedError("storage")
 

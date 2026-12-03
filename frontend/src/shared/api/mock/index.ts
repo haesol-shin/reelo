@@ -195,6 +195,20 @@ export function installMockApi(prepare: MockPrepare = mockPrepareFromAddress()):
         body: { items: all.slice(start, end), next_cursor: end < all.length ? String(end) : null },
       };
     }
+    if (area === 'projects' && id !== undefined && resource === undefined && request.method === 'PATCH') {
+      const project = projects.get(id);
+      if (project === undefined) return { status: 404, headers: {}, body: null };
+      const renamed = { ...project, title: (request.body as { title: string }).title };
+      projects.set(id, renamed);
+      return { ...fixture, body: withUpdatedTime(renamed) };
+    }
+    if (area === 'projects' && id !== undefined && resource === undefined && request.method === 'DELETE') {
+      const project = projects.get(id);
+      if (project === undefined) return { status: 404, headers: {}, body: null };
+      projects.delete(id);
+      for (const videoId of project.video_ids) videos.delete(videoId);
+      return fixture;
+    }
     if (request.method === 'POST' && area === 'projects' && id !== undefined && resource === 'videos') {
       const project = projects.get(id);
       if (project === undefined) return { status: 404, headers: {}, body: null };

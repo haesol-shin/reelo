@@ -219,6 +219,7 @@ DOCUMENTS = [
                 api.CatalogItem,
                 api.CatalogList,
                 api.CreateProjectRequest,
+                api.RenameProjectRequest,
                 api.ProjectSummary,
                 api.ProjectList,
                 api.CreateVideoRequest,

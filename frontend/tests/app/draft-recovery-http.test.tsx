@@ -110,7 +110,8 @@ function draftServer() {
 
 async function openSavedVideo(project: RegExp): Promise<void> {
   fireEvent.click(screen.getByRole('button', { name: '내 영상' }));
-  fireEvent.click(await within(screen.getByRole('region', { name: '내 영상' })).findByRole('button', { name: project }));
+  const [row] = await within(screen.getByRole('region', { name: '내 영상' })).findAllByRole('button', { name: project });
+  fireEvent.click(row!);
 }
 
 test('a failed first draft still lets the saved topic reach concept confirmation over HTTP', async () => {

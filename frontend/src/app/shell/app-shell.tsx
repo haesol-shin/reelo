@@ -153,6 +153,7 @@ function ExportHandoff({ videoId, view, draftWaiting, onStage }: {
 export function AppShell({
   view,
   videoId = null,
+  projectId = null,
   sentence = null,
   brand,
   onNewVideo,
@@ -167,6 +168,7 @@ export function AppShell({
 }: {
   view: View;
   videoId?: string | null;
+  projectId?: string | null;
   /** The sentence the user sent on the first screen. */
   sentence?: string | null;
   brand: ReactNode;
@@ -257,6 +259,7 @@ export function AppShell({
           />
           {myVideosOpen ? (
             <MyVideosPanel
+              openProjectId={projectId}
               onClose={closeMyVideos}
               onNewVideo={newVideo}
               onOpenProject={(id) => {
