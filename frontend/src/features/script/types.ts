@@ -40,6 +40,8 @@ export interface ScriptDocument {
   };
   register: Register;
   target_duration_s: TargetDuration;
+  /** Custom story steps required by the video's format, not the generated scene labels. */
+  storyBeatCount: number;
   scene_order: string[];
   scenes: Record<string, ScriptScene>;
   /** The language of the video, not of the interface. */

@@ -7,6 +7,7 @@ import { Dialog, DialogClose } from '@/components/Dialog/Dialog';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { Notice } from '@/components/Notice/Notice';
 import { ScrollPane } from '@/components/ScrollPane/ScrollPane';
+import { Tag } from '@/components/Tag/Tag';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { cn } from '@/shared/lib/utils';
 
@@ -16,6 +17,8 @@ import './choice-dialog.css';
 export interface ChoiceItem {
   id: string;
   label: string;
+  /** A short mark shown after the name and announced as a description. */
+  badge?: string;
   /** The preview key and the loader of its audio URL. */
   previewKey: string;
   loadPreview: () => Promise<string | null>;
@@ -136,6 +139,7 @@ export function ChoiceDialog({
                 items.map((item) => {
                   const active = item.id === selected;
                   const sounding = preview.playing === item.previewKey;
+                  const badgeId = item.badge === undefined ? undefined : `${nameId}-badge-${item.id}`;
                   return (
                     <li key={item.id} className="choice-row" data-slot="choice-row">
                       <IconButton
@@ -152,10 +156,18 @@ export function ChoiceDialog({
                         type="button"
                         aria-pressed={active}
                         data-slot="choice-select"
+                        aria-describedby={badgeId}
                         onClick={() => setDraft({ current, picked: item.id })}
                         className="choice-select focus-ring"
                       >
-                        <span className="truncate">{item.label}</span>
+                        <span className="choice-select__name">
+                          <span className="truncate">{item.label}</span>
+                          {item.badge === undefined ? null : (
+                            <span id={badgeId} aria-hidden="true" className="choice-select__badge">
+                              <Tag>{item.badge}</Tag>
+                            </span>
+                          )}
+                        </span>
                         {active ? <Check aria-hidden size={20} className="shrink-0 text-[var(--selected-mark)]" /> : null}
                       </button>
                     </li>

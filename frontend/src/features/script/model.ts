@@ -13,6 +13,10 @@ export const MAX_DISPLAY_CHARS = 300;
 export const MAX_SPEECH_CHARS = 500;
 /** The script screen and the edit panel both stop a scene at four lines. */
 export const MAX_SCENE_LINES = 4;
+/** The video contract requires three scenes, and a custom story may need more. */
+export function minSceneCount(storyBeatCount: number): number {
+  return Math.max(3, storyBeatCount);
+}
 
 const SECONDS_PER_CHARACTER = 5;
 
@@ -311,7 +315,8 @@ export function withSceneCount(
   sceneFloor = 0,
   lineFloor = 0,
 ): ScriptDocument {
-  const target = sceneCounts.includes(count) ? count : document.scene_order.length;
+  const target = Math.max(count, minSceneCount(document.storyBeatCount));
+  if (target === document.scene_order.length) return document;
   const next = cloneDocument(document);
   const order = next.scene_order.slice(0, target);
   let nextScene = Math.max(maxEntityNumber(Object.keys(next.scenes), 's'), sceneFloor) + 1;

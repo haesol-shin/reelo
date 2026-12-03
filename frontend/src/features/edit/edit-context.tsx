@@ -23,6 +23,7 @@ import type {
   ErrorItem,
   Job,
   Mood,
+  ProjectVoiceDefault,
   StyleOptions,
 } from './api';
 import { createEditApi, EditApiError, sceneFieldOps } from './api';
@@ -124,6 +125,7 @@ interface EditState {
   busy: boolean;
   sfx: readonly CatalogItem[];
   voices: readonly CatalogItem[];
+  projectVoiceDefault: ProjectVoiceDefault | null;
   fonts: readonly CatalogItem[];
   bgm: readonly BgmChoice[];
   bgmStatus: BgmStatus;
@@ -162,6 +164,7 @@ const INITIAL: EditState = {
   busy: false,
   sfx: [],
   voices: [],
+  projectVoiceDefault: null,
   fonts: [],
   bgm: [],
   bgmStatus: 'loading',
@@ -204,6 +207,7 @@ type EditAction =
       fonts: readonly CatalogItem[];
       style: StyleOptions | null;
     }
+  | { type: 'project-voice-default'; voice: ProjectVoiceDefault }
   | { type: 'bgm'; status: BgmStatus; tracks?: readonly BgmChoice[] }
   | { type: 'caption-modes'; modes: readonly CaptionMode[] | null }
   | { type: 'action-error'; error: string | null }
@@ -376,6 +380,8 @@ function reducer(state: EditState, action: EditAction): EditState {
         fonts: action.fonts,
         style: action.style,
       };
+    case 'project-voice-default':
+      return { ...state, projectVoiceDefault: action.voice };
     case 'bgm':
       return { ...state, bgmStatus: action.status, bgm: action.tracks ?? state.bgm };
     case 'caption-modes':
@@ -482,6 +488,7 @@ export interface EditValue {
   sending: boolean;
   sfx: readonly CatalogItem[];
   voices: readonly CatalogItem[];
+  projectDefaultVoiceId: string | null;
   fonts: readonly CatalogItem[];
   bgm: readonly BgmChoice[];
   bgmStatus: BgmStatus;
@@ -844,6 +851,14 @@ export function EditProvider({
             dispatch({ type: 'action-error', error: 'edit.error.videoStart' });
           });
         }
+        void api.projectVoiceDefault(view.video.project_id).then((voice) => {
+          if (voice !== null && !cancelled && epoch === videoEpoch.current) {
+            dispatch({ type: 'project-voice-default', voice });
+          }
+        }, () => {
+          // Leave the picker usable without a default mark if the project cannot be read.
+        });
+
         const styleRef = view.video.settings.visual.art_style;
         const styleId = typeof styleRef?.id === 'string' ? styleRef.id : '';
         const themeId = typeof view.video.settings.visual.theme_id === 'string' ? view.video.settings.visual.theme_id : '';
@@ -1649,6 +1664,9 @@ export function EditProvider({
       sending: state.activeChatMessageId !== null,
       sfx: state.sfx,
       voices: state.voices,
+      projectDefaultVoiceId: state.projectVoiceDefault?.language === state.view?.video.settings.language
+        ? state.projectVoiceDefault?.id ?? null
+        : null,
       fonts: state.fonts,
       bgm: state.bgm,
       bgmStatus: state.bgmStatus,
@@ -1788,6 +1806,7 @@ export const EMPTY_EDIT_VALUE: EditValue = {
   sending: false,
   sfx: [],
   voices: [],
+  projectDefaultVoiceId: null,
   fonts: [],
   bgm: [],
   bgmStatus: 'loading',

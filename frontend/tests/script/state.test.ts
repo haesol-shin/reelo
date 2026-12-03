@@ -5,10 +5,12 @@ import { configureScriptMockSettings } from '@/features/script/fixture';
 import {
   acknowledgeLineFocus,
   addLine,
+  applyScriptSettings,
   applyRewrite,
   applyTone,
   applyToneScene,
   deleteLine,
+  deleteScene,
   clearTarget,
   configureScriptApi,
   confirmScript,
@@ -21,6 +23,7 @@ import {
   getScriptSnapshot,
   moveLineTo,
   moveScene,
+  proposeScriptSettings,
   rewriteScene,
   rewriteScript,
   setLength,
@@ -217,6 +220,25 @@ describe('script state', () => {
     );
   });
 
+  test('a duration change cannot reduce scenes below the custom story minimum', async () => {
+    configureScriptMockSettings(() => ({ target_duration_s: 60, scene_count: 8, storyBeatCount: 6 }));
+    try {
+      await ensureScript('ko', { id: 'v_custom_story', topic: null, script: null });
+      const original = [...snapshot().document.scene_order];
+      setSceneCount(5);
+      proposeScriptSettings({ count: 5 });
+      expect(snapshot().document.scene_order).toEqual(original);
+      expect(snapshot().settings).toBeNull();
+
+      proposeScriptSettings({ duration: 30 });
+      await applyScriptSettings();
+      expect(snapshot().document.target_duration_s).toBe(30);
+      expect(snapshot().document.scene_order).toEqual(original.slice(0, 6));
+    } finally {
+      configureScriptMockSettings(() => null);
+    }
+  });
+
   test('test_12_the_scene_buttons_move_the_order', () => {
     const [first, second] = snapshot().document.scene_order;
     expect(first).toBeDefined();
@@ -342,6 +364,46 @@ describe('script state', () => {
 
     undo();
     expect(snapshot().document.scenes[id]!.lines).toEqual(lines);
+  });
+
+  test('test_5_a_deleted_scene_leaves_the_others_in_order_and_returns_by_undo', () => {
+    setSceneCount(5);
+    const before = [...snapshot().document.scene_order];
+    const removed = before[1]!;
+
+    deleteScene(removed);
+
+    const after = snapshot().document;
+    expect(after.scene_order).toEqual([before[0], ...before.slice(2)]);
+    expect(after.scenes[removed]).toBeUndefined();
+    expect(Object.keys(after.scenes).sort()).toEqual([...after.scene_order].sort());
+    expect(snapshot().canUndo).toBe(true);
+
+    undo();
+    expect(snapshot().document.scene_order).toEqual(before);
+    expect(snapshot().document.scenes[removed]).toBeDefined();
+  });
+
+  test('test_5_a_script_never_drops_below_three_scenes', () => {
+    setSceneCount(5);
+    deleteScene(snapshot().document.scene_order[0]!);
+    deleteScene(snapshot().document.scene_order[0]!);
+    expect(snapshot().document.scene_order).toHaveLength(3);
+    const order = [...snapshot().document.scene_order];
+
+    deleteScene(order[1]!);
+
+    expect(snapshot().document.scene_order).toEqual(order);
+  });
+
+  test('test_5_a_deleted_scene_id_is_not_reused_by_a_later_scene', () => {
+    setSceneCount(5);
+    const last = snapshot().document.scene_order[4]!;
+    deleteScene(last);
+    setSceneCount(5);
+
+    expect(snapshot().document.scene_order).toHaveLength(5);
+    expect(snapshot().document.scene_order).not.toContain(last);
   });
 
   test('test_6_a_line_moves_inside_its_scene_and_undoes_as_one_step', () => {

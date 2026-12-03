@@ -98,6 +98,17 @@
   cursor: pointer;
 }
 
+.choice-select__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.choice-select__badge {
+  flex: none;
+}
+
 .choice-row:nth-child(odd) {
   background: var(--muted);
 }
