@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "icon_heart",
+  "width": 11,
+  "height": 10,
+  "scale": 10,
+  "palette": {
+    "K": [20, 20, 28],
+    "R": [196, 44, 56],
+    "W": [245, 245, 245]
+  },
+  "rows": [
+    ".KKK...KKK.",
+    "KRRRKKKRRRK",
+    "KRWRRRRRRRK",
+    "KRWRRRRRRRK",
+    "KRRRRRRRRRK",
+    ".KRRRRRRRK.",
+    "..KRRRRRK..",
+    "...KRRRK...",
+    "....KRK....",
+    ".....K....."
+  ]
+}

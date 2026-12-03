@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "npc_cat",
+  "width": 8,
+  "height": 8,
+  "scale": 10,
+  "palette": {
+    "A": [255, 120, 150],
+    "G": [120, 124, 136],
+    "K": [20, 20, 28],
+    "L": [190, 194, 204]
+  },
+  "rows": [
+    "G.G.....",
+    "GGGG...G",
+    "GKGKG..G",
+    "AGGGGGGG",
+    ".GGGGGGG",
+    ".GGGGGGG",
+    ".GG..GG.",
+    ".LL..LL."
+  ]
+}

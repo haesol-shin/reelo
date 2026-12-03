@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "icon_clock",
+  "width": 11,
+  "height": 11,
+  "scale": 10,
+  "palette": {
+    "K": [20, 20, 28],
+    "W": [245, 245, 245]
+  },
+  "rows": [
+    "...KKKKK...",
+    ".KKWWWWWKK.",
+    ".KWWWKWWWK.",
+    "KWWWWKWWWWK",
+    "KWWWWKWWWWK",
+    "KWWWWKKKKWK",
+    "KWWWWWWWWWK",
+    "KWWWWWWWWWK",
+    ".KWWWWWWWK.",
+    ".KKWWWWWKK.",
+    "...KKKKK..."
+  ]
+}
