@@ -38,7 +38,6 @@ from app.runtime.models import (
     GROUP_PACKAGES,
     TRANSCRIBE,
     VOICE,
-    HfDownload,
     group_bytes,
     group_items,
     prepare_models,
@@ -55,7 +54,7 @@ from app.schemas.api import (
 from app.schemas.common import PERSONAL_OWNER_ID
 from app.schemas.job import Job, JobKind, JobState, Progress, Stage, WaitingOn
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("app.jobs.runtime")
 
 DEFAULT_MAX_ATTEMPTS = 3
 PROGRESS_INTERVAL_S = 0.5
@@ -132,7 +131,6 @@ class RuntimeSetup:
         *,
         inputs: JobInputStore | None = None,
         transport: download.Transport | None = None,
-        hf: HfDownload | None = None,
         enabled: bool = True,
         language_of: LanguageOf | None = None,
         pause_for: Pause = pause,
@@ -142,7 +140,6 @@ class RuntimeSetup:
         self.jobs = jobs
         self.inputs = inputs
         self.transport = transport
-        self.hf = hf
         self.enabled = enabled
         self._language_of = language_of
         self._pause = pause_for
@@ -400,7 +397,9 @@ class RuntimeSetup:
             # The runtime files come first and belong to the first group's try: a lost
             # connection there waits and retries, and a permanent error there fails the
             # group, so a job held for it fails with that error instead of looping.
-            ready.extend(self._prepare_group(group, ctx, runtime_files if index == 0 else None))
+            ready.extend(
+                self._prepare_group(group, job.id, ctx, runtime_files if index == 0 else None)
+            )
         return {"prepared": ready}
 
     def _hooks(self, ctx: JobContext, group: str | None) -> Hooks:
@@ -422,7 +421,11 @@ class RuntimeSetup:
         return Hooks(progress=progress, stage=stage)
 
     def _prepare_group(
-        self, group: str, ctx: JobContext, before: Callable[[], list[str]] | None = None
+        self,
+        group: str,
+        job_id: str,
+        ctx: JobContext,
+        before: Callable[[], list[str]] | None = None,
     ) -> list[str]:
         """Download one group, waiting out lost connections, and record how it ended.
 
@@ -443,7 +446,6 @@ class RuntimeSetup:
                         cancel=ctx.cancel,
                         transport=self.transport,
                         hooks=hooks,
-                        hf=self.hf,
                     )
                     break
                 except AppError as error:
@@ -451,7 +453,7 @@ class RuntimeSetup:
                         raise
                     delay = RETRY_DELAYS_S[min(attempt, len(RETRY_DELAYS_S) - 1)]
                     attempt += 1
-                    self._retrying(group, delay, error)
+                    self._retrying(group, job_id, attempt, delay, error)
                     self._pause(ctx.cancel, delay, self._wake)
                     self._update(
                         group,
@@ -473,10 +475,21 @@ class RuntimeSetup:
         self._forget(group)
         return ids
 
-    def _retrying(self, group: str, delay: float, error: AppError) -> None:
+    def _retrying(
+        self, group: str, job_id: str, attempt: int, delay: float, error: AppError
+    ) -> None:
+        status = error.detail.get("status")
         log.warning(
-            "model download will retry",
-            extra={"group": group, "delay_s": delay, "reason": error.detail.get("reason")},
+            "runtime download will retry",
+            extra={
+                "event": "runtime_download_retry",
+                "job_id": job_id,
+                "kind": JobKind.runtime_prepare.value,
+                "stage": Stage.model_download.value,
+                "error_code": error.code,
+                "http_status": status if type(status) is int else None,
+                "retries": attempt,
+            },
         )
         self._update(
             group,

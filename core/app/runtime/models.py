@@ -7,26 +7,23 @@ splitter) when the app starts, `transcribe` when the first reference video arriv
 `align_en` when the first English project is made. `scripts/dev_setup.py` calls the same
 `prepare_models`, so an item has exactly one way to be installed.
 
-A file whose URL is a Hugging Face `resolve` URL goes through the official client, which
-downloads in parallel with `hf_xet` and resumes by itself. Every other file goes through
-`download.fetch`, which resumes from its `.part` file. Both end in the same check: the
-locked size and SHA-256 must match before the file replaces the one in place, so a bad
-download never damages a good file. A model item is ready once its journal record names
-the locked revision and every file has the locked size; the hash is only computed while
-downloading.
+Every file, a Hugging Face one included, goes through `download.fetch`, which resumes from
+its `.part` file, times out a silent socket and checks the locked size and SHA-256 before
+the file replaces the one in place, so a bad download never damages a good file. A model
+item is ready once its journal record names the locked revision and every file has the
+locked size; the hash is only computed while downloading.
 """
 
 from __future__ import annotations
 
 import contextlib
-import errno
 import os
-import re
+import shutil
+import stat
 import threading
 import zipfile
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from app.ports import AppError, CancelToken
@@ -38,7 +35,7 @@ from app.runtime.lock import (
     host_platform,
     relative_install_path,
 )
-from app.runtime.prepare import DISCARD_CODES, STAGING_DIR, Hooks, active, model_state
+from app.runtime.prepare import STAGING_DIR, Hooks, active, model_state
 from app.schemas.api import RuntimeItemState
 
 VOICE = "voice"
@@ -57,18 +54,9 @@ GROUP_PACKAGES: dict[str, tuple[str, ...]] = {}
 """Wheels a group needs besides its models. The installer build installs them; they are
 checked, never downloaded, so a missing one fails the group instead of waiting forever."""
 
-POLL_S = 0.25
 FREE_MARGIN = 256 << 20
-_HF_URL = re.compile(
-    r"^https://huggingface\.co/(?P<repo>[^/]+/[^/]+)/resolve/(?P<revision>[0-9a-f]{40})/"
-    r"(?P<path>.+)$"
-)
-_HF_CACHE = (".cache", "huggingface", "download")
-# Errors that mean the code is wrong, not the network, so retrying them would only loop.
-_PROGRAMMING_ERRORS = (TypeError, AttributeError, ValueError, ImportError, KeyError)
-
-HfDownload = Callable[[str, str, str, Path], str]
-"""`(repo_id, filename, revision, local_dir) -> path of the downloaded file`."""
+_HF_CACHE = (".cache", "huggingface")
+"""Folder the retired Hugging Face client path kept below an item's staging folder."""
 
 
 def group_items(items: Sequence[Item], group: str) -> list[Item]:
@@ -87,193 +75,19 @@ def group_bytes(items: Sequence[Item], group: str, target: Target | None = None)
     )
 
 
-def hf_source(url: str) -> tuple[str, str, str] | None:
-    """`(repo_id, revision, path)` of a Hugging Face `resolve` URL, or None for any other URL."""
-    found = _HF_URL.match(url)
-    if found is None:
-        return None
-    return found["repo"], found["revision"], found["path"]
-
-
-def hf_hub_download_file(repo_id: str, filename: str, revision: str, local_dir: Path) -> str:
-    """Download one pinned file with the official client: no token, no telemetry."""
-    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
-    from huggingface_hub import hf_hub_download
-
-    return str(
-        hf_hub_download(
-            repo_id=repo_id,
-            filename=filename,
-            revision=revision,
-            local_dir=str(local_dir),
-            token=False,
-        )
-    )
-
-
-@dataclass
-class _Transfer:
-    """One client download that runs in its own thread."""
-
-    finished: threading.Event = field(default_factory=threading.Event)
-    path: str | None = None
-    error: BaseException | None = None
-
-
-_transfers: dict[str, _Transfer] = {}
-_transfers_lock = threading.Lock()
-
-
-def _start_transfer(key: str, call: Callable[[], str]) -> _Transfer:
-    """Run `call` in a thread, or join the unfinished transfer of the same file.
-
-    The client cannot be interrupted once a download runs. A cancelled job leaves its
-    transfer behind, so a job that asks for the same file again waits for that transfer
-    instead of starting a second writer on the same partial file.
-    """
-    with _transfers_lock:
-        current = _transfers.get(key)
-        if current is not None and not current.finished.is_set():
-            return current
-        transfer = _Transfer()
-        _transfers[key] = transfer
-
-    def work() -> None:
-        try:
-            transfer.path = call()
-        except BaseException as error:  # noqa: BLE001 - handed to the waiting job thread
-            transfer.error = error
-        finally:
-            transfer.finished.set()
-            with _transfers_lock:
-                if _transfers.get(key) is transfer:
-                    del _transfers[key]
-
-    threading.Thread(target=work, name="model-download", daemon=True).start()
-    return transfer
-
-
-def _partial_bytes(staging: Path, name: str) -> int:
-    """Bytes the client has written so far, read from its resume file."""
-    relative = PurePosixPath(name)
-    folder = staging.joinpath(*_HF_CACHE, *relative.parent.parts)
-    sizes = []
-    try:
-        for path in folder.glob(f"{relative.name}.*.incomplete"):
-            sizes.append(path.stat().st_size)
-    except OSError:
-        return 0
-    return max(sizes, default=0)
-
-
-def _hf_error(error: BaseException) -> AppError:
-    """Translate what the Hugging Face client raised into a job error code."""
-    if isinstance(error, AppError):
-        return error
-    if isinstance(error, OSError) and error.errno == errno.ENOSPC:
-        return AppError("disk_full")
-    name = type(error).__name__
-    from huggingface_hub import errors as hf_errors
-
-    # Raised when the file is absent locally and the hub cannot be reached; it is also an
-    # EntryNotFoundError, so it must be told apart before the permanent cases below.
-    if isinstance(error, hf_errors.LocalEntryNotFoundError):
-        return AppError("download_failed", detail={"reason": "connect", "error": name})
-    missing = (
-        hf_errors.RepositoryNotFoundError,
-        hf_errors.RevisionNotFoundError,
-        hf_errors.EntryNotFoundError,
-        hf_errors.GatedRepoError,
-    )
-    if isinstance(error, missing):
-        return AppError("model_missing", detail={"reason": "not_found", "error": name})
-    if isinstance(error, hf_errors.HfHubHTTPError):
-        response = getattr(error, "response", None)
-        status = int(getattr(response, "status_code", 0) or 0)
-        if 400 <= status < 500 and status not in (408, 429):
-            return AppError("model_missing", detail={"reason": "http", "status": status})
-        return AppError("download_failed", detail={"reason": "http", "status": status})
-    if isinstance(error, _PROGRAMMING_ERRORS):
-        return AppError("internal", detail={"error": name})
-    # Connection loss, timeouts and the client's own transport errors: wait and resume.
-    return AppError("download_failed", detail={"reason": "interrupted", "error": name})
-
-
-def _mismatch(reason: str) -> AppError:
-    return AppError("model_hash_mismatch", detail={"reason": reason})
-
-
-def _fetch_hf(
-    source: tuple[str, str, str],
-    entry: dict[str, Any],
-    final: Path,
-    staging: Path,
-    *,
-    hf: HfDownload,
-    cancel: CancelToken,
-    on_progress: Callable[[int], None] | None,
-) -> bool:
-    size, sha256 = int(entry["bytes"]), str(entry["sha256"])
-    cancel.raise_if_set()
-    if download.verified(final, size, sha256, cancel):
-        return False
-    repo, revision, name = source
-    staging.mkdir(parents=True, exist_ok=True)
-    staged = staging.joinpath(*archive.safe_parts(name))
-    transfer = _start_transfer(str(staged), lambda: hf(repo, name, revision, staging))
-    while not transfer.finished.wait(POLL_S):
-        cancel.raise_if_set()
-        if on_progress is not None:
-            on_progress(_partial_bytes(staging, name))
-    if transfer.error is not None:
-        raise _hf_error(transfer.error)
-    path = Path(str(transfer.path))
-    try:
-        sound = path.is_file() and path.stat().st_size == size
-    except OSError:
-        sound = False
-    if not sound or fsutil.sha256_of(path, cancel) != sha256:
-        path.unlink(missing_ok=True)
-        raise _mismatch("size" if not sound else "sha256")
-    final.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.replace(path, final)
-        fsutil.fsync_dir(final.parent)
-    except OSError as error:
-        fsutil.raise_disk_full(error)
-        raise
-    if on_progress is not None:
-        on_progress(size)
-    return True
-
-
 def fetch_locked_file(
     entry: dict[str, Any],
     final: Path,
     *,
-    staging: Path,
     cancel: CancelToken,
     transport: download.Transport | None = None,
-    hf: HfDownload | None = None,
     on_progress: Callable[[int], None] | None = None,
 ) -> bool:
     """Make `final` hold the locked file; False when it already did.
 
-    A Hugging Face file is fetched with the official client into `staging`, and any other
-    file with the resumable downloader beside `final`. The locked size and SHA-256 are
-    checked before `final` is touched.
+    The resumable downloader fetches it from the locked URL, whatever the host. The locked
+    size and SHA-256 are checked before `final` is touched.
     """
-    source = hf_source(str(entry["url"]))
-    if source is not None:
-        return _fetch_hf(
-            source,
-            entry,
-            final,
-            staging,
-            hf=hf or hf_hub_download_file,
-            cancel=cancel,
-            on_progress=on_progress,
-        )
     return download.fetch(
         str(entry["url"]),
         final,
@@ -301,6 +115,45 @@ def _member(base: Path, relative: str) -> Path:
 def _inside(root: Path, path: Path) -> None:
     if root.resolve() not in path.resolve().parents:
         raise AppError("download_blocked", detail={"reason": "path_escape"})
+
+
+def cleanup_legacy_model_caches(model_root: Path, items: Sequence[Item]) -> None:
+    """Remove only old cache directories, without traversing linked staging paths."""
+    for item in items:
+        parts = archive.safe_parts(str(item["id"]))
+        if len(parts) != 1:
+            continue
+        if shutil.rmtree.avoids_symlink_attacks:
+            # Pin each parent while opening its child, so swapping a directory for a
+            # symlink cannot redirect the deletion between validation and use.
+            try:
+                with contextlib.ExitStack() as stack:
+                    parent = os.open(model_root, os.O_RDONLY | os.O_DIRECTORY)
+                    stack.callback(os.close, parent)
+                    for part in (STAGING_DIR, parts[0], *_HF_CACHE[:-1]):
+                        parent = os.open(
+                            part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
+                        )
+                        stack.callback(os.close, parent)
+                    shutil.rmtree(_HF_CACHE[-1], dir_fd=parent, ignore_errors=True)
+            except OSError:
+                continue
+        else:
+            # Windows has no directory descriptors; refuse junctions and other
+            # reparse points as well as symlinks at every level.
+            path = model_root
+            try:
+                for part in (STAGING_DIR, parts[0], *_HF_CACHE):
+                    path /= part
+                    info = path.lstat()
+                    if not stat.S_ISDIR(info.st_mode) or (
+                        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                    ):
+                        break
+                else:
+                    shutil.rmtree(path, ignore_errors=True)
+            except OSError:
+                continue
 
 
 def _zip_ready(zipped: Path, target: Path) -> bool:
@@ -402,10 +255,8 @@ def _prepare_item(
     cancel: CancelToken,
     transport: download.Transport | None,
     hooks: Hooks,
-    hf: HfDownload | None,
 ) -> None:
     base = _install_base(model_root, item)
-    staging = model_root / STAGING_DIR / str(item["id"])
     finals = [_member(base, str(entry["file"])) for entry in entries]
     missing = sum(
         int(entry["bytes"])
@@ -422,20 +273,14 @@ def _prepare_item(
                 if download.verified(final, size, str(entry["sha256"]), cancel):
                     continue
                 progress.done -= size
-            try:
-                if fetch_locked_file(
-                    entry,
-                    final,
-                    staging=staging,
-                    cancel=cancel,
-                    transport=transport,
-                    hf=hf,
-                    on_progress=progress.report,
-                ):
-                    fetched_files.add(str(entry["file"]))
-            except OSError as error:
-                fsutil.raise_disk_full(error)
-                raise
+            if fetch_locked_file(
+                entry,
+                final,
+                cancel=cancel,
+                transport=transport,
+                on_progress=progress.report,
+            ):
+                fetched_files.add(str(entry["file"]))
             progress.done += size
             progress.report()
     with hooks.scope("verify"):
@@ -445,11 +290,13 @@ def _prepare_item(
                 continue
             if name in fetched_files or not _zip_ready(final, base):
                 scratch = model_root / STAGING_DIR / f"{item['id']}-members"
+                _inside(model_root, scratch)
                 _extract_members(final, base, scratch, size=int(entry["bytes"]), cancel=cancel)
+                with contextlib.suppress(OSError):
+                    scratch.parent.rmdir()
             if base.parent != model_root:
                 _private_data_tree(base.parent)
         _record(model_root, item, entries)
-    fsutil.remove_tree(staging)
 
 
 def prepare_models(
@@ -460,26 +307,24 @@ def prepare_models(
     transport: download.Transport | None = None,
     hooks: Hooks | None = None,
     target: Target | None = None,
-    hf: HfDownload | None = None,
 ) -> list[str]:
     """Download, verify and record every model item that is not ready; return all ids.
 
     Raises `AppError` with a job error code (`download_failed`, `model_hash_mismatch`,
     `disk_full`, `download_blocked`, `download_too_large`, `model_missing`) or `Cancelled`.
-    A cancel and a lost connection keep the partial files, so the next call resumes; a
-    file that fails the lock's size or hash is dropped, and the file already in place is
-    never replaced by it.
+    Cancelling or losing the connection keeps partial files for servers that support
+    Range. A file that fails the lock's size or hash is dropped and never replaces the
+    file already in place.
     """
     target = target or host_platform()
     hooks = hooks or Hooks()
+    cleanup_legacy_model_caches(model_root, items)
     todo: list[tuple[Item, list[dict[str, Any]]]] = []
     total = done = 0
     for item in items:
         entries = host_files(item, target)
         if not entries:
-            raise AppError(
-                "model_missing", detail={"item": str(item["id"]), "reason": "no_file"}
-            )
+            raise AppError("model_missing", detail={"item": str(item["id"]), "reason": "no_file"})
         base = _install_base(model_root, item)
         size = sum(int(entry["bytes"]) for entry in entries)
         total += size
@@ -509,17 +354,9 @@ def prepare_models(
                     cancel=cancel,
                     transport=transport,
                     hooks=hooks,
-                    hf=hf,
                 )
-        except AppError as error:
-            if error.code in DISCARD_CODES:
-                fsutil.remove_tree(model_root / STAGING_DIR / identifier)
-            raise
-        finally:
-            staging_root = model_root / STAGING_DIR
-            if staging_root.is_dir() and not any(staging_root.iterdir()):
-                with contextlib.suppress(OSError):
-                    staging_root.rmdir()
+        except OSError as error:
+            raise fsutil.file_error(error) from error
     return [str(item["id"]) for item in items]
 
 
@@ -530,10 +367,9 @@ __all__ = [
     "GROUP_PACKAGES",
     "TRANSCRIBE",
     "VOICE",
+    "cleanup_legacy_model_caches",
     "fetch_locked_file",
     "group_bytes",
     "group_items",
-    "hf_hub_download_file",
-    "hf_source",
     "prepare_models",
 ]

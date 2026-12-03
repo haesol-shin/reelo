@@ -336,6 +336,8 @@ LOG_FIELDS = (
     "scene_id",
     "error_code",
     "http_status",
+    "errno",
+    "winerror",
     "provider",
     "model",
     "effort",
@@ -367,6 +369,8 @@ class JsonLinesFormatter(logging.Formatter):
             value = record.__dict__.get(name)
             if isinstance(value, Enum):
                 value = value.value
+            if name in {"http_status", "errno", "winerror"} and type(value) is not int:
+                continue
             if isinstance(value, (str, int, float, bool)):
                 entry[name] = value
         return json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
@@ -1442,6 +1446,9 @@ class JobRunner:
             event, error = "job_cancelled", None
         elif not done:
             event, error = "job_result_discarded", None
+        diagnostic = (
+            error.detail if error is not None and job.kind is JobKind.runtime_prepare else {}
+        )
         log.info(
             "job closed",
             extra=_job_fields(
@@ -1449,6 +1456,9 @@ class JobRunner:
                 event=event,
                 stage=None if stage is None else stage.value,
                 error_code=None if error is None else error.code.value,
+                http_status=diagnostic.get("status"),
+                errno=diagnostic.get("errno"),
+                winerror=diagnostic.get("winerror"),
                 duration_ms=duration_ms,
             ),
         )

@@ -24,6 +24,15 @@ def raise_disk_full(error: OSError) -> None:
         raise AppError("disk_full") from error
 
 
+def file_error(error: OSError) -> AppError:
+    """A local file failure is terminal, with diagnostic codes but no path or message."""
+    code = "disk_full" if error.errno == errno.ENOSPC else "download_blocked"
+    return AppError(
+        code,
+        detail={"reason": "io", "errno": error.errno, "winerror": getattr(error, "winerror", None)},
+    )
+
+
 def disk_free(path: Path) -> int:
     """Free bytes on the volume that holds `path`."""
     return shutil.disk_usage(path).free

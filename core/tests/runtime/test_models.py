@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import sys
 import threading
-import tomllib
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
 from app.jobs import CancelFlag
 from app.ports import AppError, Cancelled
-from app.runtime import fsutil, journal
+from app.runtime import download, fsutil, journal
 from app.runtime.lock import all_lock_items, model_items
 from app.runtime.models import (
     GROUP_MODELS,
@@ -23,13 +26,13 @@ from app.runtime.models import (
     fetch_locked_file,
     group_bytes,
     group_items,
-    hf_source,
     prepare_models,
 )
 from app.runtime.prepare import Hooks, status
 from app.schemas.api import RuntimeItemState
 from app.settings import Settings
 from tests.runtime.support import (
+    FakeResponse,
     FakeTransport,
     Flag,
     make_settings,
@@ -227,7 +230,7 @@ def test_21_a_model_is_downloading_while_it_is_fetched(tmp_path: Path) -> None:
     assert states(root, [item]) == [RuntimeItemState.ready]
 
 
-# --- the Hugging Face client path -----------------------------------------------------
+# --- Hugging Face files use the same downloader ----------------------------------------
 
 
 def hf_item(blobs: dict[str, bytes]) -> dict[str, Any]:
@@ -239,145 +242,292 @@ def hf_item(blobs: dict[str, bytes]) -> dict[str, Any]:
     )
 
 
-class FakeHub:
-    """Stands in for `hf_hub_download`: writes into `local_dir` like the client does."""
+class StallingTransport(FakeTransport):
+    """Serves `stall_at` bytes of the first request, then goes silent like a dead socket."""
 
-    def __init__(self, blobs: dict[str, bytes]) -> None:
-        self.blobs = blobs
-        self.calls: list[tuple[str, str, str]] = []
+    def __init__(self, blobs: dict[str, bytes], stall_at: int) -> None:
+        super().__init__(blobs)
+        self.stall_at = stall_at
 
-    def __call__(self, repo_id: str, filename: str, revision: str, local_dir: Path) -> str:
-        self.calls.append((repo_id, filename, revision))
-        target = local_dir / filename
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(self.blobs[filename])
-        return str(target)
+    def open(self, url: str, *, start: int, timeout: float) -> Any:
+        response = super().open(url, start=start, timeout=timeout)
+        if len(self.opens) == 1:
+            read = response.read
+            stall_at = self.stall_at
+
+            def read_or_time_out(size: int) -> bytes:
+                if response._position >= stall_at:
+                    raise TimeoutError("timed out")
+                return read(min(size, stall_at - response._position))
+
+            response.read = read_or_time_out  # type: ignore[method-assign]
+        return response
 
 
-def test_21_a_hugging_face_file_goes_through_the_client_and_is_verified(tmp_path: Path) -> None:
+def test_21_a_hugging_face_file_goes_through_the_resumable_downloader(tmp_path: Path) -> None:
     blobs = {"model.bin": noise(2_500, "hf"), "speech/config.json": b'{"a": 1}'}
     item = hf_item(blobs)
-    hub = FakeHub(blobs)
-    transport = FakeTransport({})
+    transport = FakeTransport(served(item, blobs))
     root = tmp_path / "models"
-    prepare_models(root, [item], cancel=Flag(), transport=transport, hf=hub, target=TARGET)
-    assert hub.calls == [
-        ("owner/repo", "model.bin", HF_REVISION),
-        ("owner/repo", "speech/config.json", HF_REVISION),
-    ]
-    assert transport.count == 0
+    seen: list[tuple[int, int]] = []
+    prepare_models(
+        root,
+        [item],
+        cancel=Flag(),
+        transport=transport,
+        hooks=Hooks(progress=lambda done, total: seen.append((done, total))),
+        target=TARGET,
+    )
+    model, config = (entry["url"] for entry in item["files"])
+    assert model.startswith("https://huggingface.co/")
+    assert transport.opens == [(model, 0), (config, 0)]
     assert (root / "hf-model" / "speech" / "config.json").read_bytes() == b'{"a": 1}'
     assert not (root / ".tmp").exists()
+    assert seen[-1] == (2_508, 2_508)
     assert states(root, [item]) == [RuntimeItemState.ready]
+
+
+def test_21_a_stalled_hugging_face_download_fails_with_its_cause_and_resumes(
+    tmp_path: Path,
+) -> None:
+    blobs = {"model.bin": noise(4_000, "stall")}
+    item = hf_item(blobs)
+    transport = StallingTransport(served(item, blobs), stall_at=1_500)
+    root = tmp_path / "models"
+    with pytest.raises(AppError) as stalled:
+        prepare_models(root, [item], cancel=Flag(), transport=transport, target=TARGET)
+    assert stalled.value.code == "download_failed"
+    assert stalled.value.detail["reason"] == "interrupted"
+    assert (root / "hf-model" / "model.bin.part").stat().st_size == 1_500
+
+    prepare_models(root, [item], cancel=Flag(), transport=transport, target=TARGET)
+    url = item["files"][0]["url"]
+    assert transport.opens == [(url, 0), (url, 1_500)]
+    assert (root / "hf-model" / "model.bin").read_bytes() == blobs["model.bin"]
+
+
+@pytest.mark.parametrize("blocked_on", ["open", "read"])
+def test_21_cancel_during_network_wait_keeps_the_part_and_allows_retry(
+    tmp_path: Path, blocked_on: str
+) -> None:
+    blob = noise(4_000, "cancel")
+    item = hf_item({"model.bin": blob})
+    url = item["files"][0]["url"]
+    root = tmp_path / "models"
+    part = root / "hf-model" / "model.bin.part"
+    part.parent.mkdir(parents=True)
+    part.write_bytes(blob[:500])
+    waiting, release, closed = threading.Event(), threading.Event(), threading.Event()
+
+    def block() -> None:
+        waiting.set()
+        release.wait()
+
+    class BlockingResponse(FakeResponse):
+        def read(self, size: int) -> bytes:
+            if blocked_on == "read":
+                block()
+            return super().read(size)
+
+        def close(self) -> None:
+            closed.set()
+
+    class BlockingTransport:
+        def open(self, url: str, *, start: int, timeout: float) -> FakeResponse:
+            if blocked_on == "open":
+                block()
+            return BlockingResponse(206, {"Content-Range": "bytes 500-3999/4000"}, blob[500:], None)
+
+    flag = CancelFlag()
+    retry = FakeTransport({url: blob})
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        current = pool.submit(
+            prepare_models, root, [item], cancel=flag, transport=BlockingTransport(), target=TARGET
+        )
+        try:
+            assert waiting.wait(5)
+            flag.cancel()
+            with pytest.raises(Cancelled):
+                current.result(timeout=5)
+            assert part.read_bytes() == blob[:500]
+            prepare_models(root, [item], cancel=Flag(), transport=retry, target=TARGET)
+        finally:
+            release.set()
+        assert closed.wait(5)
+    assert retry.opens == [(url, 500)]
+    assert part.with_suffix("").read_bytes() == blob
+
+
+def test_21_a_server_that_ignores_range_restarts_the_model_download(tmp_path: Path) -> None:
+    blob = b"correct model"
+    item = hf_item({"model.bin": blob})
+    url = item["files"][0]["url"]
+    part = tmp_path / "hf-model" / "model.bin.part"
+    part.parent.mkdir(parents=True)
+    part.write_bytes(b"stale")
+    transport = FakeTransport({url: blob}, ranges=False)
+    prepare_models(tmp_path, [item], cancel=Flag(), transport=transport, target=TARGET)
+    assert transport.opens == [(url, len(b"stale"))]
+    assert part.with_suffix("").read_bytes() == blob
 
 
 def test_21_a_hugging_face_file_with_the_wrong_hash_is_dropped_and_refused(
     tmp_path: Path,
 ) -> None:
-    blobs = {"model.bin": noise(1_000, "hf")}
-    item = hf_item(blobs)
+    item = hf_item({"model.bin": noise(1_000, "hf")})
+    transport = FakeTransport({item["files"][0]["url"]: noise(1_000, "other")})
     root = tmp_path / "models"
     with pytest.raises(AppError) as refused:
-        prepare_models(
-            root,
-            [item],
-            cancel=Flag(),
-            hf=FakeHub({"model.bin": noise(1_000, "other")}),
-            target=TARGET,
-        )
+        prepare_models(root, [item], cancel=Flag(), transport=transport, target=TARGET)
     assert refused.value.code == "model_hash_mismatch"
     assert not (root / "hf-model" / "model.bin").exists()
+    assert not (root / "hf-model" / "model.bin.part").exists()
     assert not (root / ".tmp").exists()
 
 
-@pytest.mark.parametrize(
-    ("raised", "code"),
-    [
-        (ConnectionError("reset"), "download_failed"),
-        (TimeoutError("slow"), "download_failed"),
-        (OSError(28, "No space left on device"), "disk_full"),
-        (TypeError("a bug"), "internal"),
-    ],
-)
-def test_21_client_errors_become_job_error_codes(
-    tmp_path: Path, raised: BaseException, code: str
-) -> None:
-    item = hf_item({"model.bin": b"x" * 10})
-
-    def failing(repo_id: str, filename: str, revision: str, local_dir: Path) -> str:
-        raise raised
-
-    with pytest.raises(AppError) as error:
-        prepare_models(tmp_path / "models", [item], cancel=Flag(), hf=failing, target=TARGET)
-    assert error.value.code == code
-
-
-def test_21_a_missing_remote_file_is_a_permanent_error(tmp_path: Path) -> None:
-    from huggingface_hub import errors
-
-    item = hf_item({"model.bin": b"x" * 10})
-
-    def gone(repo_id: str, filename: str, revision: str, local_dir: Path) -> str:
-        raise errors.EntryNotFoundError("no such file")
-
-    with pytest.raises(AppError) as error:
-        prepare_models(tmp_path / "models", [item], cancel=Flag(), hf=gone, target=TARGET)
-    assert error.value.code == "model_missing"
-
-
-def test_21_an_unreachable_hub_is_a_lost_connection_not_a_missing_file(
+def test_21_a_leftover_hugging_face_lock_folder_is_removed_before_the_download(
     tmp_path: Path,
 ) -> None:
-    from huggingface_hub import errors
-
-    item = hf_item({"model.bin": b"x" * 10})
-
-    def offline(repo_id: str, filename: str, revision: str, local_dir: Path) -> str:
-        raise errors.LocalEntryNotFoundError("cannot reach the hub and the file is not local")
-
-    with pytest.raises(AppError) as error:
-        prepare_models(tmp_path / "models", [item], cancel=Flag(), hf=offline, target=TARGET)
-    assert error.value.code == "download_failed"
-
-
-def test_21_a_cancelled_client_download_is_joined_by_the_next_job(tmp_path: Path) -> None:
-    blobs = {"model.bin": noise(1_000, "slow")}
+    blobs = {"model.bin": noise(2_000, "lock")}
     item = hf_item(blobs)
-    release = threading.Event()
-    calls = []
-
-    def slow(repo_id: str, filename: str, revision: str, local_dir: Path) -> str:
-        calls.append(filename)
-        assert release.wait(10)
-        target = local_dir / filename
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blobs[filename])
-        return str(target)
-
     root = tmp_path / "models"
-    flag = CancelFlag()
-    timer = threading.Timer(0.3, flag.cancel)
-    timer.start()
-    with pytest.raises(Cancelled):
-        prepare_models(root, [item], cancel=flag, hf=slow, target=TARGET)
-    timer.join()
-    # The client cannot be interrupted, so the first call is still running; a second job
-    # waits for it instead of starting another writer on the same partial file.
-    threading.Timer(0.3, release.set).start()
-    prepare_models(root, [item], cancel=Flag(), hf=slow, target=TARGET)
-    assert calls == ["model.bin"]
+    leftover = root / ".tmp" / "model-hf" / ".cache" / "huggingface" / "download" / "onnx"
+    leftover.mkdir(parents=True)
+    (leftover / "model.bin.lock").write_bytes(b"")
+    (leftover / "model.bin.abc.incomplete").write_bytes(b"")
+    # The first attempt fails, which keeps the staging folder, so the removal is visible.
+    transport = FakeTransport(served(item, blobs), fail_after=[500])
+    with pytest.raises(AppError):
+        prepare_models(root, [item], cancel=Flag(), transport=transport, target=TARGET)
+    assert not (root / ".tmp" / "model-hf" / ".cache" / "huggingface").exists()
+    assert (root / "hf-model" / "model.bin.part").stat().st_size == 500
+
+    prepare_models(root, [item], cancel=Flag(), transport=transport, target=TARGET)
     assert states(root, [item]) == [RuntimeItemState.ready]
 
 
-def test_21_only_hugging_face_resolve_urls_use_the_client() -> None:
-    assert hf_source(f"https://huggingface.co/o/r/resolve/{HF_REVISION}/a/b.bin") == (
-        "o/r",
-        HF_REVISION,
-        "a/b.bin",
+@pytest.mark.parametrize("level", range(4))
+def test_21_legacy_cleanup_never_follows_a_link(tmp_path: Path, level: int) -> None:
+    item = hf_item({"model.bin": b"model"})
+    root = tmp_path / "models"
+    parts = (".tmp", "model-hf", ".cache", "huggingface")
+    outside = tmp_path / "outside"
+    marker = outside.joinpath(*parts[level + 1 :], "keep")
+    marker.parent.mkdir(parents=True)
+    marker.write_bytes(b"keep")
+    link = root.joinpath(*parts[: level + 1])
+    link.parent.mkdir(parents=True)
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        if sys.platform == "win32":
+            pytest.skip("Creating directory symlinks is not permitted")
+        raise
+    transport = FakeTransport(served(item, {"model.bin": b"model"}))
+    prepare_models(root, [item], cancel=Flag(), transport=transport, target=TARGET)
+    assert marker.read_bytes() == b"keep"
+    assert link.is_symlink()
+
+
+def test_21_ready_model_cleans_legacy_cache_without_a_download(tmp_path: Path) -> None:
+    blobs = {"model.bin": b"model"}
+    item = hf_item(blobs)
+    prepare_models(
+        tmp_path, [item], cancel=Flag(), transport=FakeTransport(served(item, blobs)), target=TARGET
     )
-    assert hf_source("https://download.pytorch.org/torchaudio/models/x.pth") is None
-    assert hf_source("https://raw.githubusercontent.com/o/r/abc/x.zip") is None
-    assert hf_source(f"http://huggingface.co/o/r/resolve/{HF_REVISION}/x") is None
+    cache = tmp_path / ".tmp" / "model-hf" / ".cache" / "huggingface"
+    cache.mkdir(parents=True)
+    (cache / "model.lock").touch()
+    keep = cache.parent / "other"
+    keep.touch()
+    prepare_models(tmp_path, [item], cancel=Flag(), transport=FakeTransport({}), target=TARGET)
+    assert not cache.exists()
+    assert keep.is_file()
+
+
+@pytest.mark.parametrize(
+    ("number", "code"),
+    [(errno.ENOSPC, "disk_full"), (errno.EACCES, "download_blocked")],
+)
+@pytest.mark.parametrize("during", ["write", "replace"])
+def test_21_a_disk_error_keeps_its_cause_instead_of_becoming_internal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    number: int,
+    code: str,
+    during: str,
+) -> None:
+    blobs = {"model.bin": noise(1_000, "disk")}
+    item = hf_item(blobs)
+
+    raised = OSError(number, "private file path")
+    replace_attempts = []
+
+    def refuse(source: object, destination: object) -> None:
+        replace_attempts.append(source)
+        raise raised
+
+    if during == "replace":
+        monkeypatch.setattr(download.os, "replace", refuse)
+    else:
+        open_file = Path.open
+
+        @contextmanager
+        def fail_write(path: Path, *args: Any, **kwargs: Any) -> Any:
+            with open_file(path, *args, **kwargs) as handle:
+                if path.name.endswith(".part"):
+                    wrapped = Mock(wraps=handle)
+                    wrapped.write.side_effect = raised
+                    yield wrapped
+                else:
+                    yield handle
+
+        monkeypatch.setattr(Path, "open", fail_write)
+    with pytest.raises(AppError) as error:
+        prepare_models(
+            tmp_path / "models",
+            [item],
+            cancel=Flag(),
+            transport=FakeTransport(served(item, blobs)),
+            target=TARGET,
+        )
+    assert error.value.code == code
+    assert error.value.detail == {"reason": "io", "errno": number, "winerror": None}
+    assert len(replace_attempts) == (1 if during == "replace" else 0)
+
+
+@pytest.mark.parametrize("locked", [1, 3])
+def test_21_only_windows_sharing_violations_get_bounded_replace_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, locked: int
+) -> None:
+    blob = b"model"
+    item = hf_item({"model.bin": blob})
+    entry = item["files"][0]
+    final = tmp_path / "model.bin"
+    replace = download.os.replace
+    attempts = 0
+
+    def sharing(source: Path, target: Path) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts <= locked:
+            error = PermissionError(errno.EACCES, "sharing violation")
+            setattr(error, "winerror", 32)
+            raise error
+        replace(source, target)
+
+    monkeypatch.setattr(fsutil, "REPLACE_TRIES", 3)
+    monkeypatch.setattr(download.os, "replace", sharing)
+    transport = FakeTransport({entry["url"]: blob})
+    if locked == 1:
+        fetch_locked_file(entry, final, cancel=Flag(), transport=transport)
+        assert final.read_bytes() == blob and attempts == 2
+    else:
+        with pytest.raises(AppError) as error:
+            fetch_locked_file(entry, final, cancel=Flag(), transport=transport)
+        assert error.value.code == "download_blocked"
+        assert error.value.detail["winerror"] == 32
+        assert attempts == 3 and not final.exists()
 
 
 def test_21_a_file_outside_hugging_face_uses_the_resumable_downloader(tmp_path: Path) -> None:
@@ -388,14 +538,8 @@ def test_21_a_file_outside_hugging_face_uses_the_resumable_downloader(tmp_path: 
         "sha256": hashlib.sha256(blob).hexdigest(),
     }
     transport = FakeTransport({entry["url"]: blob})
-
-    def never(*args: object) -> str:
-        raise AssertionError("the client must not be used")
-
     final = tmp_path / "x.pth"
-    assert fetch_locked_file(
-        entry, final, staging=tmp_path / ".tmp", cancel=Flag(), transport=transport, hf=never
-    )
+    assert fetch_locked_file(entry, final, cancel=Flag(), transport=transport)
     assert final.read_bytes() == blob
 
 
@@ -424,22 +568,3 @@ def test_21_group_sizes_add_up_to_the_locked_model_bytes() -> None:
     )
     assert sum(group_bytes(items, group, TARGET) for group in GROUP_ORDER) == wanted
     assert [item["id"] for item in group_items(items, "voice")] == list(GROUP_MODELS["voice"])
-
-
-def test_21_hugging_face_urls_of_the_lock_name_the_locked_revision() -> None:
-    for item in model_items(Settings()):
-        for entry in item["files"]:
-            source = hf_source(str(entry["url"]))
-            if source is not None:
-                assert source[1] == item["revision"], item["id"]
-
-
-def test_21_the_client_and_its_transfer_library_are_locked() -> None:
-    lock = tomllib.loads((ROOT / "core" / "poetry.lock").read_text(encoding="utf-8"))
-    names = {package["name"] for package in lock["package"]}
-    assert {"huggingface-hub", "hf-xet"} <= names
-    project = tomllib.loads((ROOT / "core" / "pyproject.toml").read_text(encoding="utf-8"))
-    assert any(
-        requirement.startswith("huggingface-hub")
-        for requirement in project["project"]["dependencies"]
-    )

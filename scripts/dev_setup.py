@@ -8,9 +8,9 @@ Runtime files go to APP_RUNTIME_DIR (default: <repo>/.local/rt); model files go
 to APP_MODEL_DIR (default: <repo>/.local/models). Model item IDs start with
 ``model-``. The models are prepared by the application's own function
 ``app.runtime.models.prepare_models``, the one the installed app runs in the
-background, so an item has one way to be installed: Hugging Face files through
-the official client, other files through the resumable downloader, each checked
-against the locked size and SHA-256. A model file that is a ``.zip`` stays in
+background, so an item has one way to be installed: every file through the
+resumable downloader, each checked against the locked size and SHA-256. A
+model file that is a ``.zip`` stays in
 place and its members are extracted beside it, so NLTK reads its data
 directory. core/config/runtime.lock.json is the only source of versions and
 hashes.

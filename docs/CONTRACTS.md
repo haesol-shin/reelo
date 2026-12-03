@@ -223,7 +223,7 @@ OS별 경로·파일 배치·보존 세부는 [열린 질문](#저장-경로와-
 ## 7. 로그
 
 - 형식은 JSON lines다. 위치는 `DATA_DIR/log/app.log`다. 5MB 회전, 3개 보관이다.
-- 기록 필드: `ts`, `level`, `event`, `job_id`, `attempt`, `kind`, `stage`, `project_id`, `video_id`, `scene_id`, `error_code`, `http_status`, `provider`, `model`, `effort`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_hit`, `duration_ms`(monotonic), `retries`.
+- 기록 필드: `ts`, `level`, `event`, `job_id`, `attempt`, `kind`, `stage`, `project_id`, `video_id`, `scene_id`, `error_code`, `http_status`, `errno`, `winerror`, `provider`, `model`, `effort`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_hit`, `duration_ms`(monotonic), `retries`. HTTP 상태와 파일 시스템 오류 번호는 정수로만 기록한다.
 - 기록하지 않는 것: prompt, 대본, 화면 글, 말할 글, 재료, 대화 문장, 참고 URL과 파일명, 프레임, 전사, LLM 원본 응답, provider 오류 본문, API key, Authorization과 cookie와 CSRF 값, pairing code, CLI stdout, 환경변수 dump, 절대 home 경로.
 - 경로가 필요하면 root 이름과 상대 경로만 쓴다.
 - 생성 코드의 traceback은 LLM 수정 요청에만 쓰고 로그에 쓰지 않는다.
