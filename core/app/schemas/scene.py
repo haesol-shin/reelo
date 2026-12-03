@@ -61,6 +61,16 @@ class TransitionIn(StrEnum):
     fade = "fade"
 
 
+class Shot(StrEnum):
+    """How a scene is framed. A scene without a shot renders at the old single size."""
+
+    wide = "wide"
+    close = "close"
+    prop_focus = "prop_focus"
+    dialog = "dialog"
+    summary = "summary"
+
+
 class Placement(ContractModel):
     anchor: PlacementAnchor
     expression_id: CatalogId
@@ -89,6 +99,7 @@ class SceneVisual(ContractModel):
     elements: Annotated[list[Element], Field(max_length=6)]
     sfx: Annotated[list[SfxCue], Field(max_length=2)]
     transition_in: TransitionIn
+    shot: Shot | None = None
 
 
 class Scene(ContractModel):

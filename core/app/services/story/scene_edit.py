@@ -30,10 +30,25 @@ from app.ports import (
 from app.schemas.change import Op, PlanWarning, ReplaceSceneOp, SetOp, WarningCode
 from app.schemas.common import CatalogId, ContractModel, EntityId, Origin
 from app.schemas.job import Stage, WaitingOn
-from app.schemas.scene import CueAt, Element, Scene, SceneVisual, SfxCue
+from app.schemas.scene import (
+    CueAt,
+    Element,
+    PlacementAnchor,
+    Scene,
+    SceneMotion,
+    SceneVisual,
+    SfxCue,
+    Shot,
+)
 from app.schemas.script import Line, Span, Speaker
 from app.schemas.video import Video
-from app.services.story.scene_data import ask_json, new_entity_id
+from app.services.story.scene_data import (
+    ENTRY_MOTIONS,
+    ask_json,
+    new_entity_id,
+    scene_slot,
+    shot_problems,
+)
 
 SCENE_REWRITE_MAX_TOKENS = 1000
 MAX_SFX_PER_SCENE = 2
@@ -141,6 +156,9 @@ class SceneRewriteResponse(ContractModel):
     beat_label: Annotated[str, Field(min_length=1, max_length=40)] | None = None
     lines: Annotated[list[LineChoice], Field(min_length=1, max_length=4)] | None = None
     sfx: Annotated[list[SfxChoice], Field(max_length=MAX_SFX_PER_SCENE)] | None = None
+    shot: Shot | None = None
+    anchor: PlacementAnchor | None = None
+    motion: SceneMotion | None = None
     notes: Annotated[
         list[Annotated[str, Field(min_length=1, max_length=300)]], Field(max_length=5)
     ] = Field(default_factory=list)
@@ -187,7 +205,7 @@ def plan_scene_rewrite(
             task=LlmTask.scene_rewrite,
             schema_model=SceneRewriteResponse,
             parts=_rewrite_parts(video, scene, instruction, sfx_options),
-            validate=lambda item: _rewrite_problems(item, scene, instruction, sfx_ids),
+            validate=lambda item: _rewrite_problems(item, scene, video, instruction, sfx_ids),
             llm=llm,
             ctx=ctx,
             max_output_tokens=SCENE_REWRITE_MAX_TOKENS,
@@ -249,6 +267,8 @@ def _scene_rewrite(
                 ]
             }
         )
+    if response.shot is not None or response.anchor is not None or response.motion is not None:
+        visual = _framed(visual or scene.visual, response)
     if visual is not None and visual != scene.visual:
         ops.append(
             SetOp(
@@ -265,6 +285,30 @@ def _scene_rewrite(
         notes=list(response.notes),
         unsupported=list(response.unsupported),
     )
+
+
+def _framed(visual: SceneVisual | None, response: SceneRewriteResponse) -> SceneVisual | None:
+    """The visual with the requested shot, anchor and entry motion; the rest stays."""
+    if visual is None:
+        return None
+    update: dict[str, object] = {}
+    if response.shot is not None:
+        update["shot"] = response.shot
+    if visual.characters and (response.anchor is not None or response.motion is not None):
+        placement = visual.characters[0]
+        update["characters"] = [
+            placement.model_copy(
+                update={
+                    "anchor": response.anchor or placement.anchor,
+                    "motion": response.motion or placement.motion,
+                }
+            )
+        ]
+    return visual.model_copy(update=update)
+
+
+def _has_character(scene: Scene) -> bool:
+    return scene.visual is not None and bool(scene.visual.characters)
 
 
 def _sfx_options(catalog: CatalogPort | None) -> list[dict[str, object]]:
@@ -287,10 +331,18 @@ def _rewrite_parts(
         "language": video.settings.language.value,
         "register": video.settings.format.register_value.value,
         "humor": video.settings.format.humor.value,
+        "caption_mode": video.settings.caption.mode.value,
         "instruction": instruction,
         "sfx_options": sfx_options,
         "scene": {
             "id": scene.id,
+            "last": scene_slot(video, scene.id).last,
+            "shot": scene.visual.shot.value if scene.visual and scene.visual.shot else None,
+            "anchor": scene.visual.characters[0].anchor.value if _has_character(scene) else None,
+            "motion": scene.visual.characters[0].motion.value if _has_character(scene) else None,
+            "element_kinds": sorted(
+                {element.kind.value for element in scene.visual.elements}
+            ) if scene.visual else [],
             "beat_id": scene.beat_id,
             "beat_label": scene.beat_label,
             "lines": [
@@ -319,6 +371,7 @@ def _rewrite_parts(
 def _rewrite_problems(
     response: SceneRewriteResponse,
     scene: Scene,
+    video: Video,
     instruction: str,
     sfx_ids: set[str],
 ) -> list[str]:
@@ -338,14 +391,40 @@ def _rewrite_problems(
                 problems.append(f"unknown sfx id: {choice.sfx_id}")
             if choice.line_index >= line_count:
                 problems.append(f"line_index out of range: {choice.line_index}")
+    problems.extend(_framing_problems(response, scene, video))
     if (
         response.lines is None
         and response.sfx is None
         and response.beat_label is None
+        and response.shot is None
+        and response.anchor is None
+        and response.motion is None
         and not response.notes
         and not response.unsupported
     ):
         problems.append("nothing to do: name a change or explain why it cannot be done")
+    return problems
+
+
+def _framing_problems(
+    response: SceneRewriteResponse, scene: Scene, video: Video
+) -> list[str]:
+    if response.shot is None and response.anchor is None and response.motion is None:
+        return []
+    visual = scene.visual
+    if visual is None:
+        return ["the scene has no visual to frame"]
+    problems: list[str] = []
+    placement = visual.characters[0] if visual.characters else None
+    if placement is None and (response.anchor is not None or response.motion is not None):
+        problems.append("the scene has no character to place or move")
+    if response.motion is not None and response.motion not in ENTRY_MOTIONS:
+        problems.append("motion must be none, pop or move")
+    shot = response.shot or visual.shot
+    if shot is not None:
+        anchor = response.anchor or (placement.anchor if placement is not None else None)
+        kinds = {element.kind for element in visual.elements}
+        problems.extend(shot_problems(shot, anchor, kinds, scene_slot(video, scene.id)))
     return problems
 
 

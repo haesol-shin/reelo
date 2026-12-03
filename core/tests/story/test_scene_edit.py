@@ -15,7 +15,7 @@ from app.plugins.registry import Registry
 from app.ports import AppError, LlmRequest, LlmResult
 from app.schemas.change import WarningCode
 from app.schemas.job import Stage, Usage
-from app.schemas.scene import Element, Scene, SceneVisual, SfxCue
+from app.schemas.scene import Element, Placement, Scene, SceneVisual, SfxCue, Shot
 from app.schemas.script import Line, Span
 from app.schemas.video import Video
 from app.services.story.scene_edit import plan_scene_rewrite, stale_wording_warnings
@@ -462,3 +462,93 @@ def test_4_1_scene_chat_with_empty_text_requires_rewritten_lines(
     assert len(llm.requests) == 2
     assert json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
     assert result.ops[0].path == f"/scenes/{target}/lines"
+
+
+def _video_with_character() -> Video:
+    video = _video_with_visual()
+    target = video.scene_order[1]
+    scene = video.scenes[target]
+    assert scene.visual is not None
+    placed = Placement(
+        anchor="center", expression_id="expr_happy", pose_id="pose_idle", motion="none"
+    )
+    visual = scene.visual.model_copy(update={"characters": [placed], "shot": Shot.wide})
+    scene = scene.model_copy(update={"visual": visual})
+    return video.model_copy(update={"scenes": {**video.scenes, target: scene}})
+
+
+def test_20_scene_chat_changes_the_shot_anchor_and_motion_only(ctx: LocalJobContext) -> None:
+    video = _video_with_character()
+    target = video.scene_order[1]
+    before = video.scenes[target].visual
+    llm = ScriptedLlm(
+        {"scene_id": target, "shot": "close", "anchor": "right", "motion": "pop"}
+    )
+
+    result = plan_scene_rewrite(video, target, "가까이, 오른쪽에서 튀어나와", llm=llm, ctx=ctx)
+
+    assert [op.path for op in result.ops] == [f"/scenes/{target}/visual"]
+    after = SceneVisual.model_validate(result.ops[0].value)
+    assert (after.shot, after.characters[0].anchor, after.characters[0].motion) == (
+        "close", "right", "pop"
+    )
+    assert before is not None
+    assert (after.elements, after.sfx, after.background_id, after.transition_in) == (
+        before.elements, before.sfx, before.background_id, before.transition_in
+    )
+    assert after.characters[0].expression_id == before.characters[0].expression_id
+
+
+def test_20_scene_chat_keeps_the_shot_change_when_lines_are_rewritten(
+    ctx: LocalJobContext,
+) -> None:
+    video = _video_with_character()
+    target = video.scene_order[1]
+    llm = ScriptedLlm({**_response(target, "새 문장이에요."), "shot": "close"})
+
+    result = plan_scene_rewrite(video, target, "짧게 하고 가까이", llm=llm, ctx=ctx)
+
+    paths = [op.path for op in result.ops]
+    assert paths == [f"/scenes/{target}/lines", f"/scenes/{target}/visual"]
+    assert SceneVisual.model_validate(result.ops[1].value).shot == "close"
+
+
+@pytest.mark.parametrize(
+    ("bad", "problem"),
+    [
+        ({"shot": "dialog"}, "a dialog shot needs caption_mode typewriter"),
+        ({"shot": "summary"}, "only the last scene may use the summary shot"),
+        ({"shot": "prop_focus"}, "a prop_focus shot needs an asset or code element"),
+        ({"shot": "close", "anchor": "top_left"}, "a close shot keeps the character"),
+        ({"motion": "bob"}, "motion must be none, pop or move"),
+    ],
+)
+def test_20_scene_chat_repairs_a_shot_the_scene_cannot_show(
+    ctx: LocalJobContext, bad: dict[str, str], problem: str
+) -> None:
+    video = _video_with_character()
+    target = video.scene_order[1]
+    llm = ScriptedLlm(
+        {"scene_id": target, **bad}, {"scene_id": target, "shot": "wide", "motion": "none"}
+    )
+
+    result = plan_scene_rewrite(video, target, "구도를 바꿔 줘", llm=llm, ctx=ctx)
+
+    repair = json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
+    assert any(problem in item for item in repair)
+    assert [op.path for op in result.ops] == []
+
+
+def test_20_scene_chat_cannot_place_a_scene_without_a_character(ctx: LocalJobContext) -> None:
+    video = _video_with_visual()
+    target = video.scene_order[1]
+    llm = ScriptedLlm(
+        {"scene_id": target, "anchor": "left"},
+        {"scene_id": target, "unsupported": ["이 장면에는 캐릭터가 없어요."]},
+    )
+
+    result = plan_scene_rewrite(video, target, "캐릭터를 왼쪽에", llm=llm, ctx=ctx)
+
+    repair = json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
+    assert any("no character" in item for item in repair)
+    assert result.ops == [] and result.unsupported

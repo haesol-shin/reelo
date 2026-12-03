@@ -33,6 +33,7 @@ MODELS = {
     "scene_fixed_stage": scene.Scene,
     "scene_full_stage": scene.Scene,
     "scene_dialog_stage_typewriter": scene.Scene,
+    "scene_prop_focus": scene.Scene,
     "scene_generated_template": scene.Scene,
     "scene_text_edge": scene.Scene,
     "settings_typewriter_typing": settings.Settings,
