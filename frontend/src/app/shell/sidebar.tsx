@@ -1,6 +1,8 @@
 import type { ReactNode, Ref } from 'react';
 import { Folder, Plus, Settings, type LucideIcon } from 'lucide-react';
 
+import appIcon from '../../../../packaging/app.svg';
+
 import { cn } from '@/shared/lib/utils';
 import { useLocale } from '@/shared/lib/i18n/locale';
 import { SidebarItem } from '@/components/SidebarItem/SidebarItem';
@@ -125,10 +127,12 @@ export function Sidebar({
       aria-label={t('shell.nav.label')}
       className="flex w-[var(--layout-sidebar-w-sm)] shrink-0 flex-col items-center bg-[var(--surface)] md:w-[var(--layout-sidebar-w)]"
     >
-      <span
+      <img
+        src={appIcon}
+        alt=""
         aria-hidden
         data-slot="logo"
-        className="mt-3 size-8 shrink-0 rounded-[10px] bg-[var(--text-strong)]"
+        className="mt-3 size-[var(--size-control)] shrink-0"
       />
       {/* The logo is the app's mark; the name stays for a screen reader. */}
       <span data-slot="brand" className="sr-only">
