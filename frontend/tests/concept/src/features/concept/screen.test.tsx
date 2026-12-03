@@ -310,6 +310,19 @@ test('test_7_the_head_row_stays_outside_the_scrolling_column', () => {
   expect(column.contains(screen.getAllByRole('heading', { level: 2 })[0] ?? null)).toBe(true);
 });
 
+test('test_8_reference_start_button_says_what_is_missing', async () => {
+  renderConcept();
+  fireEvent.click(screen.getByRole('button', { name: '참고 영상으로 채우기' }));
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.concept-dialog')!;
+  expect(within(dialog).getByTestId('reference-start-reason').textContent).toBe('파일이나 링크가 필요해요');
+  const link = within(dialog).getByLabelText<HTMLInputElement>('참고 영상 링크');
+  await waitFor(() => expect(link.disabled).toBe(false));
+  fireEvent.change(link, { target: { value: 'https://www.youtube.com/watch?v=abc123' } });
+  expect(within(dialog).getByTestId('reference-start-reason').textContent).toBe('위 동의에 체크해 주세요');
+  fireEvent.click(within(dialog).getByLabelText('위험을 확인했고 링크를 받는 데 동의해요.'));
+  expect(within(dialog).queryByTestId('reference-start-reason')).toBeNull();
+});
+
 test('test_8_reference_entry_submits_only_the_selected_video', async () => {
   renderConcept();
   fireEvent.click(screen.getByRole('button', { name: '참고 영상으로 채우기' }));

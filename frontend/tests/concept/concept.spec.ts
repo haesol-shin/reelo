@@ -743,3 +743,34 @@ test('test_24_the_plan_window_fits_the_phone_dock_layout', async ({ page }) => {
   await window.getByRole('button', { name: '적용', exact: true }).click();
   await expect(window).toHaveCount(0);
 });
+
+test('test_4_the_pressed_card_of_every_rail_is_inside_the_rail_at_1280_after_a_reference_apply', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const concept = await start(page);
+  const window = await analyzeReference(page, concept);
+  await window.getByRole('button', { name: '적용', exact: true }).click();
+  await expect(window).toHaveCount(0);
+  const rails = concept.locator('.concept-rail__cards');
+  const count = await rails.count();
+  expect(count).toBeGreaterThan(0);
+  for (let index = 0; index < count; index += 1) {
+    await expect.poll(() => rails.nth(index).evaluate((node) => {
+      const pressed = node.querySelector('.concept-card[aria-pressed="true"]');
+      if (pressed === null) return true;
+      const box = pressed.getBoundingClientRect();
+      const rail = node.getBoundingClientRect();
+      return box.left >= rail.left - 1 && box.right <= rail.right + 1;
+    })).toBe(true);
+  }
+});
+
+test('test_my_videos_panel_starts_below_the_top_bar_at_1280', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await start(page);
+  await page.getByRole('button', { name: '내 영상', exact: true }).click();
+  const panel = page.getByRole('region', { name: '내 영상', exact: true });
+  await expect(panel).toBeVisible();
+  const bar = await page.locator('[data-slot="top-bar"]').boundingBox();
+  const box = await panel.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+});
