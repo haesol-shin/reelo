@@ -1,6 +1,6 @@
 # Reelo
 
-Make it with one sentence. Change it your way.
+Make it with one sentence, change only what you want.
 
 Reelo is a desktop studio that makes short vertical videos from one sentence and changes only the scenes you pick through chat. Visuals are drawn by code instead of a generative video model, so only the changed scene is rebuilt and the other scenes stay as they are.
 
