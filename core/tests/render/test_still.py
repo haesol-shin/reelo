@@ -30,6 +30,7 @@ from app.schemas.template_manifest import TemplateManifest
 from app.schemas.video import Video
 from app.services.render.layers import CORNER_CELLS, SKIN_CELL, nine_slice
 from app.services.render.pixel import decode_png
+from app.services.render.service import PROGRESS_FALLBACK
 from app.services.render.text import ELLIPSIS, fit, open_font
 from tests.render.conftest import Studio, Token, load
 
@@ -120,9 +121,8 @@ def test_29_first_scene_of_language_video_renders_png(studio: Studio, base: str)
     with Image.open(path) as image:
         assert image.size == (540, 960)
     _, record = studio.compose(video, video.scene_order[0])
-    assert record["caption"]["lines"][0]["text"] == video.scenes[video.scene_order[0]].lines[
-        0
-    ].display_text
+    shown = " ".join(line["text"] for line in record["caption"]["lines"])
+    assert shown == video.scenes[video.scene_order[0]].lines[0].display_text
 
 
 def test_29_preview_still_has_no_baked_caption(studio: Studio) -> None:
@@ -463,6 +463,38 @@ def test_29_bottom_element_stays_above_the_caption_band(
     box = ImageChops.difference(with_label.convert("RGB"), without.convert("RGB")).getbbox()
     assert box is not None
     assert box[3] <= SAFE_TOP
+
+
+def test_29_top_element_starts_below_the_progress_box_of_full_stage(studio: Studio) -> None:
+    scene = _caption_scene(ONE_LINE)
+    bare = studio.video(scene, layout="full_stage")
+    scene["visual"]["elements"] = [
+        {
+            "id": "e_0nzvrzf0tp9wba44f6yvh6nzpr",
+            "kind": "label",
+            "value": "top",
+            "anchor": "top",
+            "reveal_line_id": None,
+        }
+    ]
+    shown = studio.video(scene, layout="full_stage")
+    parts, layer = studio.inputs(bare, scene["id"])
+    with_label, _ = studio.service.compose(shown, scene["id"], parts, layer)
+    without, _ = studio.service.compose(bare, scene["id"], parts, layer)
+    box = ImageChops.difference(with_label.convert("RGB"), without.convert("RGB")).getbbox()
+    _, progress_y, _, progress_h = PROGRESS_FALLBACK
+    assert box is not None
+    assert box[1] >= progress_y + progress_h
+
+
+@pytest.mark.parametrize("layout", ["fixed_stage", "full_stage"])
+def test_29_two_line_caption_reaches_fifty_pixels_inside_the_safe_band(
+    studio: Studio, layout: str
+) -> None:
+    _, record = _caption_frame(studio, layout, "sentence", "커피를 고르는 기준은 세 가지뿐이다.")
+    assert len(record["caption"]["lines"]) == 2
+    assert record["caption"]["size"] >= 50
+    _assert_safe(record)
 
 
 def test_29_long_identifier_wraps_by_glyph_width(studio: Studio) -> None:

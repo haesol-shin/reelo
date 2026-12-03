@@ -21,16 +21,17 @@ scene_data route는 장면 하나의 화면 구성만 고른다. 대사와 말�
 - `character_role`이 `none`이면 `expression_id`와 `pose_id`를 비운다. 캐릭터가 없는데 표정을 고르면 화면과 설정이 어긋난다.
 - 요소는 화면 글을 짧게 강조할 때 넣고 6개까지 쓴다. `asset` 종류의 `value`는 `allowed.assets`의 ID이고, `material` 종류의 `value`는 `allowed.materials`의 ID다.
 - `reveal_line_id`는 그 장면 `lines`의 ID만 쓴다. 없는 대사를 가리키면 강조가 사라진다.
+- 데이터 part의 `progress_mode`가 `none`이 아니면 화면 맨 위에 진행 표시 상자가 이미 `scene.beat_label`을 보여 준다. 그래서 `top` 앵커에 `label` 요소를 넣지 않는다. 같은 말이 위에 두 번 보이기 때문이다. 강조할 말은 `label`을 다른 앵커에 두거나 요소를 비운다.
 - 응답에 효과음을 넣지 않는다. 장면별 효과음 요청을 받지 않으므로 앱이 빈 목록으로 둔다.
 - 목록 순서가 앞선 ID를 먼저 고려한다. 같은 입력에서 같은 결과가 나오게 하기 위해서다.
 
 ## Examples
 
-입력: `{"scene":{"id":"s_0yy2rmcgs4816a52axdfjcmeb1","lines":[{"id":"l_04tv9gfj5z81zagexeemmgpvxn","display_text":"둘째, 물의 온도를 지킨다."}]},"character_role":"presenter","allowed":{"backgrounds":["bg_village"],"expressions":["expr_happy"],"poses":["pose_idle"],"assets":["icon_arrow"],"materials":[],"sfx":[]}}`
+입력: `{"scene":{"id":"s_0yy2rmcgs4816a52axdfjcmeb1","lines":[{"id":"l_04tv9gfj5z81zagexeemmgpvxn","display_text":"둘째, 물의 온도를 지킨다."}]},"character_role":"presenter","progress_mode":"numbered","allowed":{"backgrounds":["bg_village"],"expressions":["expr_happy"],"poses":["pose_idle"],"assets":["icon_arrow"],"materials":[],"sfx":[]}}`
 
-출력: `{"scene_id":"s_0yy2rmcgs4816a52axdfjcmeb1","background_id":"bg_village","expression_id":"expr_happy","pose_id":"pose_idle","elements":[{"kind":"label","value":"물의 온도","anchor":"top","reveal_line_id":"l_04tv9gfj5z81zagexeemmgpvxn"}]}`
+출력: `{"scene_id":"s_0yy2rmcgs4816a52axdfjcmeb1","background_id":"bg_village","expression_id":"expr_happy","pose_id":"pose_idle","elements":[{"kind":"label","value":"물의 온도","anchor":"bottom","reveal_line_id":"l_04tv9gfj5z81zagexeemmgpvxn"}]}`
 
-입력: `{"language":"en","scene":{"id":"s_0dwky4wxht8qraax96tzhh4kgx","lines":[{"id":"l_079jmk94bf8vj82ct90jqj44km","display_text":"Start with fresh beans."}]},"character_role":"none","allowed":{"backgrounds":["bg_stars"],"expressions":[],"poses":[],"assets":["icon_arrow"],"materials":[],"sfx":[]}}`
+입력: `{"language":"en","scene":{"id":"s_0dwky4wxht8qraax96tzhh4kgx","lines":[{"id":"l_079jmk94bf8vj82ct90jqj44km","display_text":"Start with fresh beans."}]},"character_role":"none","progress_mode":"none","allowed":{"backgrounds":["bg_stars"],"expressions":[],"poses":[],"assets":["icon_arrow"],"materials":[],"sfx":[]}}`
 
 출력: `{"scene_id":"s_0dwky4wxht8qraax96tzhh4kgx","background_id":"bg_stars","elements":[]}`
 

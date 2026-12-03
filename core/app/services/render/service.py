@@ -96,9 +96,9 @@ def _fill_plate(draw: ImageDraw.ImageDraw, box: Box, color: str) -> None:
 
 
 def _caption_sizes(font: CaptionFont) -> list[int]:
-    """Candidate caption sizes: six font pixels down to two."""
+    """Candidate caption sizes: five font pixels down to two."""
     pixel = font.pixel_size or 12
-    return font.sizes(pixel * 6, pixel * 2)
+    return font.sizes(pixel * 5, pixel * 2)
 
 
 CHARACTER_HEIGHT_RATIO = (11, 20)
@@ -176,6 +176,18 @@ class Resolved:
 def _caption_inner(res: Resolved) -> Box:
     """The plate area of a builtin plate template: the caption region without its insets."""
     return caption_inner(res.template.regions.caption, dialog=False)
+
+
+def _progress_box(video: Video, res: Resolved) -> Box | None:
+    """Where the progress box is drawn: the template region, else a corner of the visual."""
+    if video.settings.format.progress_mode == ProgressMode.none:
+        return None
+    box = res.template.regions.progress
+    if box is not None:
+        return box
+    region = res.template.regions.visual
+    x, y, w, h = PROGRESS_FALLBACK
+    return Box(x=region.x + x, y=region.y + y, w=w, h=h)
 
 
 @dataclass(frozen=True)
@@ -395,10 +407,21 @@ class RenderService:
         )
         return image
 
-    def _place_elements(self, scene: Scene, res: Resolved) -> list[PlacedElement | None]:
-        """Lay out label, code and icon elements; ``None`` marks an element not drawn."""
+    def _place_elements(
+        self, video: Video, scene: Scene, res: Resolved
+    ) -> list[PlacedElement | None]:
+        """Lay out label, code and icon elements; ``None`` marks an element not drawn.
+
+        Top elements start below a progress box that sits inside the visual region.
+        """
         assert scene.visual is not None
         region = res.template.regions.visual
+        below_progress = region.y
+        progress = _progress_box(video, res)
+        if progress is not None and not (
+            progress.y + progress.h <= region.y or progress.y >= region.y + region.h
+        ):
+            below_progress = progress.y + progress.h
         cursors: dict[Anchor, int] = {}
         placed_all: list[PlacedElement | None] = []
         width = region.w * 3 // 4
@@ -419,8 +442,10 @@ class RenderService:
                 y = bottom - image.height
                 cursors[anchor] = y - ELEMENT_MARGIN
             else:
-                start = region.y + (
-                    ELEMENT_MARGIN if anchor == Anchor.top else region.h // 4
+                start = (
+                    max(region.y, below_progress) + ELEMENT_MARGIN
+                    if anchor == Anchor.top
+                    else region.y + region.h // 4
                 )
                 y = cursors.get(anchor, start)
                 cursors[anchor] = y + image.height + ELEMENT_MARGIN
@@ -445,16 +470,13 @@ class RenderService:
             _composite(frame, image, x, y)
 
     def _progress(self, frame: Image.Image, video: Video, scene: Scene, res: Resolved) -> None:
-        if video.settings.format.progress_mode == ProgressMode.none:
+        box = _progress_box(video, res)
+        if box is None:
             return
         palette = res.palette
         draw = ImageDraw.Draw(frame)
         draw.fontmode = "1"
-        box = res.template.regions.progress
-        if box is None:
-            region = res.template.regions.visual
-            x, y, w, h = PROGRESS_FALLBACK
-            box = Box(x=region.x + x, y=region.y + y, w=w, h=h)
+        if res.template.regions.progress is None:
             draw.rectangle(
                 (box.x, box.y, box.x + box.w - 1, box.y + box.h - 1),
                 fill=palette.caption_box,
@@ -910,7 +932,7 @@ class RenderService:
             bubble = bubble_box(res.template.regions.caption, video.settings.caption.position)
             place_box(base, decode_png(parts["skin"], "skin"), bubble)
         figure, figure_at = self._figure(video, scene, parts, res)
-        elements = self._place_elements(scene, res)
+        elements = self._place_elements(video, scene, res)
         top = Image.new("RGBA", OUTPUT, (0, 0, 0, 0))
         self._progress(top, video, scene, res)
         self._title(top, video, res)

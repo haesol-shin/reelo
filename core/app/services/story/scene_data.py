@@ -45,6 +45,7 @@ from app.schemas.scene import (
     SceneVisual,
     TransitionIn,
 )
+from app.schemas.settings import ProgressMode
 from app.schemas.style_manifest import StyleManifest
 from app.schemas.video import Video
 
@@ -249,6 +250,7 @@ def plan_scene_data(
         return []
     choices = scene_catalog(catalog, video)
     role_none = video.settings.format.character_role == CharacterRole.none
+    progress_mode = video.settings.format.progress_mode
     ops: list[Op] = []
     total = len(chosen)
     video_part = _video_part(video, choices, role_none)
@@ -260,7 +262,9 @@ def plan_scene_data(
                 task=LlmTask.scene_data,
                 schema_model=SceneDataResponse,
                 parts=[video_part, _scene_part(scene)],
-                validate=lambda item: _scene_problems(item, scene, choices, role_none),
+                validate=lambda item: _scene_problems(
+                    item, scene, choices, role_none, progress_mode
+                ),
                 llm=llm,
                 ctx=ctx,
                 max_output_tokens=SCENE_DATA_MAX_TOKENS,
@@ -296,6 +300,7 @@ def _video_part(
         "register": video.settings.format.register_value.value,
         "humor": video.settings.format.humor.value,
         "character_role": video.settings.format.character_role.value,
+        "progress_mode": video.settings.format.progress_mode.value,
         "theme_id": video.settings.visual.theme_id,
         "materials": [{"id": item.id, "text": item.text} for item in video.material],
         "allowed": {
@@ -334,6 +339,7 @@ def _scene_problems(
     scene: Scene,
     choices: SceneCatalog,
     role_none: bool,
+    progress_mode: ProgressMode,
 ) -> list[str]:
     problems: list[str] = []
     if response.scene_id != scene.id:
@@ -346,7 +352,7 @@ def _scene_problems(
         if response.pose_id not in choices.poses:
             problems.append("pose_id must be one of the allowed poses")
     line_ids = {line.id for line in scene.lines}
-    problems.extend(_element_problems(response, choices, line_ids))
+    problems.extend(_element_problems(response, choices, line_ids, progress_mode))
     return problems
 
 
@@ -354,9 +360,19 @@ def _element_problems(
     response: SceneDataResponse,
     choices: SceneCatalog,
     line_ids: set[str],
+    progress_mode: ProgressMode,
 ) -> list[str]:
     problems: list[str] = []
     for element in response.elements:
+        if (
+            progress_mode is not ProgressMode.none
+            and element.kind is ElementKind.label
+            and element.anchor is Anchor.top
+        ):
+            problems.append(
+                "a label at the top anchor repeats the progress box;"
+                " use another anchor or drop the label"
+            )
         if element.kind is ElementKind.asset and element.value not in choices.assets:
             problems.append(f"element asset {element.value} is not an allowed asset")
         if element.kind is ElementKind.material and element.value not in choices.materials:

@@ -17,7 +17,7 @@
     "title": null,
     "progress": null,
     "visual": {"x": 0, "y": 0, "w": 1080, "h": 1010},
-    "caption": {"x": 48, "y": 1040, "w": 984, "h": 160}
+    "caption": {"x": 48, "y": 1030, "w": 984, "h": 200}
   },
   "picture": {"x": 0, "y": 0, "w": 1080, "h": 1920},
   "character_anchors": {

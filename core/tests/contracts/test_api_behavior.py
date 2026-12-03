@@ -110,7 +110,7 @@ def test_catalog_returns_a_real_manifest(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["id"] == "fixed_stage"
-    assert body["regions"]["caption"]["y"] == 1040
+    assert body["regions"]["caption"]["y"] == 1030
 
 
 def test_unknown_catalog_id_returns_problem_404(client: TestClient) -> None:

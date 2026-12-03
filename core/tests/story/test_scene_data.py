@@ -16,6 +16,7 @@ from app.ports import AppError, LlmRequest, LlmResult
 from app.schemas.common import CharacterRole
 from app.schemas.job import Stage, Usage
 from app.schemas.scene import SceneVisual
+from app.schemas.settings import ProgressMode
 from app.schemas.video import Material, Video
 from app.services.story.scene_data import plan_scene_data
 
@@ -71,6 +72,7 @@ def _video(
     sfx_enabled: bool = True,
     character_role: CharacterRole | None = None,
     material_ids: tuple[str, ...] = (),
+    progress_mode: ProgressMode | None = None,
 ) -> Video:
     video = Video.model_validate(json.loads(FIXTURE.read_text(encoding="utf-8")))
     settings = video.settings
@@ -78,6 +80,8 @@ def _video(
     fmt = settings.format
     if character_role is not None:
         fmt = fmt.model_copy(update={"character_role": character_role})
+    if progress_mode is not None:
+        fmt = fmt.model_copy(update={"progress_mode": progress_mode})
     settings = settings.model_copy(update={"audio": audio, "format": fmt})
     material = [Material(id=item, text="물은 90도에서 우린다") for item in material_ids]
     return video.model_copy(update={"settings": settings, "material": material})
@@ -219,7 +223,7 @@ def test_19_scene_data_issues_uuid7_typeids_for_elements(
     llm = ScriptedLlm(
         _response(
             scene.id,
-            elements=[{"kind": "label", "value": "물의 온도", "anchor": "top"}],
+            elements=[{"kind": "label", "value": "물의 온도", "anchor": "bottom"}],
         )
     )
 
@@ -230,6 +234,49 @@ def test_19_scene_data_issues_uuid7_typeids_for_elements(
     generated = _uuid_of(element_id)
     assert generated.version == 7
     assert generated.variant == uuid.RFC_4122
+
+
+def test_19_scene_data_sends_the_progress_mode(ctx: LocalJobContext) -> None:
+    video = _video(progress_mode=ProgressMode.phases)
+    scene = video.scenes[video.scene_order[0]]
+    llm = ScriptedLlm(_response(scene.id))
+
+    plan_scene_data(video, [scene.id], llm=llm, catalog=Registry(), ctx=ctx)
+
+    assert json.loads(llm.requests[0].parts[0].text)["progress_mode"] == "phases"
+
+
+def test_19_scene_data_repairs_a_top_label_that_repeats_the_progress_box(
+    ctx: LocalJobContext,
+) -> None:
+    video = _video(progress_mode=ProgressMode.numbered)
+    scene = video.scenes[video.scene_order[0]]
+    top = {"kind": "label", "value": "첫 번째", "anchor": "top"}
+    llm = ScriptedLlm(
+        _response(scene.id, elements=[top]),
+        _response(scene.id, elements=[{**top, "anchor": "bottom"}]),
+    )
+
+    ops = plan_scene_data(video, [scene.id], llm=llm, catalog=Registry(), ctx=ctx)
+
+    assert len(llm.requests) == 2
+    problems = json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
+    assert any("progress box" in item for item in problems)
+    assert [item.anchor.value for item in _visual(ops[0]).elements] == ["bottom"]
+
+
+def test_19_scene_data_keeps_a_top_label_when_there_is_no_progress_box(
+    ctx: LocalJobContext,
+) -> None:
+    video = _video(progress_mode=ProgressMode.none)
+    scene = video.scenes[video.scene_order[0]]
+    top = {"kind": "label", "value": "물의 온도", "anchor": "top"}
+    llm = ScriptedLlm(_response(scene.id, elements=[top]))
+
+    ops = plan_scene_data(video, [scene.id], llm=llm, catalog=Registry(), ctx=ctx)
+
+    assert len(llm.requests) == 1
+    assert [item.anchor.value for item in _visual(ops[0]).elements] == ["top"]
 
 
 def _uuid_of(value: str) -> uuid.UUID:
