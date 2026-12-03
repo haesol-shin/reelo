@@ -3069,6 +3069,22 @@
       "title": "RemoveSceneOp",
       "type": "object"
     },
+    "RenameProjectRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "RenameProjectRequest",
+      "type": "object"
+    },
     "ReorderOp": {
       "additionalProperties": false,
       "properties": {

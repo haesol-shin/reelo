@@ -30,7 +30,7 @@ export type PairResponse = components['schemas']['PairResponse'];
 export type DraftRequest = components['schemas']['DraftRequest'];
 
 export interface ApiRequest {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   query?: Record<string, string | number | undefined>;
   body?: unknown;
@@ -286,16 +286,6 @@ export async function listFormatCards(signal?: AbortSignal): Promise<CatalogItem
   return list.items;
 }
 
-export async function listRecentProjects(signal?: AbortSignal): Promise<ProjectSummary[]> {
-  const list = await send<ListEnvelope<ProjectSummary>>({
-    method: 'GET',
-    path: '/projects',
-    query: { limit: 3 },
-    signal,
-  });
-  return list.items;
-}
-
 export async function listProjects(signal?: AbortSignal): Promise<ProjectSummary[]> {
   const items: ProjectSummary[] = [];
   let cursor: string | null = null;
@@ -329,6 +319,19 @@ export async function createProject(input: { language: Language; title?: string 
     },
     { idempotencyKey: newIdempotencyKey() },
   );
+}
+
+export function renameProject(projectId: string, title: string): Promise<Project> {
+  return send<Project>({
+    method: 'PATCH',
+    path: `/projects/${encodeURIComponent(projectId)}`,
+    body: { title },
+  });
+}
+
+/** The server deletes the project's videos with it and refuses with `job_running` while one of them has a job. */
+export function deleteProject(projectId: string): Promise<void> {
+  return send<void>({ method: 'DELETE', path: `/projects/${encodeURIComponent(projectId)}` });
 }
 
 export async function createVideo(projectId: string, presetId: string | null = null): Promise<Video> {

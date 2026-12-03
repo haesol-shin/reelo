@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.schemas.bgm_entry import BuiltinBgm, CodeBgm, SfxEntry, TypingSoundEntry, UploadBgm
 from app.schemas.caption_language_manifest import CaptionLanguageManifest
@@ -311,6 +311,10 @@ class CatalogList(ContractModel):
 class CreateProjectRequest(ContractModel):
     title: Annotated[str, Field(min_length=1, max_length=80)] | None
     language: Language
+
+
+class RenameProjectRequest(ContractModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
 class ProjectSummary(ContractModel):

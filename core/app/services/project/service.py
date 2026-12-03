@@ -15,6 +15,7 @@ from app.schemas.api import (
     CreateProjectRequest,
     CreateVideoRequest,
     PresetRequest,
+    RenameProjectRequest,
 )
 from app.schemas.change import ChangePlan, ChangeStatus, Op
 from app.schemas.common import PERSONAL_OWNER_ID, Origin
@@ -53,6 +54,9 @@ class ProjectService:
         )
         self.projects.put_project(project)
         return project
+
+    def rename_project(self, project_id: str, req: RenameProjectRequest) -> Project:
+        return self.projects.rename_project(project_id, req.title)
 
     def create_video(self, project_id: str, req: CreateVideoRequest) -> Video:
         """Create revision one through the shared validation and append path."""

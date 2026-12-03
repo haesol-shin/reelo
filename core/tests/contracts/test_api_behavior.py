@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.ports import AppError, SubmitResult
@@ -136,6 +137,54 @@ def test_invalid_request_returns_problem_422(client: TestClient) -> None:
     assert response.status_code == 422
     assert response.headers["content-type"].startswith("application/problem+json")
     assert response.json()["code"] == "validation_failed"
+
+
+def _create_project(client: TestClient, title: str = "Synthetic title") -> dict:  # type: ignore[type-arg]
+    response = client.post(
+        "/api/v1/projects",
+        json={"title": title, "language": "en"},
+        headers={"Idempotency-Key": "req-0123456789"},
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_rename_project_trims_saves_and_keeps_the_project_date(client: TestClient) -> None:
+    created = _create_project(client)
+    response = client.patch(f"/api/v1/projects/{created['id']}", json={"title": "  New name  "})
+    assert response.status_code == 200
+    renamed = response.json()
+    assert renamed["title"] == "New name"
+    assert renamed["updated_at"] == created["updated_at"]
+    assert {key: value for key, value in renamed.items() if key != "title"} == {
+        key: value for key, value in created.items() if key != "title"
+    }
+    assert client.get(f"/api/v1/projects/{created['id']}").json()["title"] == "New name"
+    listed = client.get("/api/v1/projects").json()["items"]
+    assert [item["title"] for item in listed] == ["New name"]
+
+
+def test_rename_project_accepts_the_longest_title(client: TestClient) -> None:
+    created = _create_project(client)
+    title = "가" * 80
+    response = client.patch(f"/api/v1/projects/{created['id']}", json={"title": title})
+    assert response.status_code == 200
+    assert response.json()["title"] == title
+
+
+@pytest.mark.parametrize("title", ["", "   ", "x" * 81])
+def test_rename_project_refuses_an_empty_or_too_long_title(client: TestClient, title: str) -> None:
+    created = _create_project(client)
+    response = client.patch(f"/api/v1/projects/{created['id']}", json={"title": title})
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_failed"
+    assert client.get(f"/api/v1/projects/{created['id']}").json()["title"] == created["title"]
+
+
+def test_rename_unknown_project_returns_problem_404(client: TestClient) -> None:
+    response = client.patch("/api/v1/projects/p_missing", json={"title": "Name"})
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
 
 
 def test_unknown_job_and_video_return_problem_404(client: TestClient) -> None:

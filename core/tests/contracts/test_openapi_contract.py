@@ -29,6 +29,7 @@ OPERATIONS = {
     "createProject",
     "listProjects",
     "getProject",
+    "renameProject",
     "deleteProject",
     "createVideo",
     "getVideo",

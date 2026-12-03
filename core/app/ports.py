@@ -460,6 +460,11 @@ class ProjectStore(Protocol):
 
     def list_projects(self, owner_id: str) -> list[Project]: ...
 
+    def rename_project(self, project_id: str, title: str) -> Project:
+        """Set the title in one write with the video list, which a concurrent
+        revision append also rewrites. The project date does not move."""
+        ...
+
     def delete_project(self, project_id: str) -> None: ...
 
     def append_revision(self, video: Video) -> Video:

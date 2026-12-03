@@ -14,6 +14,7 @@ from app.schemas.api import (
     PresetRequest,
     ProjectList,
     ProjectSummary,
+    RenameProjectRequest,
     RevisionList,
     VideoView,
 )
@@ -77,6 +78,11 @@ def list_projects(
 @router.get("/projects/{pid}", operation_id="getProject", response_model=Project)
 def get_project(request: Request, pid: str) -> Project:
     return runtime(request).project_store.get_project(pid)
+
+
+@router.patch("/projects/{pid}", operation_id="renameProject", response_model=Project)
+def rename_project(request: Request, pid: str, body: RenameProjectRequest) -> Project:
+    return runtime(request).services.project.rename_project(pid, body)
 
 
 @router.delete(

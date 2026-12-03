@@ -45,6 +45,11 @@
   z-index: var(--z-menu);
 }
 
+/* The row menu uses a body portal, above the panel and its dismiss surface. */
+.menu-positioner:has(> .my-videos__actions-menu) {
+  z-index: var(--z-card-over-panel);
+}
+
 .my-videos__heading {
   display: flex;
   flex-wrap: wrap;
@@ -68,9 +73,21 @@
   list-style: none;
 }
 
+.my-videos__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.my-videos__notice {
+  margin-bottom: var(--space-16);
+}
+
 .menu-item.my-videos__row {
   display: grid;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  width: auto;
   height: auto;
   min-height: var(--size-control);
   gap: var(--space-4);
