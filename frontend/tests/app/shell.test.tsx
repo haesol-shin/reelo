@@ -12,6 +12,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('test_10a_sidebar_shows_a_decorative_app_icon', async () => {
+  await renderApp();
+
+  const logo = document.querySelector('img[data-slot="logo"]');
+  expect(logo?.getAttribute('src')).toBeTruthy();
+  expect(logo?.getAttribute('aria-hidden')).toBe('true');
+});
+
 test('test_10a_sidebar_names_an_icon_on_hover', async () => {
   await renderApp();
   const icon = screen.getByRole('button', { name: '새 영상 만들기' });
