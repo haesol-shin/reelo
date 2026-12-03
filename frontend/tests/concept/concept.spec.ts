@@ -3,11 +3,15 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 import { CARD_TITLE_LIMIT } from '../../src/features/concept/cards';
+import type { chooseConcept as chooseConceptSetting } from '../../src/features/concept/store';
 import { capture } from '../support/capture';
 import { roleRgb } from '../support/tokens';
 
-async function start(page: Page): Promise<Locator> {
+async function start(page: Page, storyCard?: string): Promise<Locator> {
   await page.goto('/');
+  if (storyCard !== undefined) {
+    await page.locator('[data-slot="first-cards"]').getByRole('button', { name: storyCard }).click();
+  }
   await page.getByRole('textbox', { name: '만들고 싶은 영상을 한 문장으로 적어 주세요' }).fill('별이 보이는 이유');
   await page.getByRole('button', { name: '보내기', exact: true }).click();
   const concept = page.locator('[data-slot="concept-screen"]');
@@ -145,22 +149,31 @@ test('test_4_value_cells_ride_the_216_card_columns_and_the_last_row_is_not_stret
   expect(cells[4]!.y).toBeGreaterThan(cells[0]!.y);
 });
 
-test('test_4_sections_sit_36_apart_and_the_value_title_hugs_its_cards', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  const concept = await start(page);
-  const box = async (locator: Locator) => (await locator.boundingBox())!;
-  const rail = await box(concept.getByRole('region', { name: '이야기 방식', exact: true }).locator('.concept-rail__cards'));
-  const title = await box(valueRow(concept, '구성과 말투').locator('.concept-values__title'));
-  const cell = await box(valueRow(concept, '구성과 말투').locator('.concept-tune-slot--cell').first());
-  const next = await box(concept.getByRole('heading', { name: '그림체', exact: true }));
-  const group = await box(valueRow(concept, '구성과 말투'));
-  // Card row to the value title is 8, the title to its cells is 0, and the next title is 36 below the row.
-  expect(Math.round(title.y - (rail.y + rail.height))).toBe(8);
-  expect(Math.round(cell.y - (title.y + title.height))).toBe(0);
-  expect(Math.round(next.y - (group.y + group.height))).toBe(36);
-  // Card row to the first value cell is shorter than the section gap.
-  expect(Math.round(cell.y - (rail.y + rail.height))).toBeLessThan(36);
-});
+for (const [width, height] of [[1280, 800], [1920, 1080]] as const) {
+  test(`test_4_rail_spacing_matches_across_groups_at_${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const concept = await start(page);
+    const spacing = await concept.locator('.concept-group').evaluateAll((groups) => groups.map((group, index) => {
+      const heading = (group.querySelector('.concept-group__head') ?? group.querySelector('h2'))!.getBoundingClientRect();
+      const rail = group.querySelector('.concept-rail__cards')!.getBoundingClientRect();
+      const values = group.querySelector('.concept-values');
+      const next = groups[index + 1]?.getBoundingClientRect();
+      return {
+        aboveRail: Math.round(rail.top - heading.bottom),
+        belowRail: values === null ? null : Math.round(values.getBoundingClientRect().top - rail.bottom),
+        titleToCell: values === null ? null : Math.round(
+          values.querySelector('.concept-tune-slot--cell')!.getBoundingClientRect().top
+          - values.querySelector('.concept-values__title')!.getBoundingClientRect().bottom),
+        toNextGroup: next === undefined ? null : Math.round(next.top - group.getBoundingClientRect().bottom),
+      };
+    }));
+    expect(spacing).toEqual([
+      { aboveRail: 12, belowRail: 12, titleToCell: 0, toNextGroup: 36 },
+      { aboveRail: 12, belowRail: null, titleToCell: null, toNextGroup: 36 },
+      { aboveRail: 12, belowRail: 12, titleToCell: 0, toNextGroup: null },
+    ]);
+  });
+}
 
 test('test_4_write_your_own_card_attaches_the_group_chip_and_puts_the_caret_in_the_input', async ({ page }) => {
   const concept = await start(page);
@@ -217,6 +230,30 @@ test('test_4_the_story_rail_shows_its_cut_edge_and_scroll_arrow_without_scrollin
   await next.click();
   await expect.poll(() => rail.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
   await expect(back).toBeVisible();
+});
+
+test('test_4_the_story_rail_opens_at_the_free_card_with_the_last_preset_selected', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const concept = await start(page, '비유로 풀기');
+  const story = concept.getByRole('region', { name: '이야기 방식', exact: true });
+  const free = story.getByRole('button', { name: '직접 쓰기', exact: true });
+  const last = story.getByRole('button', { name: '비유로 풀기', exact: true });
+  await expect(last).toHaveAttribute('aria-pressed', 'true');
+  await expect(free).toBeInViewport({ ratio: 1 });
+  const rail = story.locator('.concept-rail__cards');
+  expect(await rail.evaluate((node) => node.scrollLeft)).toBe(0);
+
+  const firstPreset = story.getByRole('button', { name: '딱 3가지만', exact: true });
+  await firstPreset.click();
+  await expect(firstPreset).toHaveAttribute('aria-pressed', 'true');
+  await firstPreset.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(last).toBeFocused();
+  // Intersection rounding can clip a fraction of a pixel at the rail edge.
+  await expect(last).toBeInViewport({ ratio: 0.995 });
+  await expect.poll(() => rail.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+  await page.keyboard.press('Enter');
+  await expect(last).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('test_5_terms_come_from_concept_json_without_old_terms', async ({ page }) => {
@@ -534,6 +571,54 @@ test('test_5_concept_and_reference_documents_use_the_scroll_pane', async ({ page
   expect(await dialogViewport.evaluate((node) => getComputedStyle(node).scrollbarWidth)).toBe('none');
   await expect(dialog.getByRole('button', { name: '맨 아래로 가기', exact: true })).toBeVisible();
 });
+
+for (const [width, height] of [[1280, 800], [1920, 1080]] as const) {
+  test(`test_5_long_additional_instructions_clear_the_floating_action_at_${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const concept = await start(page);
+    const text = '처음부터 같은 색을 유지해 주세요. '.repeat(12) + '마지막 문장까지 읽을 수 있어야 해요.';
+    // The mock chat does not generate extra instructions. Import the dev-server
+    // module in the page realm so this uses the app's own settings store.
+    await page.evaluate(async (instruction) => {
+      const storeUrl = '/src/features/concept/store.ts';
+      const { chooseConcept }: { chooseConcept: typeof chooseConceptSetting } = await import(storeUrl);
+      chooseConcept('/extra_instructions', [instruction]);
+    }, text);
+    const instructions = concept.getByText(text, { exact: true });
+    const viewport = concept.locator('.concept-content > .scroll-pane__viewport');
+    const jump = concept.getByRole('button', { name: '맨 아래로 가기', exact: true });
+    await expect(jump).toBeVisible();
+    const dock = (await concept.locator('.concept-content > .scroll-pane__jump').boundingBox())!;
+    const footer = (await concept.locator('.concept-footer').boundingBox())!;
+    const before = (await viewport.boundingBox())!;
+    expect(dock.y).toBeCloseTo(before.y + before.height);
+    expect(footer.y).toBeCloseTo(dock.y + dock.height);
+
+    await jump.click();
+    await expect(jump).toHaveCount(0);
+    const measured = await instructions.evaluate((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const lines = range.getClientRects();
+      const bounds = label.closest('.scroll-pane__viewport')!.getBoundingClientRect();
+      return {
+        lineCount: lines.length,
+        rightmost: Math.max(...Array.from(lines, (line) => line.right)),
+        firstTop: lines[0]!.top,
+        lastBottom: lines[lines.length - 1]!.bottom,
+        viewportRight: bounds.right,
+        viewportTop: bounds.top,
+        viewportBottom: bounds.bottom,
+      };
+    });
+    expect(measured.viewportBottom).toBeCloseTo(footer.y);
+    expect(measured.lineCount).toBeGreaterThan(1);
+    expect(measured.rightmost).toBeLessThanOrEqual(measured.viewportRight);
+    expect(measured.firstTop).toBeGreaterThanOrEqual(measured.viewportTop);
+    expect(measured.lastBottom).toBeLessThanOrEqual(measured.viewportBottom);
+  });
+}
 
 test('test_23_keyboard_cards_and_docked_action_have_no_horizontal_overflow', async ({ page }) => {
   const concept = await start(page);

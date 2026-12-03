@@ -1,7 +1,7 @@
 import type { Language } from '@/shared/api/client';
 import { mockBeat, MOCK_STORY_LINES } from '@/shared/api/mock/story';
 
-import { estimateLineSeconds, MAX_SCENE_LINES } from './model';
+import { estimateLineSeconds, MAX_SCENE_LINES, minSceneCount } from './model';
 import type { ScriptDocument, ScriptScene, ScriptTarget, TargetDuration } from './types';
 
 /** Synthetic material only: the mock screen never reads user files. */
@@ -13,6 +13,7 @@ const DEFAULT_DURATION: TargetDuration = 30;
 export interface MockScriptSettings {
   target_duration_s: TargetDuration;
   scene_count: number;
+  storyBeatCount?: number;
 }
 
 let settingsSource: () => MockScriptSettings | null = () => null;
@@ -74,7 +75,7 @@ function seedTexts(
   const opening = script !== null && script.trim() !== '' ? script.split(/\r?\n/u) : [topicLine(topic)];
   const texts = [opening.length < 2 ? [...opening, OPENING_LEAD] : opening, ...SYNTHETIC_TAIL];
   if (settings === null) return texts;
-  const sceneCount = settings.scene_count;
+  const sceneCount = Math.max(settings.scene_count, minSceneCount(settings.storyBeatCount ?? 0));
   const sized = texts.slice(0, sceneCount).map((scene) => [...scene]);
   for (let index = sized.length; index < sceneCount; index += 1) {
     sized.push([`${index + 1}번째 장면을 이어가요.`]);
@@ -137,6 +138,7 @@ export function createSyntheticDocument(
     script: { title: topic, raw_text: script, source: script === null ? 'llm' : 'user' },
     register: 'friendly',
     target_duration_s: settings?.target_duration_s ?? DEFAULT_DURATION,
+    storyBeatCount: settings?.storyBeatCount ?? 0,
     scene_order: scenes.map((scene) => scene.id),
     scenes: Object.fromEntries(scenes.map((scene) => [scene.id, scene])),
     language,

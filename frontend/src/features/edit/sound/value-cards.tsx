@@ -23,6 +23,7 @@ export function VoiceCard({ edit, preview, open, onOpenChange, trigger, containe
   const items: ChoiceItem[] = edit.voices.map((item) => ({
     id: item.id,
     label: item.label[language],
+    badge: item.id === edit.projectDefaultVoiceId ? t('edit.settings.projectVoiceDefault') : undefined,
     previewKey: `voice:${item.id}`,
     loadPreview: () => edit.audio.previewUrl('voice', item.id),
   }));

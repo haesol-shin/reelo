@@ -1,10 +1,14 @@
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createElement } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { lineEntityId, sceneEntityId } from '@/features/script/fixture';
+import { ScriptScreen } from '@/features/script/script-screen';
 import { openServerScript } from '@/features/script/server-script';
-import { confirmScript, ensureScript, getScriptSnapshot, resetScriptSessions, syncScriptSettings } from '@/features/script/store';
+import { confirmScript, deleteScene, ensureScript, getScriptSnapshot, resetScriptSessions, syncScriptSettings } from '@/features/script/store';
 import { pairSession } from '@/shared/api/client';
 import type { components } from '@/shared/api/generated/openapi';
+import { LocaleProvider } from '@/shared/lib/i18n/locale';
 
 import { DRAFT_JOB_PATH, DRAFT_VIDEO, DRAFT_VIDEO_PATH, draftJob, shellRoutes, stubApi, type Answer } from '../support/api';
 import { renderApp, sendSentence } from '../support/render';
@@ -272,4 +276,145 @@ test('test_8a_settings_applied_after_a_pending_chat_plan_do_not_block_confirm', 
   expect(getScriptSnapshot()?.document.register).toBe('casual');
   expect(await confirmScript()).toBe(true);
   expect(confirms).toBe(1);
+});
+
+function fourBeatDraft() {
+  const view = makeView();
+  const story_beats = ['시작', '사건', '해결', '마무리'].map((label, index) => ({ beat_id: `b${index + 1}`, label }));
+  const template = view.video.scenes[view.video.scene_order[0]];
+  const scenes = [...story_beats, story_beats[3], story_beats[3]].map(({ beat_id, label }, index) => ({
+    ...template,
+    id: sceneEntityId(index + 1),
+    beat_id,
+    beat_label: label,
+    lines: [{ ...template.lines[0], id: lineEntityId(index + 1) }],
+  }));
+  view.video = {
+    ...view.video,
+    id: DRAFT_VIDEO,
+    stage: 'concept_confirmed',
+    scene_order: scenes.map(({ id }) => id),
+    scenes: Object.fromEntries(scenes.map((scene) => [scene.id, scene])),
+    settings: {
+      ...view.video.settings,
+      format: { ...view.video.settings.format, register: 'friendly', scene_count: scenes.length, story_beats },
+    },
+  };
+  return view;
+}
+
+async function openFourBeatScript() {
+  const onNext = vi.fn();
+  await pairSession('000000');
+  render(createElement(LocaleProvider, {
+    language: 'ko',
+    setLanguage: () => undefined,
+    children: createElement(ScriptScreen, { videoId: DRAFT_VIDEO, serverVideoId: DRAFT_VIDEO, onNext }),
+  }));
+  await screen.findByRole('heading', { name: '대본' });
+  await syncScriptSettings(1);
+  return onNext;
+}
+
+async function confirmDeletion(number: number) {
+  fireEvent.click(screen.getByRole('button', { name: `장면 ${number} 삭제` }));
+  const dialog = await screen.findByRole('alertdialog', { name: '장면을 삭제할까요?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: '삭제' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+}
+
+test('a four-step story keeps four scenes and sends only the remaining scenes when confirmed', async () => {
+  const view = fourBeatDraft();
+  const original = [...view.video.scene_order];
+  let reply: Promise<Answer> | undefined;
+  const api = stubApi({
+    ...shellRoutes(),
+    [`GET ${DRAFT_VIDEO_PATH}`]: () => reply ?? { status: 200, body: view },
+    [`POST ${DRAFT_VIDEO_PATH}/changes`]: ({ body }) => {
+      const request = body as components['schemas']['ChangeRequest'];
+      expect(request.base_revision).toBe(2);
+      expect(request.ops).toContainEqual({
+        op: 'set', path: '/settings/format/scene_count', value: 4, origin: 'user',
+      });
+      const script = request.ops.find((op) => op.op === 'set_script');
+      if (script === undefined) throw new Error('Expected the remaining scenes');
+      expect(script.scenes.map(({ id, beat_id }) => [id, beat_id]))
+        .toEqual(original.slice(0, 4).map((id, index) => [id, `b${index + 1}`]));
+      view.video = {
+        ...view.video, revision: 3, script: script.script,
+        scene_order: script.scenes.map(({ id }) => id),
+        scenes: Object.fromEntries(script.scenes.map((scene) => [scene.id, scene])),
+        settings: {
+          ...view.video.settings,
+          format: { ...view.video.settings.format, scene_count: 4 },
+        },
+      };
+      return { status: 200, body: { status: 'applied', applied_revision: 3 } };
+    },
+    [`POST ${CONFIRM_PATH}`]: ({ body }) => {
+      expect(body).toEqual({ base_revision: 3 });
+      return { status: 200, body: { ...view.video, stage: 'script_confirmed', revision: 4 } };
+    },
+  });
+  const onNext = await openFourBeatScript();
+  await confirmDeletion(6);
+
+  let finishRead!: (answer: Answer) => void;
+  // The ES2022 test target does not provide Promise.withResolvers.
+  reply = new Promise<Answer>((resolve) => { finishRead = resolve; });
+  let syncing!: Promise<void>;
+  act(() => { syncing = syncScriptSettings(2); });
+  expect((screen.getByRole('button', { name: '장면 5 삭제' }) as HTMLButtonElement).disabled).toBe(true);
+  act(() => deleteScene(original[4]));
+  view.video = {
+    ...view.video, revision: 2, settings: { ...view.video.settings, target_duration_s: 60 },
+  };
+  await act(async () => {
+    finishRead({ status: 200, body: view });
+    reply = undefined;
+    await syncing;
+  });
+  expect(getScriptSnapshot()?.document.scene_order).toEqual(original.slice(0, 5));
+  expect(getScriptSnapshot()?.document.target_duration_s).toBe(60);
+
+  await confirmDeletion(5);
+  const reason = '이야기 단계마다 장면이 필요해요. 최소 4개를 남겨 주세요.';
+  const sceneField = within(screen.getByRole('group', { name: '장면 수' }));
+  expect(sceneField.getByRole('combobox').textContent).toContain('4개');
+  expect(sceneField.getByText(reason)).toBeTruthy();
+  const disabled = screen.getAllByRole('button', { name: reason }) as HTMLButtonElement[];
+  expect(disabled).toHaveLength(4);
+  expect(disabled.every((button) => button.disabled)).toBe(true);
+  act(() => deleteScene(original[3]));
+  expect(getScriptSnapshot()?.document.scene_order).toEqual(original.slice(0, 4));
+
+  fireEvent.click(screen.getByRole('button', { name: '대본 확인하고 편집으로' }));
+  await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+  expect(api.count('POST', CONFIRM_PATH)).toBe(1);
+});
+
+test('a changed server scene order reports a conflict without restoring or saving a local deletion', async () => {
+  const view = fourBeatDraft();
+  const original = [...view.video.scene_order];
+  const api = stubApi({
+    ...shellRoutes(),
+    [`GET ${DRAFT_VIDEO_PATH}`]: () => ({ status: 200, body: view }),
+  });
+  const onNext = await openFourBeatScript();
+  await confirmDeletion(6);
+  view.video = { ...view.video, revision: 2, scene_order: [original[1], original[0], ...original.slice(2)] };
+
+  const conflict = '서버에서 대본이 바뀌어 편집한 내용을 저장할 수 없어요. 여기서 바꾼 내용은 그대로예요.';
+  await act(async () => syncScriptSettings(2));
+  expect(screen.getByText(conflict).getAttribute('role')).toBe('status');
+  expect(getScriptSnapshot()?.document.scene_order).toEqual(original.slice(0, 5));
+  expect(getScriptSnapshot()?.document.scenes[original[5]]).toBeUndefined();
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '대본 확인하고 편집으로' }));
+  });
+  expect(screen.getByText(conflict)).toBeTruthy();
+  expect(api.count('POST', `${DRAFT_VIDEO_PATH}/changes`)).toBe(0);
+  expect(api.count('POST', CONFIRM_PATH)).toBe(0);
+  expect(onNext).not.toHaveBeenCalled();
 });

@@ -576,8 +576,9 @@ test('test_10a_the_document_scrolls_by_the_jump_control_without_a_scrollbar', as
 
 test('test_fx13_the_second_scene_lines_clear_the_bottom_dock_at_1280', async ({ page }) => {
   const screen = await openScript(page, { width: WIDTHS[0].width, height: 800 });
+  // The jump dock now keeps the concept screen's height, so the card's fourth line scrolls in.
   const lines = await sceneCards(screen).nth(1).locator('[data-slot="script-line-input"]').evaluateAll((nodes) =>
-    nodes.map((line) => {
+    nodes.slice(0, 3).map((line) => {
       const viewport = line.closest('.scroll-pane__viewport')!;
       const clip = viewport.getBoundingClientRect();
       const box = line.getBoundingClientRect();
@@ -650,6 +651,59 @@ test('test_23_the_last_row_clears_the_floating_step_button_and_the_page_does_not
     expect(overflow).toBe(false);
   }
 });
+
+test('test_24_a_scene_is_deleted_after_a_confirm_and_the_script_keeps_three', async ({ page }) => {
+  const screen = await openScript(page);
+  const cards = sceneCards(screen);
+  const total = await cards.count();
+  expect(total).toBeGreaterThan(3);
+  const firstNumber = cards.first().locator('.script-card-number');
+
+  await cards.first().getByRole('button', { name: '장면 1 삭제', exact: true }).click();
+  const confirm = page.getByRole('alertdialog', { name: '장면을 삭제할까요?' });
+  await confirm.getByRole('button', { name: '취소', exact: true }).click();
+  await expect(cards).toHaveCount(total);
+
+  while ((await cards.count()) > 3) {
+    await cards.first().getByRole('button', { name: '장면 1 삭제', exact: true }).click();
+    await page.getByRole('alertdialog', { name: '장면을 삭제할까요?' })
+      .getByRole('button', { name: '삭제', exact: true }).click();
+  }
+  await expect(cards).toHaveCount(3);
+  await expect(firstNumber).toHaveText('장면 1');
+  await expect(screen.getByRole('group', { name: '장면 수' }).getByText('장면은 3개 아래로 줄일 수 없어요')).toBeVisible();
+  for (let index = 0; index < 3; index += 1) {
+    const reason = cards.nth(index).getByRole('button', { name: '장면은 3개 아래로 줄일 수 없어요', exact: true });
+    await expect(reason).toBeDisabled();
+  }
+});
+
+for (const size of WIDTHS) {
+  test(`test_24_the_jump_button_sits_where_the_concept_screen_puts_it_at_${size.width}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await page
+      .getByRole('textbox', { name: '만들고 싶은 영상을 한 문장으로 적어 주세요' })
+      .fill('커피를 고르는 세 가지 기준');
+    await page.getByRole('button', { name: '보내기', exact: true }).click();
+    const concept = page.locator('[data-slot="concept-screen"]');
+    await expect(concept.getByRole('heading', { name: '컨셉', exact: true })).toBeVisible();
+    const jump = (root: Locator) => root.getByRole('button', { name: '맨 아래로 가기', exact: true });
+    await expect(jump(concept)).toBeVisible();
+    const onConcept = (await jump(concept).boundingBox())!;
+
+    await openStage(page, '대본');
+    const screen = page.locator('[data-slot="stage-panel"][data-stage="script"]');
+    await expect(screen.getByRole('heading', { name: '대본', exact: true })).toBeVisible();
+    await expect(jump(screen)).toBeVisible();
+    const onScript = (await jump(screen).boundingBox())!;
+    const next = (await screen.getByRole('button', { name: '대본 확인하고 편집으로', exact: true }).boundingBox())!;
+
+    expect(Math.round(onScript.x)).toBe(Math.round(onConcept.x));
+    expect(Math.round(onScript.y)).toBe(Math.round(onConcept.y));
+    expect(onScript.y + onScript.height).toBeLessThanOrEqual(next.y);
+  });
+}
 
 test('test_23_captures_the_script_step_at_1280_and_1920', async ({ page }, testInfo) => {
   for (const size of WIDTHS) {

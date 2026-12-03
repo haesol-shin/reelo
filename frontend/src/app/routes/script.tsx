@@ -13,7 +13,11 @@ configureScriptMockSettings(() => {
   const settings = getConceptSnapshot()?.document.settings;
   return settings === undefined
     ? null
-    : { target_duration_s: settings.target_duration_s, scene_count: settings.format.scene_count };
+    : {
+        target_duration_s: settings.target_duration_s,
+        scene_count: settings.format.scene_count,
+        storyBeatCount: settings.format.story_beats?.length ?? 0,
+      };
 });
 
 /**

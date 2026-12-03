@@ -14,6 +14,7 @@ import {
   isConfirmed,
   MAX_SCENE_LINES,
   maxEntityNumber,
+  minSceneCount,
   totalSeconds,
   withAddedLine,
   withDuration,
@@ -140,6 +141,14 @@ function structureLocked(state: SessionState): boolean {
   return jobRunning(state) || state.rewrites.length > 0 || state.tone !== null || state.settings !== null;
 }
 
+function scriptError(error: unknown, fallback: string): string {
+  if (error instanceof ScriptApiError) {
+    if (error.code === 'revision_conflict') return 'script.error.conflict';
+    if (error.code === 'story_beat_scene_count') return 'script.error.storyBeatScenes';
+  }
+  return fallback;
+}
+
 function blockedReason(state: SessionState): string | null {
   if (jobRunning(state)) {
     return 'script.reason.working';
@@ -151,6 +160,9 @@ function blockedReason(state: SessionState): string | null {
     return 'script.reason.tone';
   }
   if (state.settings !== null) return 'script.reason.settings';
+  if (state.document.scene_order.length < minSceneCount(state.document.storyBeatCount)) {
+    return 'script.error.storyBeatScenes';
+  }
   if (hasDuplicateOrder(state.document)) {
     return 'script.reason.duplicateOrder';
   }
@@ -261,6 +273,7 @@ function dropMissingTargets(state: SessionState): void {
  */
 function applySceneCount(state: SessionState, count: number): void {
   const next = withSceneCount(state.document, count, state.sceneIdMax, state.lineIdMax);
+  if (next === state.document) return;
   state.sceneIdMax = Math.max(
     state.sceneIdMax,
     maxEntityNumber(Object.keys(next.scenes), 's'),
@@ -335,12 +348,18 @@ export function ensureScript(
   return opening;
 }
 
+function sceneCountForDuration(document: ScriptDocument, duration: TargetDuration): number {
+  const recommended = getScriptSceneCounts()[DURATIONS.indexOf(duration)] ?? document.scene_order.length;
+  return Math.max(minSceneCount(document.storyBeatCount), recommended);
+}
+
 export function proposeScriptSettings({ duration, count }: Partial<NonNullable<ScriptSnapshot['settings']>>): void {
   const state = requireSession();
   if (state === null || structureLocked(state)) return;
   const nextDuration = duration ?? state.document.target_duration_s;
-  const nextCount = count ?? (duration === undefined ? undefined : getScriptSceneCounts()[DURATIONS.indexOf(duration)])
-    ?? state.document.scene_order.length;
+  if (count !== undefined && count < minSceneCount(state.document.storyBeatCount)) return;
+  const nextCount = count ?? (duration === undefined
+    ? state.document.scene_order.length : sceneCountForDuration(state.document, duration));
   if (nextDuration === state.document.target_duration_s && nextCount === state.document.scene_order.length) return;
   state.settings = { duration: nextDuration, count: nextCount };
   state.error = null;
@@ -360,8 +379,10 @@ export async function applyScriptSettings(): Promise<void> {
   const settings = state.settings;
   state.settings = null;
   if (state.rebuild === null) {
-    if (settings.duration !== state.document.target_duration_s) setLength(settings.duration);
-    else setSceneCount(settings.count);
+    markUndo(state);
+    state.document = withDuration(state.document, settings.duration);
+    applySceneCount(state, settings.count);
+    emit();
     return;
   }
   state.busy = true;
@@ -374,8 +395,7 @@ export async function applyScriptSettings(): Promise<void> {
     state.changedSceneIds = [...rebuilt.scene_order];
     dropMissingTargets(state);
   } catch (error) {
-    state.error = error instanceof ScriptApiError && error.code === 'story_beat_scene_count'
-      ? 'script.error.storyBeatScenes' : 'script.error.rewrite';
+    state.error = scriptError(error, 'script.error.rewrite');
     state.settings = settings;
   } finally {
     state.busy = false;
@@ -390,16 +410,14 @@ export function setLength(duration: TargetDuration): void {
   }
   markUndo(state);
   state.document = withDuration(state.document, duration);
-  const count = getScriptSceneCounts()[DURATIONS.indexOf(duration)];
-  if (count !== undefined) {
-    applySceneCount(state, count);
-  }
+  applySceneCount(state, sceneCountForDuration(state.document, duration));
   emit();
 }
 
 export function setSceneCount(count: number): void {
   const state = requireSession();
-  if (state === null || !getScriptSceneCounts().includes(count) || structureLocked(state)) {
+  if (state === null || !getScriptSceneCounts().includes(count) || structureLocked(state) ||
+      count < minSceneCount(state.document.storyBeatCount)) {
     return;
   }
   markUndo(state);
@@ -531,6 +549,30 @@ export function moveLineTo(sceneId: string, lineId: string, index: number): void
   replaceLines(state, sceneId, lines);
 }
 
+/** Drop one scene and its lines, keeping enough scenes for the story. */
+export function deleteScene(sceneId: string): void {
+  const state = requireSession();
+  if (state === null || structureLocked(state)) {
+    return;
+  }
+  const { scene_order: order, scenes } = state.document;
+  if (order.length <= minSceneCount(state.document.storyBeatCount) ||
+      scenes[sceneId] === undefined || !order.includes(sceneId)) {
+    return;
+  }
+  markUndo(state);
+  const rest = Object.fromEntries(Object.entries(scenes).filter(([id]) => id !== sceneId));
+  state.document = {
+    ...state.document,
+    scenes: rest,
+    scene_order: order.filter((id) => id !== sceneId),
+  };
+  state.changedSceneIds = state.changedSceneIds.filter((id) => id !== sceneId);
+  dropMissingTargets(state);
+  state.error = null;
+  emit();
+}
+
 export function moveScene(sceneId: string, delta: number): void {
   const state = requireSession();
   if (state === null || structureLocked(state)) {
@@ -636,7 +678,7 @@ async function runRewrite(state: SessionState, sceneIds: string[], instruction: 
     state.workingSceneId = null;
     rewriteController = null;
     const stopped = error instanceof ScriptApiError && error.code === 'cancelled';
-    state.error = stopped ? 'script.stopped' : 'script.error.rewrite';
+    state.error = stopped ? 'script.stopped' : scriptError(error, 'script.error.rewrite');
     state.unsupported = unsupported;
     state.rewrites = stopped ? [] : found;
     if (chat) {
@@ -824,8 +866,8 @@ export function focusScene(sceneId: string): void {
 
 /**
  * Pull settings the conversation changed on the server into the open script.
- * The caller passes the concept session revision; a change in it, however it
- * came about, is what triggers the read. A locked script retries on the next call.
+ * A new concept revision triggers the read once the script is idle.
+ * Edits and saves wait for the read so it cannot overwrite a newer draft.
  */
 export async function syncScriptSettings(conceptRevision: number): Promise<void> {
   const state = requireSession();
@@ -835,15 +877,19 @@ export async function syncScriptSettings(conceptRevision: number): Promise<void>
     return;
   }
   if (state.conceptRevision === conceptRevision || structureLocked(state)) return;
+  state.conceptRevision = conceptRevision;
+  state.busy = true;
+  emit();
   try {
-    const next = await state.sync(state.document);
-    if (session === state) {
-      state.document = next;
-      state.conceptRevision = conceptRevision;
-      emit();
+    state.document = await state.sync(state.document);
+    if (state.error === 'script.error.conflict') state.error = null;
+  } catch (error) {
+    if (error instanceof ScriptApiError && error.code === 'revision_conflict') {
+      state.error = 'script.error.conflict';
     }
-  } catch {
-    // The next save reports a real conflict.
+  } finally {
+    state.busy = false;
+    if (session === state) emit();
   }
 }
 
@@ -893,8 +939,8 @@ export async function confirmScript(): Promise<boolean> {
     state.confirmedDocument = confirmed;
     state.undo = null;
     return true;
-  } catch {
-    state.error = 'script.error.confirm';
+  } catch (error) {
+    state.error = scriptError(error, 'script.error.confirm');
     return false;
   } finally {
     state.busy = false;

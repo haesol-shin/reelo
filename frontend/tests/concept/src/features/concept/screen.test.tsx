@@ -399,16 +399,18 @@ test('test_6_a_value_row_pick_stays_when_another_story_card_is_picked', async ()
   expect(within(group('이야기 방식')).getByRole('combobox', { name: '말투' }).textContent).toContain('설명체');
 });
 
-test('test_6_every_group_ends_with_a_write_your_own_card_after_its_other_cards', async () => {
+test('test_6_the_story_rail_leads_with_write_your_own_and_the_other_groups_end_with_it', async () => {
   renderConcept();
   await screen.findByRole('heading', { name: '컨셉' });
 
   for (const name of ['이야기 방식', '그림체', '캐릭터']) {
     const cards = [...group(name).querySelectorAll<HTMLElement>('.concept-rail__cards > .concept-card')];
     expect(cards.length).toBeGreaterThan(1);
-    expect(cards.at(-1)?.getAttribute('aria-label')).toBe('직접 쓰기');
-    expect(cards.at(-1)?.querySelector('.concept-card__picture svg')).not.toBeNull();
-    expect(cards.slice(0, -1).some((card) => card.getAttribute('aria-label') === '직접 쓰기')).toBe(false);
+    const free = name === '이야기 방식' ? cards.at(0) : cards.at(-1);
+    const others = name === '이야기 방식' ? cards.slice(1) : cards.slice(0, -1);
+    expect(free?.getAttribute('aria-label')).toBe('직접 쓰기');
+    expect(free?.querySelector('.concept-card__picture svg')).not.toBeNull();
+    expect(others.some((card) => card.getAttribute('aria-label') === '직접 쓰기')).toBe(false);
   }
   expect(within(group('이야기 방식')).getByText('원하는 흐름을 직접 적어요')).toBeTruthy();
   expect(within(group('그림체')).getByText('말이나 사진으로 만들어요')).toBeTruthy();
