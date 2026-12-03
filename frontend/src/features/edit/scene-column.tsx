@@ -99,6 +99,10 @@ function SceneCard({
   );
 }
 
+// The cards keep the rail's canon inset on the left; the jump control and the add button
+// take the cards' own width, so all three share one center line.
+const RAIL_INSET = '-ml-1 mr-6';
+
 export function SceneColumn({ edit }: { edit: EditValue }) {
   const { t } = useLocale();
   return (
@@ -109,7 +113,7 @@ export function SceneColumn({ edit }: { edit: EditValue }) {
       <h2 className="edit-column-title">
         <span>{t('edit.scene.list')}</span>
       </h2>
-      <ScrollPane label={t('edit.scene.list')} jumpLabel={t('shell.scroll.jump')} className="scroll-pane--focus-room -ml-1 min-h-0 flex-1">
+      <ScrollPane label={t('edit.scene.list')} jumpLabel={t('shell.scroll.jump')} className={`scroll-pane--focus-room min-h-0 flex-1 ${RAIL_INSET}`}>
         <SortableList ids={edit.scenes.map((scene) => scene.id)} onMove={edit.requestReorderTo}>
           <div className="flex flex-col gap-2">
             {edit.scenes.length === 0 ? (
@@ -122,7 +126,7 @@ export function SceneColumn({ edit }: { edit: EditValue }) {
           </div>
         </SortableList>
       </ScrollPane>
-      <div className="flex justify-start pl-[26px]">
+      <div className={`flex justify-center ${RAIL_INSET}`}>
         <IconButton label={t('edit.scene.add')} onClick={edit.requestAdd}>
           <Plus aria-hidden size={20} />
         </IconButton>
