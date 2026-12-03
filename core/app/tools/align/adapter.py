@@ -32,6 +32,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+from app.console import creation_flags
 from app.ports import (
     AlignResult,
     AppSettings,
@@ -169,7 +170,9 @@ class _Worker:
         }
         self.job: _JobObject | None = None
         if sys.platform == "win32":
-            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+            kwargs["creationflags"] = creation_flags(
+                subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+            )
             self.job = _JobObject()
         else:
             kwargs["start_new_session"] = True
@@ -598,6 +601,7 @@ def _environment(python: Path | None) -> dict[str, Any] | None:
             timeout=ENV_TIMEOUT_S,
             check=False,
             env=env,
+            creationflags=creation_flags(),
         )
     except (OSError, subprocess.SubprocessError) as error:
         return {"unavailable": type(error).__name__}

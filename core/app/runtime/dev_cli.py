@@ -12,10 +12,11 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
+
+from app.console import creation_flags
 
 GUIDE_URL = "https://docs.anthropic.com/en/docs/claude-code/getting-started"
 EXECUTABLE = "claude"
@@ -52,7 +53,6 @@ class CliStatus:
 def _run(argv: Sequence[str]) -> tuple[int | None, str]:
     """Exit code and stdout of the command; (None, "") when it cannot run or hangs."""
     environment = {key: os.environ[key] for key in _KEEP_ENV if key in os.environ}
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
     try:
         completed = subprocess.run(
             list(argv),
@@ -61,7 +61,7 @@ def _run(argv: Sequence[str]) -> tuple[int | None, str]:
             timeout=TIMEOUT_S,
             check=False,
             env=environment,
-            creationflags=flags,
+            creationflags=creation_flags(),
         )
     except (OSError, subprocess.SubprocessError):
         return None, ""
