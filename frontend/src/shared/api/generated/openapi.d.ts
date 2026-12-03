@@ -2262,6 +2262,7 @@ export interface components {
             elements: components["schemas"]["Element"][];
             /** Sfx */
             sfx: components["schemas"]["SfxCue"][];
+            shot?: components["schemas"]["Shot"] | null;
             transition_in: components["schemas"]["TransitionIn"];
         };
         /** Script */
@@ -2363,6 +2364,12 @@ export interface components {
          * @enum {string}
          */
         SfxKind: "whoosh" | "pop" | "ding" | "click" | "typing" | "impact" | "riser";
+        /**
+         * Shot
+         * @description How a scene is framed. A scene without a shot renders at the old single size.
+         * @enum {string}
+         */
+        Shot: "wide" | "close" | "prop_focus" | "dialog" | "summary";
         /**
          * SlotName
          * @enum {string}

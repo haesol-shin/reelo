@@ -32,7 +32,14 @@ from app.ports import (
     canonical_json,
 )
 from app.schemas.change import Op, SetOp
-from app.schemas.common import CatalogId, CharacterRole, ContractModel, EntityId, Origin
+from app.schemas.common import (
+    CaptionMode,
+    CatalogId,
+    CharacterRole,
+    ContractModel,
+    EntityId,
+    Origin,
+)
 from app.schemas.job import Stage, WaitingOn
 from app.schemas.scene import (
     Anchor,
@@ -43,6 +50,7 @@ from app.schemas.scene import (
     Scene,
     SceneMotion,
     SceneVisual,
+    Shot,
     TransitionIn,
 )
 from app.schemas.settings import ProgressMode
@@ -73,9 +81,28 @@ class SceneDataResponse(ContractModel):
     background_id: CatalogId
     expression_id: CatalogId | None = None
     pose_id: CatalogId | None = None
+    shot: Shot
+    anchor: PlacementAnchor | None = None
+    motion: SceneMotion | None = None
+    transition_in: TransitionIn
     elements: Annotated[list[ElementChoice], Field(max_length=6)] = Field(
         default_factory=list
     )
+
+
+ENTRY_MOTIONS = (SceneMotion.none, SceneMotion.pop, SceneMotion.move)
+"""Motions the model may pick; `bob` is a concept setting, not a per-scene entry."""
+
+BOTTOM_ROW = (PlacementAnchor.left, PlacementAnchor.center, PlacementAnchor.right)
+
+
+@dataclass(frozen=True)
+class SceneSlot:
+    """Where a scene sits in the video and which caption mode shows its lines."""
+
+    first: bool
+    last: bool
+    caption_mode: CaptionMode
 
 
 @dataclass(frozen=True)
@@ -254,21 +281,31 @@ def plan_scene_data(
     ops: list[Op] = []
     total = len(chosen)
     video_part = _video_part(video, choices, role_none)
+    order = list(video.scene_order)
+    backgrounds = {
+        scene_id: scene.visual.background_id
+        for scene_id, scene in video.scenes.items()
+        if scene.visual is not None
+    }
     with ctx.stage(Stage.llm_scene_data):
         for done, scene in enumerate(chosen):
             ctx.progress(done=done, total=total, waiting_on=WaitingOn.llm)
+            slot = scene_slot(video, scene.id)
+            position = order.index(scene.id)
+            before = backgrounds.get(order[position - 1]) if position > 0 else None
             response = ask_json(
                 route="scene_data",
                 task=LlmTask.scene_data,
                 schema_model=SceneDataResponse,
-                parts=[video_part, _scene_part(scene)],
+                parts=[video_part, _scene_part(scene, slot, before)],
                 validate=lambda item: _scene_problems(
-                    item, scene, choices, role_none, progress_mode
+                    item, scene, choices, role_none, progress_mode, slot
                 ),
                 llm=llm,
                 ctx=ctx,
                 max_output_tokens=SCENE_DATA_MAX_TOKENS,
             )
+            backgrounds[scene.id] = response.background_id
             visual = _build_visual(scene, response, role_none)
             ops.append(
                 SetOp(
@@ -301,6 +338,7 @@ def _video_part(
         "humor": video.settings.format.humor.value,
         "character_role": video.settings.format.character_role.value,
         "progress_mode": video.settings.format.progress_mode.value,
+        "caption_mode": video.settings.caption.mode.value,
         "theme_id": video.settings.visual.theme_id,
         "materials": [{"id": item.id, "text": item.text} for item in video.material],
         "allowed": {
@@ -315,10 +353,13 @@ def _video_part(
     return LlmPart(kind="text", text=canonical_json(payload).decode("utf-8"))
 
 
-def _scene_part(scene: Scene) -> LlmPart:
+def _scene_part(scene: Scene, slot: SceneSlot, previous_background_id: str | None) -> LlmPart:
     payload = {
         "scene": {
             "id": scene.id,
+            "first": slot.first,
+            "last": slot.last,
+            "previous_background_id": previous_background_id,
             "beat_id": scene.beat_id,
             "beat_label": scene.beat_label,
             "lines": [
@@ -340,6 +381,7 @@ def _scene_problems(
     choices: SceneCatalog,
     role_none: bool,
     progress_mode: ProgressMode,
+    slot: SceneSlot,
 ) -> list[str]:
     problems: list[str] = []
     if response.scene_id != scene.id:
@@ -351,9 +393,51 @@ def _scene_problems(
             problems.append("expression_id must be one of the allowed expressions")
         if response.pose_id not in choices.poses:
             problems.append("pose_id must be one of the allowed poses")
+        if response.anchor is None:
+            problems.append("anchor is required when the video has a character")
+        if response.motion not in ENTRY_MOTIONS:
+            problems.append("motion must be none, pop or move")
+    if slot.first and response.transition_in is not TransitionIn.fade:
+        problems.append("the first scene must fade in")
+    problems.extend(
+        shot_problems(
+            response.shot, response.anchor, {element.kind for element in response.elements}, slot
+        )
+    )
     line_ids = {line.id for line in scene.lines}
     problems.extend(_element_problems(response, choices, line_ids, progress_mode))
     return problems
+
+
+def shot_problems(
+    shot: Shot,
+    anchor: PlacementAnchor | None,
+    kinds: set[ElementKind],
+    slot: SceneSlot,
+) -> list[str]:
+    """What a shot needs from the scene: its elements, its place in the video, its anchor."""
+    problems: list[str] = []
+    if shot is Shot.close and anchor is not None and anchor not in BOTTOM_ROW:
+        problems.append("a close shot keeps the character on the bottom row")
+    if shot is Shot.prop_focus and not kinds & {ElementKind.asset, ElementKind.code}:
+        problems.append("a prop_focus shot needs an asset or code element to enlarge")
+    if shot is Shot.summary:
+        if not slot.last:
+            problems.append("only the last scene may use the summary shot")
+        if ElementKind.label not in kinds:
+            problems.append("a summary shot needs label elements for its card")
+    if shot is Shot.dialog and slot.caption_mode is not CaptionMode.typewriter:
+        problems.append("a dialog shot needs caption_mode typewriter")
+    return problems
+
+
+def scene_slot(video: Video, scene_id: str) -> SceneSlot:
+    position = video.scene_order.index(scene_id)
+    return SceneSlot(
+        first=position == 0,
+        last=position == len(video.scene_order) - 1,
+        caption_mode=video.settings.caption.mode,
+    )
 
 
 def _element_problems(
@@ -391,14 +475,19 @@ def _build_visual(
     if not role_none:
         expression_id = response.expression_id
         pose_id = response.pose_id
-        if expression_id is None or pose_id is None:
+        if (
+            expression_id is None
+            or pose_id is None
+            or response.anchor is None
+            or response.motion is None
+        ):
             raise AppError("llm_invalid_output", detail={"scene_id": scene.id})
         characters = [
             Placement(
-                anchor=PlacementAnchor.center,
+                anchor=response.anchor,
                 expression_id=expression_id,
                 pose_id=pose_id,
-                motion=SceneMotion.none,
+                motion=response.motion,
             )
         ]
     elements = [
@@ -416,5 +505,6 @@ def _build_visual(
         characters=characters,
         elements=elements,
         sfx=[],
-        transition_in=TransitionIn.cut,
+        transition_in=response.transition_in,
+        shot=response.shot,
     )

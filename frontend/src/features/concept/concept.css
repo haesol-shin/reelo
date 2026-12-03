@@ -25,8 +25,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   min-height: 0;
 }
 
-/* The canon keeps one 900 column centred in the work panel. Its own 28 side
-   gutters ride outside that column, and the bottom clears the floating actions. */
+/* The document keeps one 900 column centred inside its own side gutters. */
 .concept-content .scroll-pane__content {
   box-sizing: border-box;
   display: flex;
@@ -35,7 +34,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   width: 100%;
   max-width: calc(900px + var(--layout-gutter) * 2);
   margin: 0 auto;
-  padding: var(--space-8) var(--layout-gutter) calc(var(--size-control) + var(--space-48) + var(--space-24));
+  padding: var(--space-8) var(--layout-gutter);
   container-type: inline-size;
 }
 
@@ -83,30 +82,22 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   margin-top: -7px;
 }
 
-/* The floating step action covers the pane's bottom row, so the jump dock sits above it. */
-.concept-content {
-  --scroll-pane-floor: calc(var(--size-control) + var(--space-16) + var(--space-24));
-}
-
 .concept-group {
   position: relative;
   display: flex;
   flex-direction: column;
-}
-
-.concept-group__title {
-  margin: 0;
-  color: var(--text-strong);
-  font-size: var(--font-size-body);
-  line-height: 20px;
-  font-weight: 700;
+  gap: var(--space-12);
 }
 
 .concept-group__title {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  margin-bottom: 10px;
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--font-size-body);
+  line-height: 20px;
+  font-weight: 700;
 }
 
 /* While a 「직접 쓰기」 card is pressed the title says where the input goes. */
@@ -140,10 +131,6 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   column-gap: var(--space-12);
 }
 
-.concept-group__head [data-slot='concept-draft-wait'],
-.concept-group__head [data-slot='concept-style-wait'] {
-  margin-bottom: var(--space-8);
-}
 /* A card group is one row that scrolls sideways. The edge with more cards is cut
    and faded; the arrow sits on that edge, centred on the pictures. */
 .concept-rail {
@@ -367,12 +354,7 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   line-clamp: 2;
 }
 
-/* The value rows under a group. The title keeps the section-title look, the
-   cells ride the card columns, and the last row is not stretched. */
-.concept-values {
-  margin-top: var(--space-8);
-}
-
+/* Value cells ride the card columns, and the last row is not stretched. */
 .concept-values__title {
   margin: 0;
   color: var(--text-strong);
@@ -477,17 +459,17 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   overflow-wrap: anywhere;
 }
 
-/* The step action floats over the document with no band, as the canon draws it. */
+/* The action keeps its floating appearance without covering the viewport.
+   Its row reserves space once, independently of the jump dock above it. */
 .concept-footer {
-  position: absolute;
-  inset: auto 0 0;
+  flex: none;
   z-index: var(--z-picker);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
-  padding: 16px var(--layout-gutter) 24px;
+  padding: var(--space-16) var(--layout-gutter) var(--space-24);
   background: transparent;
   pointer-events: none;
 }
@@ -503,6 +485,25 @@ main:has(.concept-screen) [data-slot="stage-scroll"] {
   color: var(--sub);
   font-size: var(--font-size-small);
   line-height: var(--line-height-small);
+}
+
+.concept-instructions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.concept-instructions .chip {
+  height: auto;
+  min-height: var(--part-chip);
+  padding-block: var(--space-4);
+  border-radius: var(--radius-content);
+}
+
+.concept-instructions .chip .label-box__text {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .concept-dialog {

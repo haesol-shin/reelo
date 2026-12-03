@@ -47,7 +47,7 @@ from app.ports import (
 )
 from app.schemas.artifact import Timing
 from app.schemas.common import Box, CaptionMode, CharacterRole
-from app.schemas.scene import Anchor, Element, ElementKind, Scene
+from app.schemas.scene import Anchor, Element, ElementKind, Scene, Shot
 from app.schemas.script import Line, Span
 from app.schemas.settings import CaptionPosition, ProgressMode
 from app.schemas.style_manifest import AssetKind, Palette, Theme
@@ -67,6 +67,7 @@ from app.services.render.motion import (
     SCALE_STEP,
     CaptionState,
     Pose,
+    focus_element,
     poses,
     rest_pose,
 )
@@ -102,6 +103,20 @@ def _caption_sizes(font: CaptionFont) -> list[int]:
 
 
 CHARACTER_HEIGHT_RATIO = (11, 20)
+SHOT_HEIGHT_RATIO = {
+    Shot.wide: (1, 4),
+    Shot.close: (4, 5),
+    Shot.prop_focus: (1, 4),
+    Shot.dialog: (1, 3),
+    Shot.summary: (1, 5),
+}
+"""Character height over the visual region height for each shot."""
+FOCUS_WIDTH_RATIO = (3, 5)
+"""Widest first size of the focused prop; at 1.5 times it takes nine tenths of the region."""
+FOCUS_HEIGHT_RATIO = (13, 50)
+"""Tallest first size of the focused prop, so that its grown size stays in the region."""
+ARROW_SIZE = 28
+ARROW_MARGIN = 18
 ELEMENT_MARGIN = 24
 ELEMENT_PAD = 18
 ELEMENT_OUTLINE = 6
@@ -171,6 +186,18 @@ class Resolved:
     @property
     def palette(self) -> Palette:
         return self.theme.palette
+
+
+def _summary_labels(scene: Scene) -> list[int]:
+    """Indices of the labels a summary shot stacks in one card; empty for other shots."""
+    assert scene.visual is not None
+    if scene.visual.shot != Shot.summary:
+        return []
+    return [
+        index
+        for index, element in enumerate(scene.visual.elements)
+        if element.kind == ElementKind.label
+    ]
 
 
 def _caption_inner(res: Resolved) -> Box:
@@ -332,7 +359,10 @@ class RenderService:
         for layer in layers:
             figure.alpha_composite(layer)
         region = res.template.regions.visual
-        target = region.h * CHARACTER_HEIGHT_RATIO[0] // CHARACTER_HEIGHT_RATIO[1]
+        ratio = CHARACTER_HEIGHT_RATIO
+        if scene.visual.shot is not None:
+            ratio = SHOT_HEIGHT_RATIO[scene.visual.shot]
+        target = region.h * ratio[0] // ratio[1]
         factor = max(1, target // figure.height)
         figure = figure.resize(
             (figure.width * factor, figure.height * factor), Image.Resampling.NEAREST
@@ -425,9 +455,17 @@ class RenderService:
         cursors: dict[Anchor, int] = {}
         placed_all: list[PlacedElement | None] = []
         width = region.w * 3 // 4
-        for element in scene.visual.elements:
-            if element.kind == ElementKind.material:
+        focus = focus_element(scene)
+        card = _summary_labels(scene)
+        for index, element in enumerate(scene.visual.elements):
+            if element.kind == ElementKind.material or (card and index in card[1:]):
                 placed_all.append(None)
+                continue
+            if index == focus:
+                placed_all.append(self._place_focus(element, res, below_progress))
+                continue
+            if card and index == card[0]:
+                placed_all.append(self._place_card(scene, card, res, below_progress))
                 continue
             image = self._element_image(element, res, width)
             anchor = element.anchor
@@ -455,12 +493,102 @@ class RenderService:
             placed_all.append(PlacedElement(image=image, x=x, y=y))
         return placed_all
 
+    def _place_focus(
+        self, element: Element, res: Resolved, below_progress: int
+    ) -> PlacedElement:
+        """The enlarged prop of a prop focus shot: centred in the upper middle at its
+        first size, with room to grow to 1.5 times without leaving the region."""
+        region = res.template.regions.visual
+        max_w = region.w * FOCUS_WIDTH_RATIO[0] // FOCUS_WIDTH_RATIO[1]
+        max_h = region.h * FOCUS_HEIGHT_RATIO[0] // FOCUS_HEIGHT_RATIO[1]
+        image = self._element_image(element, res, max_w)
+        factor = max(1, min(max_w // image.width, max_h // image.height))
+        if factor > 1:
+            image = image.resize(
+                (image.width * factor, image.height * factor), Image.Resampling.NEAREST
+            )
+        centre_x = region.x + region.w // 2
+        centre_y = max(
+            region.y + region.h * 3 // 10,
+            below_progress + ELEMENT_MARGIN + image.height * 3 // 4,
+        )
+        grown_w, grown_h = image.width * 3 // 2, image.height * 3 // 2
+        grown = Box(
+            x=centre_x - grown_w // 2, y=centre_y - grown_h // 2, w=grown_w, h=grown_h
+        )
+        if not inside(grown, region):
+            raise AppError("layout_overflow", detail={"element": element.id})
+        return PlacedElement(
+            image=image, x=centre_x - image.width // 2, y=centre_y - image.height // 2
+        )
+
+    def _place_card(
+        self, scene: Scene, card: list[int], res: Resolved, below_progress: int
+    ) -> PlacedElement:
+        """The labels of a summary shot stacked in one card, drawn with the first label."""
+        assert scene.visual is not None
+        region = res.template.regions.visual
+        palette = res.palette
+        pixel = res.font.pixel_size or 12
+        labels = [scene.visual.elements[index] for index in card]
+        blocks = [
+            fit(
+                res.font,
+                label.value,
+                None,
+                width=region.w * 3 // 4 - 2 * ELEMENT_PAD,
+                height=OUTPUT[1],
+                max_lines=LABEL_MAX_LINES,
+                sizes=res.font.sizes(pixel * 4, pixel * 2),
+                where=f"element:{label.id}",
+                clip=True,
+            )
+            for label in labels
+        ]
+        text_w = max(
+            region.w * 3 // 5 - 2 * ELEMENT_PAD,
+            max(line.width for block in blocks for line in block.lines),
+        )
+        gaps = ELEMENT_PAD * (len(blocks) - 1)
+        image = Image.new(
+            "RGBA",
+            (text_w + 2 * ELEMENT_PAD, sum(block.height for block in blocks) + gaps
+             + 2 * ELEMENT_PAD),
+            (0, 0, 0, 0),
+        )
+        canvas = ImageDraw.Draw(image)
+        canvas.fontmode = "1"
+        canvas.rectangle(
+            (0, 0, image.width - 1, image.height - 1),
+            fill=palette.caption_box,
+            outline=palette.accent,
+            width=ELEMENT_OUTLINE,
+        )
+        top = ELEMENT_PAD
+        for block in blocks:
+            draw_block(
+                canvas,
+                res.font,
+                block,
+                Box(x=ELEMENT_PAD, y=top, w=text_w, h=block.height),
+                color=_rgb(palette.ink),
+                highlight_color=_rgb(palette.accent),
+                align="center",
+            )
+            top += block.height + ELEMENT_PAD
+        x = region.x + (region.w - image.width) // 2
+        y = max(region.y + region.h // 8, below_progress + ELEMENT_MARGIN)
+        if not inside(Box(x=x, y=y, w=image.width, h=image.height), region):
+            raise AppError("layout_overflow", detail={"element": scene.visual.elements[card[0]].id})
+        return PlacedElement(image=image, x=x, y=y)
+
     def _paste_elements(self, frame: Image.Image, plan: ScenePlan, pose: Pose) -> None:
         """Draw shown elements; a popping element grows from its own centre."""
-        for placed, scale in zip(plan.elements, pose.elements, strict=True):
+        shifts = pose.elements_dy or (0,) * len(plan.elements)
+        for placed, scale, dy in zip(plan.elements, pose.elements, shifts, strict=True):
             if placed is None or scale is None or scale <= 0:
                 continue
-            image, x, y = placed.image, placed.x, placed.y
+            image, x, y = placed.image, placed.x, placed.y + dy
             if scale != SCALE_STEP:
                 width = max(1, image.width * scale // SCALE_STEP)
                 height = max(1, image.height * scale // SCALE_STEP)
@@ -933,6 +1061,7 @@ class RenderService:
             place_box(base, decode_png(parts["skin"], "skin"), bubble)
         figure, figure_at = self._figure(video, scene, parts, res)
         elements = self._place_elements(video, scene, res)
+        stacked = _summary_labels(scene)[1:]
         top = Image.new("RGBA", OUTPUT, (0, 0, 0, 0))
         self._progress(top, video, scene, res)
         self._title(top, video, res)
@@ -948,8 +1077,10 @@ class RenderService:
             elements=elements,
             skipped=[
                 element.id
-                for element, placed in zip(scene.visual.elements, elements, strict=True)
-                if placed is None
+                for index, (element, placed) in enumerate(
+                    zip(scene.visual.elements, elements, strict=True)
+                )
+                if placed is None and index not in stacked
             ],
             top=top.crop(bbox) if bbox else None,
             top_at=(bbox[0], bbox[1]) if bbox else (0, 0),
@@ -982,10 +1113,27 @@ class RenderService:
         if plan.top is not None:
             frame.alpha_composite(plan.top, plan.top_at)
         caption = self._caption(frame, plan, pose.caption, draw=draw_caption, ctx=ctx)
+        if pose.arrow:
+            self._draw_arrow(frame, plan, caption)
         if pose.fade < OPAQUE:
             black = Image.new("RGBA", OUTPUT, (0, 0, 0, 255))
             frame = Image.blend(black, frame, pose.fade / OPAQUE)
         return frame, caption
+
+    @staticmethod
+    def _draw_arrow(frame: Image.Image, plan: ScenePlan, caption: dict[str, Any]) -> None:
+        """The dialog arrow at the lower right of the caption plate."""
+        x, y, w, h = caption["plate"]
+        left = x + w - ARROW_MARGIN - ARROW_SIZE
+        top = y + h - ARROW_MARGIN - ARROW_SIZE * 3 // 4
+        ImageDraw.Draw(frame).polygon(
+            [
+                (left, top),
+                (left + ARROW_SIZE - 1, top),
+                (left + ARROW_SIZE // 2, top + ARROW_SIZE * 3 // 4 - 1),
+            ],
+            fill=_rgb(plan.res.palette.caption_text),
+        )
 
     def _rest(
         self,
@@ -1105,7 +1253,7 @@ class RenderService:
         def frames() -> Iterator[bytes]:
             previous: Pose | None = None
             data = b""
-            for pose in poses(scene, timing, typed_units, travel):
+            for pose in poses(scene, timing, typed_units, travel, video.settings.motion):
                 ctx.cancel.raise_if_set()
                 if pose != previous:
                     image, _ = self._draw(plan, pose, ctx=ctx)

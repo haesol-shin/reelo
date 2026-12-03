@@ -1,5 +1,5 @@
 import type { components } from '@/shared/api/generated/openapi';
-import { API_BASE, getCsrfToken, newIdempotencyKey, readVideo } from '@/shared/api/client';
+import { API_BASE, getCsrfToken, newIdempotencyKey, readProject, readVideo } from '@/shared/api/client';
 import { translate } from '@/shared/lib/i18n/catalog';
 
 import {
@@ -90,6 +90,11 @@ export interface CaptionLayoutQuery {
   extraFont: PinnedRef | null;
 }
 
+export interface ProjectVoiceDefault {
+  id: string;
+  language: Video['settings']['language'];
+}
+
 export interface EditApi {
   load(videoId: string): Promise<VideoView>;
   change(videoId: string, body: {
@@ -119,6 +124,7 @@ export interface EditApi {
   cancelJob(jobId: string): Promise<Job>;
   readJob(jobId: string): Promise<Job>;
   listCatalog(kind: 'sfx' | 'voice' | 'font' | 'caption_language', videoId: string): Promise<CatalogItem[]>;
+  projectVoiceDefault(projectId: string): Promise<ProjectVoiceDefault | null>;
   listBgm(videoId: string): Promise<BgmChoice[]>;
   /** The languages a voice speaks. Without this, the voice list is not narrowed by language. */
   voiceLanguages?(id: string): Promise<readonly string[]>;
@@ -203,7 +209,14 @@ async function request<T>(
   return payload as T;
 }
 
+async function readProjectVoiceDefault(projectId: string): Promise<ProjectVoiceDefault> {
+  const { defaults } = await readProject(projectId);
+  return { id: defaults.audio.voice.id, language: defaults.language };
+}
+
 class HttpEditApi implements EditApi {
+  projectVoiceDefault = readProjectVoiceDefault;
+
   load(videoId: string): Promise<VideoView> {
     return request<VideoView>('GET', `/videos/${encodeURIComponent(videoId)}`);
   }
@@ -770,6 +783,10 @@ class MockEditApi implements EditApi {
     private readonly seedView: VideoView | null = null,
     private readonly loader: ((videoId: string) => Promise<VideoView>) | null = null,
   ) {}
+
+  projectVoiceDefault(projectId: string): Promise<ProjectVoiceDefault | null> {
+    return this.loader === null ? Promise.resolve(null) : readProjectVoiceDefault(projectId);
+  }
 
   private views = new Map<string, VideoView>();
   private plans = new Map<string, ChangePlan>();

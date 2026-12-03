@@ -98,7 +98,9 @@ for (const size of WIDTHS) {
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
     await trigger.click();
-    await expect(dialog.getByRole('button', { pressed: true, name: '기본 목소리', exact: true })).toBeVisible();
+    const fixtureVoice = dialog.getByRole('button', { pressed: true, name: '기본 목소리', exact: true });
+    await expect(fixtureVoice).toHaveAccessibleDescription('프로젝트 기본');
+    await expect(fixtureVoice.getByText('프로젝트 기본', { exact: true })).toBeVisible();
 
     await page.setViewportSize({ ...size, height: 460 });
     await expect.poll(() => viewport.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(1);

@@ -109,6 +109,37 @@ test('test_fx8_a_korean_video_lists_all_ten_voices_and_hides_one_that_cannot_spe
   expect(within(dialog).queryByRole('button', { name: '민준 (남성)' })).toBeNull();
 });
 
+test('test_fx8_the_project_default_mark_is_distinct_from_the_fixture_voice_name', async () => {
+  const api = createMockEditApi(soundView());
+  api.projectVoiceDefault = async () => ({ id: 'fixed_wav', language: 'ko' });
+  await openSound(api);
+  fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
+  const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
+
+  const fixtureVoice = await within(dialog).findByRole('button', {
+    name: /^기본 목소리$/, pressed: true, description: '프로젝트 기본',
+  });
+  expect(within(fixtureVoice).getByText('프로젝트 기본', { exact: true })).toBeTruthy();
+  expect(within(dialog).getAllByText('기본 목소리', { exact: true })).toHaveLength(1);
+
+  fireEvent.click(within(dialog).getByRole('button', { name: /^도윤 \(남성\)$/ }));
+  expect(within(dialog).getByRole('button', {
+    name: /^기본 목소리$/, pressed: false, description: '프로젝트 기본',
+  })).toBeTruthy();
+  expect(within(dialog).getAllByText('프로젝트 기본', { exact: true })).toHaveLength(1);
+});
+
+test('test_fx8_a_default_for_another_video_language_is_not_marked', async () => {
+  const api = createMockEditApi(soundView());
+  api.projectVoiceDefault = async () => ({ id: 'fixed_wav', language: 'en' });
+  await openSound(api);
+  fireEvent.click(document.querySelector('[data-slot="voice-change"]') as HTMLElement);
+  const dialog = await screen.findByRole('dialog', { name: '목소리 고르기' });
+
+  expect(await within(dialog).findByRole('button', { name: /^기본 목소리$/, pressed: true })).toBeTruthy();
+  expect(within(dialog).queryByText('프로젝트 기본', { exact: true })).toBeNull();
+});
+
 test('test_fx8_a_voice_that_cannot_be_read_stays_listed', async () => {
   const api = createMockEditApi(soundView());
   api.voiceLanguages = () => Promise.reject(new Error('offline'));

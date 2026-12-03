@@ -4749,6 +4749,16 @@
             "title": "Sfx",
             "type": "array"
           },
+          "shot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Shot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "transition_in": {
             "$ref": "#/components/schemas/TransitionIn"
           }
@@ -5055,6 +5065,18 @@
           "riser"
         ],
         "title": "SfxKind",
+        "type": "string"
+      },
+      "Shot": {
+        "description": "How a scene is framed. A scene without a shot renders at the old single size.",
+        "enum": [
+          "wide",
+          "close",
+          "prop_focus",
+          "dialog",
+          "summary"
+        ],
+        "title": "Shot",
         "type": "string"
       },
       "SlotName": {

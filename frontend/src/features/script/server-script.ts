@@ -16,7 +16,7 @@ import {
 import type { components } from '@/shared/api/generated/openapi';
 
 import { ScriptApiError, type ScriptApi } from './api';
-import { isConfirmed } from './model';
+import { isConfirmed, minSceneCount } from './model';
 import type { ScriptDocument, ScriptSettingsProposal, ScriptTarget } from './types';
 
 type Scene = components['schemas']['Scene'];
@@ -68,6 +68,7 @@ function fromVideo(video: Video, sessionId: string): ScriptDocument {
     script: video.script,
     register: video.settings.format.register,
     target_duration_s: video.settings.target_duration_s,
+    storyBeatCount: video.settings.format.story_beats?.length ?? 0,
     scene_order: video.scene_order,
     scenes,
     language: video.settings.language,
@@ -136,13 +137,14 @@ export async function openServerScript(videoId: string, target: ScriptTarget) {
   let pending: { document: ScriptDocument; count: number; baseRevision: number; key: string } | null = null;
 
   const structureOf = (document: ScriptDocument): string =>
-    JSON.stringify(document.scene_order.map((id) => [id, document.scenes[id]?.lines.map((line) => line.id)]));
+    JSON.stringify(document.scene_order.map((id) => {
+      const scene = document.scenes[id];
+      return [id, scene.beat_id, scene.beat_label, scene.lines.map((line) => line.id)];
+    }));
 
   /**
-   * Adopt what the conversation changed on the server without dropping unsaved
-   * lines: the server keeps its structure and settings, and the local text of
-   * every line that still exists here stays. Structural edits made here are not
-   * merged, so the next save reports the conflict instead of overwriting them.
+   * Adopt server settings without replacing the draft. When the server's scene
+   * or line structure has changed, keep the draft and report the conflict.
    */
   const sync: NonNullable<ScriptApi['sync']> = async (next) => {
     const head = (await readVideo(videoId)).video;
@@ -152,15 +154,9 @@ export async function openServerScript(videoId: string, target: ScriptTarget) {
     }
     const merged: ScriptDocument = {
       ...server,
-      scenes: Object.fromEntries(server.scene_order.map((id) => {
-        const scene = server.scenes[id];
-        const local = next.scenes[id];
-        const lines = scene.lines.map((line) => {
-          const edited = local?.lines.find((entry) => entry.id === line.id);
-          return edited === undefined ? line : { ...line, display_text: edited.display_text, speech_text: edited.speech_text };
-        });
-        return [id, { ...scene, lines }];
-      })),
+      script: next.script,
+      scene_order: next.scene_order,
+      scenes: next.scenes,
     };
     known = server;
     knownSceneCount = head.settings.format.scene_count;
@@ -179,9 +175,6 @@ export async function openServerScript(videoId: string, target: ScriptTarget) {
     const next = given;
     const count = explicitCount ?? (next.scene_order.length === known.scene_order.length
       ? knownSceneCount : next.scene_order.length);
-    if (explicitCount !== undefined && count < (head.settings.format.story_beats?.length ?? 0)) {
-      throw new ScriptApiError('story_beat_scene_count', 'Each story beat needs a scene');
-    }
     const matches = (saved: ScriptDocument, count: number) =>
       current.register === saved.register &&
       current.target_duration_s === saved.target_duration_s &&
@@ -191,6 +184,9 @@ export async function openServerScript(videoId: string, target: ScriptTarget) {
     if (!matches(known, knownSceneCount) &&
         (pending === null || !matches(pending.document, pending.count))) {
       throw new ScriptApiError('revision_conflict', 'The script changed on the server');
+    }
+    if (count < minSceneCount(current.storyBeatCount)) {
+      throw new ScriptApiError('story_beat_scene_count', 'Each story beat needs a scene');
     }
     known = current;
     knownSceneCount = currentCount;

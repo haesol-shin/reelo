@@ -112,7 +112,7 @@ const RAIL_FADE = 64;
  * One card group is one row that scrolls sideways. The edge with more cards is
  * cut and faded, and an arrow button on that side moves a whole page of cards.
  */
-function CardRail({ children }: { children: ReactNode }) {
+function CardRail({ children, showInitialSelection = true }: { children: ReactNode; showInitialSelection?: boolean }) {
   const rail = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState<RailScroll>('none');
   useLayoutEffect(() => {
@@ -140,15 +140,16 @@ function CardRail({ children }: { children: ReactNode }) {
     const page = cardColumns(node.clientWidth) * (CARD_WIDTH + CARD_GAP);
     node.scrollBy?.({ left: direction * page, behavior: 'smooth' });
   };
-  // The pressed card is the one the page just selected; after any change of
-  // selection (a reference apply included) it is brought inside the faded edges.
-  const pressed = useRef<Element | null>(null);
+  // The story rail opens at its leading free card. Later picks, including a
+  // reference apply, still reveal the newly pressed card.
+  const pressed = useRef<Element | null | undefined>(undefined);
   useLayoutEffect(() => {
     const node = rail.current;
     const card = node?.querySelector('.concept-card[aria-pressed="true"]') ?? null;
     if (node === null || card === pressed.current) return;
+    const firstSelection = pressed.current === undefined;
     pressed.current = card;
-    if (card === null) return;
+    if (card === null || (firstSelection && !showInitialSelection)) return;
     const bounds = card.getBoundingClientRect();
     const { left, right } = node.getBoundingClientRect();
     const start = left + RAIL_FADE;
@@ -828,7 +829,9 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
             <GroupTitle id="concept-story-title" name={t('concept.story')} targeted={target === 'story'} />
             {cardsWaiting ? <span data-slot="concept-draft-wait"><WaitStatus>{t('shell.conversation.conceptWaiting')}</WaitStatus></span> : null}
           </div>
-          <CardRail>
+          <CardRail showInitialSelection={false}>
+            {/* The 「직접 쓰기」 card leads this rail so a custom flow is seen first. */}
+            {freeCard('story', frozen)}
             {STORIES.map((id) => (
               <PictureCard key={id} id={id} title={t(`concept.card.${id}`)}
                 description={id === 'just_three'
@@ -841,7 +844,6 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
                   : undefined}
                 onClick={() => pickCard(id)} />
             ))}
-            {freeCard('story', frozen)}
           </CardRail>
           <ValueRow title={t('concept.values.story')}>
             <TuneField cell className="concept-tune-field" name={t('concept.field.format.layout')} path="/format/layout"
@@ -908,7 +910,7 @@ export function ConceptScreen({ ComposerComponent, onConfirmed }: {
         {conceptApiIsMock() ? <p className="text-[15px]">{t('concept.mockNotice')}</p> : null}
         {settings.format.register === 'neutral' && settings.format.humor === 'light'
           ? <p role="status">{t('concept.weakCombination')}</p> : null}
-        {settings.extra_instructions.length ? <div><h3 className="font-bold">{t('concept.extra')}</h3>
+        {settings.extra_instructions.length ? <div className="concept-instructions"><h3 className="font-bold">{t('concept.extra')}</h3>
           {settings.extra_instructions.map((instruction, index) => <Chip key={index}>{instruction}</Chip>)}</div> : null}
       </ScrollPane>
       {doc.confirmed ? null : <footer className="concept-footer">

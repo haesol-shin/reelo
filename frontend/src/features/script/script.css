@@ -92,6 +92,19 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
   gap: var(--space-8);
 }
 
+.script-scene-count-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.script-scene-count-note {
+  max-width: 16ch;
+  color: var(--sub);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
 /* The tone value keeps one width, so the head does not move when the tone changes. */
 .script-tone-field .field-trigger__value {
   min-width: 51px;
@@ -494,12 +507,6 @@ main:has(.script-screen) [data-slot='stage-scroll'] {
 }
 
 @media (min-width: 1024px) {
-  /* Wide panels fit the centred jump beside the right-aligned step action. */
-  [data-screen='app'] .script-screen .script-document-pane {
-    --scroll-pane-floor: 0px;
-    --scroll-pane-reserve: calc(var(--size-control) + var(--space-16) + var(--space-24));
-  }
-
   .script-footer-note {
     max-width: calc(50% - var(--size-control));
   }

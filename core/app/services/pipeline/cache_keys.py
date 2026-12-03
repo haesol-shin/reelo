@@ -100,9 +100,15 @@ def _model(value: Any) -> Any:
 
 
 def _visual(scene: Scene) -> dict[str, Any]:
-    """Visual inputs of a scene. SFX cues belong to the mix, not to a render key."""
+    """Visual inputs of a scene. SFX cues belong to the mix, not to a render key.
+
+    A scene without a shot leaves the field out, so keys of saved scenes stay as they were.
+    """
     assert scene.visual is not None
-    return scene.visual.model_dump(mode="json", exclude={"sfx"})
+    value = scene.visual.model_dump(mode="json", exclude={"sfx"})
+    if value["shot"] is None:
+        del value["shot"]
+    return value
 
 
 def _implementation_digest(value: object) -> str:

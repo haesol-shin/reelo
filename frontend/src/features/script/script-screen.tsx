@@ -17,6 +17,7 @@ import {
 
 import type { Language } from '@/shared/api/client';
 import { Button } from '@/components/Button/Button';
+import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { MenuButton } from '@/components/MenuButton/MenuButton';
 import { ReorderGrip, SortableItem, SortableList } from '@/components/ReorderList/ReorderList';
@@ -35,6 +36,7 @@ import {
   applyToneScene,
   confirmScript,
   deleteLine,
+  deleteScene,
   dismissRewrite,
   discardScriptSettings,
   dismissToneScene,
@@ -57,6 +59,7 @@ import {
   getScriptSceneCounts,
   MAX_DISPLAY_CHARS,
   MAX_SCENE_LINES,
+  minSceneCount,
   REGISTERS,
   sceneSeconds,
   textLength,
@@ -141,6 +144,7 @@ export function ScriptScreen({
   const loadFailed = useScriptLoadFailed();
   const cardRefs = useRef(new Map<string, HTMLLIElement>());
   const noteId = useId();
+  const sceneCountNoteId = useId();
   const mounted = useRef(false);
 
   useEffect(() => {
@@ -239,6 +243,13 @@ export function ScriptScreen({
   }
 
   const script = snapshot.document;
+  const sceneCount = script.scene_order.length;
+  const minScenes = minSceneCount(script.storyBeatCount);
+  const atSceneFloor = sceneCount <= minScenes;
+  const sceneCountReason = t(
+    minScenes > minSceneCount(0) ? 'script.scene.deleteBeatMin' : 'script.scene.deleteMin',
+    { min: minScenes },
+  );
   const confirmed = snapshot.confirmed;
   const confirming = snapshot.busy && snapshot.workingSceneId === null;
   const structureLocked =
@@ -271,7 +282,9 @@ export function ScriptScreen({
   const sceneItems = getScriptSceneCounts().map((count) => ({
     value: String(count),
     label: t('script.scenes.display', { count }),
+    disabled: count < minScenes,
   }));
+  const showSceneCountReason = atSceneFloor || sceneItems.some((item) => item.disabled);
   const toneItems = REGISTERS.map((register) => ({
     value: register,
     label: t(`script.tone.name.${register}`),
@@ -307,15 +320,25 @@ export function ScriptScreen({
                   onValueChange={(value) => proposeScriptSettings({ duration: Number(value) as TargetDuration })}
                   disabled={structureLocked}
                 />
-                <ValueField
-                  label={t('script.field.scenes')}
-                  name={t('script.field.scenes')}
-                  display={t('script.scenes.display', { count: script.scene_order.length })}
-                  items={sceneItems}
-                  value={String(script.scene_order.length)}
-                  onValueChange={(value) => proposeScriptSettings({ count: Number(value) })}
-                  disabled={structureLocked}
-                />
+                <div
+                  className="script-scene-count-field"
+                  role="group"
+                  aria-label={t('script.field.scenes')}
+                  aria-describedby={showSceneCountReason ? sceneCountNoteId : undefined}
+                >
+                  <ValueField
+                    label={t('script.field.scenes')}
+                    name={t('script.field.scenes')}
+                    display={t('script.scenes.display', { count: sceneCount })}
+                    items={sceneItems}
+                    value={String(sceneCount)}
+                    onValueChange={(value) => proposeScriptSettings({ count: Number(value) })}
+                    disabled={structureLocked}
+                  />
+                  {showSceneCountReason ? (
+                    <span className="script-scene-count-note" id={sceneCountNoteId}>{sceneCountReason}</span>
+                  ) : null}
+                </div>
                 <ValueField
                   className="script-tone-field"
                   label={t('script.field.tone')}
@@ -449,6 +472,24 @@ export function ScriptScreen({
                               >
                                 <ChevronDown aria-hidden size={20} />
                               </IconButton>
+                              <ConfirmDialog
+                                title={t('script.scene.deleteTitle')}
+                                confirmLabel={t('script.scene.deleteConfirm')}
+                                cancelLabel={t('script.review.keep')}
+                                onConfirm={() => deleteScene(sceneId)}
+                                trigger={
+                                  <IconButton
+                                    size="36"
+                                    label={atSceneFloor ? sceneCountReason : t('script.scene.delete', { number })}
+                                    data-slot="script-scene-delete"
+                                    disabled={structureLocked || atSceneFloor}
+                                  >
+                                    <Trash2 aria-hidden size={20} />
+                                  </IconButton>
+                                }
+                              >
+                                {t('script.scene.deleteBody', { number })}
+                              </ConfirmDialog>
                               <MenuButton
                                 label={t('script.scene.menu', { number })}
                                 trigger={

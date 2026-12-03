@@ -93,6 +93,10 @@ def _response(scene_id: str, **overrides: Any) -> dict[str, Any]:
         "background_id": "bg_village",
         "expression_id": "expr_happy",
         "pose_id": "pose_idle",
+        "shot": "wide",
+        "anchor": "left",
+        "motion": "none",
+        "transition_in": "fade",
         "elements": [],
     }
     payload.update(overrides)
@@ -184,7 +188,13 @@ def test_19_scene_data_skips_the_character_when_the_role_is_none(
     video = _video(character_role=CharacterRole.none)
     scene_id = video.scene_order[0]
     llm = ScriptedLlm(
-        {"scene_id": scene_id, "background_id": "bg_village", "elements": []}
+        {
+            "scene_id": scene_id,
+            "background_id": "bg_village",
+            "shot": "wide",
+            "transition_in": "fade",
+            "elements": [],
+        }
     )
 
     ops = plan_scene_data(video, [scene_id], llm=llm, catalog=Registry(), ctx=ctx)
@@ -298,3 +308,64 @@ def test_19_scene_data_rejects_unknown_scene_ids(ctx: LocalJobContext) -> None:
 
     assert raised.value.code == "validation_failed"
     assert llm.requests == []
+
+
+def test_20_scene_data_keeps_the_chosen_shot_anchor_motion_and_transition(
+    ctx: LocalJobContext,
+) -> None:
+    video = _video()
+    first, second, _ = video.scene_order
+    llm = ScriptedLlm(
+        _response(first), _response(second, shot="close", anchor="center", motion="pop",
+                                    transition_in="cut")
+    )
+
+    ops = plan_scene_data(video, [first, second], llm=llm, catalog=Registry(), ctx=ctx)
+
+    opening, later = (_visual(op) for op in ops)
+    assert (opening.shot, opening.transition_in.value) == ("wide", "fade")
+    assert (later.shot, later.transition_in.value) == ("close", "cut")
+    assert (later.characters[0].anchor.value, later.characters[0].motion.value) == (
+        "center", "pop"
+    )
+    scene_part = json.loads(llm.requests[1].parts[1].text)["scene"]
+    assert scene_part["first"] is False
+    assert scene_part["previous_background_id"] == "bg_village"
+
+
+@pytest.mark.parametrize(
+    ("scene_index", "bad", "problem"),
+    [
+        (0, {"transition_in": "cut"}, "the first scene must fade in"),
+        (1, {"shot": "summary"}, "only the last scene may use the summary shot"),
+        (1, {"shot": "prop_focus"}, "a prop_focus shot needs an asset or code element"),
+        (1, {"shot": "dialog"}, "a dialog shot needs caption_mode typewriter"),
+        (1, {"shot": "close", "anchor": "top_left"}, "a close shot keeps the character"),
+        (1, {"motion": "bob"}, "motion must be none, pop or move"),
+        (1, {"anchor": None}, "anchor is required"),
+    ],
+)
+def test_20_scene_data_repairs_a_shot_the_scene_cannot_show(
+    ctx: LocalJobContext, scene_index: int, bad: dict[str, Any], problem: str
+) -> None:
+    video = _video()
+    scene_id = video.scene_order[scene_index]
+    llm = ScriptedLlm(_response(scene_id, **bad), _response(scene_id))
+
+    ops = plan_scene_data(video, [scene_id], llm=llm, catalog=Registry(), ctx=ctx)
+
+    assert len(ops) == 1
+    repair = json.loads(llm.requests[1].parts[-1].text)["repair"]["problems"]
+    assert any(problem in item for item in repair)
+
+
+def test_20_scene_data_accepts_the_summary_shot_on_the_last_scene(ctx: LocalJobContext) -> None:
+    video = _video()
+    last = video.scene_order[-1]
+    label = {"kind": "label", "value": "오늘의 한 줄", "anchor": "left", "reveal_line_id": None}
+    llm = ScriptedLlm(_response(last, shot="summary", elements=[label]))
+
+    (op,) = plan_scene_data(video, [last], llm=llm, catalog=Registry(), ctx=ctx)
+
+    assert _visual(op).shot == "summary"
+    assert len(llm.requests) == 1

@@ -3434,6 +3434,17 @@
           "title": "Sfx",
           "type": "array"
         },
+        "shot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shot"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "transition_in": {
           "$ref": "#/$defs/TransitionIn"
         }
@@ -3681,6 +3692,18 @@
       ],
       "title": "SfxCue",
       "type": "object"
+    },
+    "Shot": {
+      "description": "How a scene is framed. A scene without a shot renders at the old single size.",
+      "enum": [
+        "wide",
+        "close",
+        "prop_focus",
+        "dialog",
+        "summary"
+      ],
+      "title": "Shot",
+      "type": "string"
     },
     "Span": {
       "additionalProperties": false,
