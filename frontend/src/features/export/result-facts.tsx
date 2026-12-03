@@ -6,7 +6,7 @@ import { useLocale, type Translate } from '@/shared/lib/i18n/locale';
 import { useActivityUnsent } from './activity';
 import { downloadUrl, type Metrics } from './api';
 import { startDownload } from './download';
-import { formatCost, formatSpan, srtReady, type JobUsage, type TokenCounts } from './model';
+import { formatCost, formatSpan, srtReady, type JobUsage } from './model';
 
 const CAPTION_KEYS = {
   sentence: 'export.fact.captionSentence',
@@ -59,7 +59,6 @@ export function ResultFacts({
   view,
   seconds,
   exact,
-  tokens,
   usageOpen,
   usageId,
   onToggleUsage,
@@ -69,12 +68,11 @@ export function ResultFacts({
   seconds: number | null;
   /** True once the file itself told the length. */
   exact: boolean;
-  tokens: TokenCounts | null;
   usageOpen: boolean;
   usageId: string;
   onToggleUsage: () => void;
 }) {
-  const { t, language } = useLocale();
+  const { t } = useLocale();
   const caption = CAPTION_KEYS[view.video.settings.caption.mode] ?? CAPTION_KEYS.sentence;
   return (
     <dl data-slot="result-facts" className="export-facts">
@@ -89,12 +87,6 @@ export function ResultFacts({
       </dd>
       <dt>{t('export.fact.usage')}</dt>
       <dd>
-        {tokens !== null
-          ? t('export.fact.usageValue', {
-              input: tokens.input.toLocaleString(language),
-              output: tokens.output.toLocaleString(language),
-            })
-          : t('export.fact.unknown')}
         <Button
           variant="ghost"
           size="32"
@@ -110,7 +102,7 @@ export function ResultFacts({
   );
 }
 
-/** Time spent, cost and rebuild scope; tokens are shown once in the summary. */
+/** Time spent, cost and rebuild scope. */
 export function UsageSection({ id, videoId, metrics, measured }: {
   id: string;
   videoId: string;

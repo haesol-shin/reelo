@@ -5,7 +5,7 @@ import { useLocale } from '@/shared/lib/i18n/locale';
 import { downloadUrl } from './api';
 import { startDownload } from './download';
 import { srtReady } from './model';
-import { SaveToast } from './save-toast';
+import { BarNotice } from './save-toast';
 import { useExportState } from './store';
 
 /**
@@ -46,6 +46,9 @@ export function SaveActions({ videoId, mp4Ready, captionReady }: {
   captionReady: boolean;
 }) {
   const { t } = useLocale();
+  const state = useExportState();
+  // While the result window is open it holds the notice itself, so only one shows.
+  const windowOpen = state.cardOpen && state.phase === 'ready';
   const button = (
     <Button
       data-slot="next-action"
@@ -71,7 +74,7 @@ export function SaveActions({ videoId, mp4Ready, captionReady }: {
           </span>
         </Tooltip>
       )}
-      <SaveToast />
+      {windowOpen ? null : <BarNotice />}
     </>
   );
 }

@@ -1,6 +1,6 @@
 import type { Job, VideoView } from '@/shared/api/client';
 
-import type { ActivitySpan, Metrics, PrecheckReport } from './api';
+import type { ActivitySpan, PrecheckReport } from './api';
 
 export type ActivityKind = ActivitySpan['kind'];
 
@@ -113,10 +113,6 @@ export function formatCost(micro: number): string {
   return `$${dollars.toFixed(dollars < 0.01 ? 4 : 2)}`;
 }
 
-export function hasTokens(metrics: Metrics | null): metrics is Metrics & { input_tokens: number; output_tokens: number } {
-  return metrics !== null && metrics.input_tokens !== null && metrics.output_tokens !== null;
-}
-
 function sceneIds(value: unknown): string[] | null {
   if (!Array.isArray(value) || !value.every((id) => typeof id === 'string' && id.length > 0)) return null;
   return value;
@@ -142,15 +138,9 @@ function rebuiltScenes(job: Job): readonly string[] | null {
   return recorded.length === 0 ? null : recorded;
 }
 
-export interface TokenCounts {
-  input: number;
-  output: number;
-}
-
 export interface JobUsage {
   durationMs: number | null;
   rebuiltCount: number | null;
-  tokens: TokenCounts | null;
 }
 
 export function jobUsageMetrics(videoId: string, jobs: readonly Job[] | null): JobUsage {
@@ -158,22 +148,9 @@ export function jobUsageMetrics(videoId: string, jobs: readonly Job[] | null): J
   // The scenes the latest run made: earlier runs made theirs for earlier versions of the video.
   let rebuilt: Set<string> | null = null;
   let rebuiltAt = '';
-  let input = 0;
-  let output = 0;
-  let hasUsage = false;
-  let completeUsage = true;
 
   for (const job of jobs ?? []) {
     if (job.video_id !== videoId) continue;
-    for (const usage of job.usage) {
-      hasUsage = true;
-      if (usage.input_tokens === null || usage.output_tokens === null) {
-        completeUsage = false;
-      } else {
-        input += usage.input_tokens + (usage.cache_read_tokens ?? 0) + (usage.cache_write_tokens ?? 0);
-        output += usage.output_tokens;
-      }
-    }
     if (job.kind !== 'generate') continue;
     if (job.started_at !== null && job.ended_at !== null) {
       const elapsed = Date.parse(job.ended_at) - Date.parse(job.started_at);
@@ -185,9 +162,5 @@ export function jobUsageMetrics(videoId: string, jobs: readonly Job[] | null): J
       rebuiltAt = job.created_at;
     }
   }
-  return {
-    durationMs,
-    rebuiltCount: rebuilt?.size ?? null,
-    tokens: hasUsage && completeUsage ? { input, output } : null,
-  };
+  return { durationMs, rebuiltCount: rebuilt?.size ?? null };
 }

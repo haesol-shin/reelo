@@ -128,10 +128,10 @@ export function renderExport(
   } = {},
 ) {
   if (!sameSession) configureExport(api);
-  return render(
+  const tree = (current: VideoView) => (
     <LocaleProvider language="ko" setLanguage={() => undefined}>
-      <Session view={view}>
-        <ExportNextAction videoId={view.video.id} />
+      <Session view={current}>
+        <ExportNextAction videoId={current.video.id} />
         <ExportScreen
           unseen={unseen}
           onPickScene={onPickScene}
@@ -142,7 +142,9 @@ export function renderExport(
           jobReadFailed={false}
         />
       </Session>
-    </LocaleProvider>,
+    </LocaleProvider>
   );
+  const rendered = render(tree(view));
+  return { ...rendered, showView: (next: VideoView) => rendered.rerender(tree(next)) };
 }
 

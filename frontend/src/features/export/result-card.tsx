@@ -8,9 +8,10 @@ import { useLocale } from '@/shared/lib/i18n/locale';
 
 import { downloadUrl, type Metrics } from './api';
 import { startDownload } from './download';
-import type { JobUsage, TokenCounts } from './model';
+import type { JobUsage } from './model';
 import { Attribution, ResultFacts, UsageSection } from './result-facts';
 import { ResultPlayer } from './result-player';
+import { WindowNotice } from './save-toast';
 
 /** The finished video, its facts and usage, and the actions that leave or save it. */
 export function ResultCard({
@@ -18,7 +19,6 @@ export function ResultCard({
   artifactId,
   seconds,
   exact,
-  tokens,
   metrics,
   measured,
   onDuration,
@@ -30,7 +30,6 @@ export function ResultCard({
   artifactId: string;
   seconds: number | null;
   exact: boolean;
-  tokens: TokenCounts | null;
   metrics: Metrics | null;
   measured: JobUsage;
   onDuration: (seconds: number) => void;
@@ -52,6 +51,7 @@ export function ResultCard({
       className="export-result-dialog"
     >
       <div data-slot="result-card" className="export-result">
+        <WindowNotice />
         <div className="export-result__media">
           <ResultPlayer artifactId={artifactId} estimateSeconds={seconds} onDuration={onDuration} />
           <Attribution view={view} />
@@ -71,7 +71,6 @@ export function ResultCard({
               view={view}
               seconds={seconds}
               exact={exact}
-              tokens={tokens}
               usageOpen={usageOpen}
               usageId={usageId}
               onToggleUsage={() => {
@@ -86,7 +85,7 @@ export function ResultCard({
           {nextVideoAction == null ? null : (
             <div className="export-result__next">{nextVideoAction}</div>
           )}
-          <div className="export-result__actions">
+          <div className="export-result__actions" data-toast-above>
             <DialogClose render={<Button variant="secondary">{t('export.toEdit')}</Button>} />
             <Button onClick={() => startDownload(downloadUrl(view.video.id, 'mp4'))}>
               {t('export.save.mp4')}

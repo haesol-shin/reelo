@@ -1,14 +1,14 @@
+import { Check } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/Button/Button';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { Notice } from '@/components/Notice/Notice';
-import { Toast } from '@/components/Toast/Toast';
 import { ApiProblemError, type Job, type Preset } from '@/shared/api/client';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
 import { flushActivity } from './activity';
-import { finalArtifactId, hasTokens, jobUsageMetrics, precheckFindsProblem } from './model';
+import { finalArtifactId, jobUsageMetrics, precheckFindsProblem } from './model';
 import { PrecheckPanel } from './precheck-panel';
 import { ResultCard } from './result-card';
 import { Attribution } from './result-facts';
@@ -78,9 +78,6 @@ export function ExportScreen({
   const [submission, setSubmission] = useState<'idle' | 'starting' | 'failed' | 'not-retryable'>('idle');
   const { videoId, phase } = state;
   const measured = useMemo(() => jobUsageMetrics(videoId ?? '', state.history), [videoId, state.history]);
-  const tokens = hasTokens(state.metrics)
-    ? { input: state.metrics.input_tokens, output: state.metrics.output_tokens }
-    : measured.tokens;
   useEffect(() => {
     if (phase === 'ready' && videoId !== null) flushActivity(videoId);
   }, [phase, videoId]);
@@ -235,15 +232,19 @@ export function ExportScreen({
   })();
 
   const name = Array.from(view?.video.topic.trim() ?? '').slice(0, NAME_LIMIT).join('') || t('export.next.name');
+  // The saved mark stays until the video's settings change.
+  const presetKept = state.preset === 'saved' && view !== null &&
+    state.presetSettings === JSON.stringify(view.video.settings);
   const nextVideoAction = (
     <>
       <div className="export-actions export-actions--start">
         <Button
           variant="ghost"
-          disabled={state.preset === 'saving'}
+          disabled={state.preset === 'saving' || presetKept}
+          iconStart={presetKept ? <Check aria-hidden size={16} /> : undefined}
           onClick={() => saveForNextVideo(name, onSavePreset)}
         >
-          {state.preset === 'saving' ? t('export.next.saving') : t('export.next.save')}
+          {state.preset === 'saving' ? t('export.next.saving') : t(presetKept ? 'export.next.kept' : 'export.next.save')}
         </Button>
       </div>
       {state.preset === 'failed' ? <Notice tone="error">{t('export.next.failed')}</Notice> : null}
@@ -275,7 +276,6 @@ export function ExportScreen({
               artifactId={artifactId}
               seconds={seconds}
               exact={exact}
-              tokens={tokens}
               metrics={state.metrics}
               measured={measured}
               onDuration={setPlayerSeconds}
@@ -284,9 +284,6 @@ export function ExportScreen({
               nextVideoAction={nextVideoAction}
             />
           )}
-          <Toast open={state.preset === 'saved'} durationMs={3000} className="export-save-toast">
-            {t('export.next.saved')}
-          </Toast>
         </>
       ) : (
         <div data-slot="export-main" className="export-main export-main--wide">

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '@/shared/lib/utils';
@@ -12,14 +12,23 @@ export type ToastProps = {
   children: ReactNode;
   className?: string;
   durationMs?: number;
+  /**
+   * `bottom` rides at the bottom of the viewport. `under` sits just under the
+   * anchor, near what caused it; when the viewport has no room below the
+   * anchor it sits inside the anchor, above the element marked
+   * `data-toast-above`.
+   */
+  placement?: 'bottom' | 'under';
 };
+
+type Bounds = { left: number; width: number; top?: string; bottom?: string };
 
 
 
 export const ToastAnchor = createContext<HTMLElement | null>(null);
 
 /** A short confirmation at the bottom centre of the work surface. */
-export function Toast({ open, children, className, durationMs }: ToastProps) {
+export function Toast({ open, children, className, durationMs, placement = 'bottom' }: ToastProps) {
   const anchor = useContext(ToastAnchor);
   const [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -29,12 +38,23 @@ export function Toast({ open, children, className, durationMs }: ToastProps) {
     return () => window.clearTimeout(timer);
   }, [open, durationMs]);
   const { mounted, shown } = usePresence(open && !expired);
-  const [bounds, setBounds] = useState<{ left: number; width: number }>();
+  const [bounds, setBounds] = useState<Bounds>();
+  const surface = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!mounted || anchor === null) return;
     const place = () => {
-      const { left, width } = anchor.getBoundingClientRect();
-      setBounds({ left: left + width / 2, width });
+      const { left, width, bottom } = anchor.getBoundingClientRect();
+      const next: Bounds = { left: left + width / 2, width };
+      if (placement === 'under') {
+        const height = surface.current?.offsetHeight ?? 0;
+        if (bottom + height <= window.innerHeight) {
+          next.top = `calc(${bottom}px + var(--space-8))`;
+        } else {
+          const clear = anchor.querySelector('[data-toast-above]')?.getBoundingClientRect().top ?? bottom;
+          next.bottom = `calc(${window.innerHeight - clear}px + var(--space-8))`;
+        }
+      }
+      setBounds(next);
     };
     place();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
@@ -45,16 +65,26 @@ export function Toast({ open, children, className, durationMs }: ToastProps) {
       window.removeEventListener('resize', place);
       observer?.disconnect();
     };
-  }, [anchor, mounted]);
+  }, [anchor, mounted, placement]);
   if (!mounted) return null;
 
   const content = (
     <div
+      ref={surface}
       className={cn('toast-surface', className)}
       role="status"
       aria-live="polite"
       data-state={shown ? 'open' : 'closed'}
-      style={anchor === null || bounds === undefined ? undefined : { left: bounds.left, maxWidth: `calc(${bounds.width}px - var(--space-48))` }}
+      style={
+        anchor === null || bounds === undefined
+          ? undefined
+          : {
+              left: bounds.left,
+              maxWidth: `calc(${bounds.width}px - var(--space-48))`,
+              ...(bounds.top === undefined ? {} : { top: bounds.top, bottom: 'auto' }),
+              ...(bounds.bottom === undefined ? {} : { bottom: bounds.bottom }),
+            }
+      }
     >
       {children}
     </div>
