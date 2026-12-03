@@ -214,5 +214,11 @@
   "tone.failed": "말투를 바꾸지 못했어요. 컨셉이 이미 정해졌는지 확인해 주세요.",
   "tone.keepAll": "모두 취소",
   "tone.skip": "보내지 않기",
-  "tone.preview": "말투를 바꾸면 컨셉의 말투도 함께 바뀌어요."
+  "tone.preview": "말투를 바꾸면 컨셉의 말투도 함께 바뀌어요.",
+  "confirm.descriptionRemake": "바뀐 장면 {count}개만 다시 만들어요. 나머지는 그대로 두어요.",
+  "confirm.restart": "바뀐 장면 다시 만들기",
+  "confirm.noPicture": "그림 없음",
+  "confirm.makeTimeMinutes": "만드는 데 약 {count}분 걸려요.",
+  "confirm.makeTimeSeconds": "만드는 데 약 {count}초 걸려요.",
+  "next.remake": "바뀐 장면 다시 만들기"
 }

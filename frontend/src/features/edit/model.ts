@@ -68,6 +68,16 @@ export function sceneNumber(video: Video | null, sceneId: string | null): number
   return video.scene_order.indexOf(sceneId) + 1;
 }
 
+/** The scenes a make starts from: every scene whose clip is not fresh. */
+export function scenesToGenerate(view: VideoView | null): readonly string[] {
+  return view?.video.scene_order.filter((id) => view.build.scenes[id]?.clip.state !== 'fresh') ?? [];
+}
+
+/** True when some scenes already have a fresh clip, so a make only redoes the changed ones. */
+export function isRemake(view: VideoView | null): boolean {
+  return view !== null && scenesToGenerate(view).length < view.video.scene_order.length;
+}
+
 /** A scene whose still is stale or missing is never drawn as a finished picture. */
 export function stillIsReady(build: VideoBuild | null, sceneId: string): boolean {
   const still = build?.scenes[sceneId]?.still;

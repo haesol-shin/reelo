@@ -5,6 +5,7 @@ import { useLocale } from '@/shared/lib/i18n/locale';
 
 import { useEdit } from './edit-context';
 import { clearSceneConfirmRequest, useSceneConfirmRequested } from './scene-confirm-request';
+import { isRemake } from './model';
 import { SceneConfirm } from './scene-confirm';
 
 /**
@@ -58,7 +59,7 @@ export function EditNextAction({ preparePercent = null }: { preparePercent?: num
           if (ready) setConfirmOpen(true);
         }}
       >
-        {t('edit.next.make')}
+        {isRemake(edit.view) ? t('edit.next.remake') : t('edit.next.make')}
       </Button>
       {confirmOpen && !reviewing ? (
         <SceneConfirm

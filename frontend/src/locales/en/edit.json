@@ -214,5 +214,11 @@
   "tone.failed": "The tone could not be changed. Check that the concept is not already confirmed.",
   "tone.keepAll": "Cancel all",
   "tone.skip": "Do not send",
-  "tone.preview": "Changing the tone also changes the concept's tone."
+  "tone.preview": "Changing the tone also changes the concept's tone.",
+  "confirm.descriptionRemake": "Only the {count} changed scenes are made again. The others stay as they are.",
+  "confirm.restart": "Remake changed scenes",
+  "confirm.noPicture": "No picture",
+  "confirm.makeTimeMinutes": "Making takes about {count} min.",
+  "confirm.makeTimeSeconds": "Making takes about {count} s.",
+  "next.remake": "Remake changed scenes"
 }

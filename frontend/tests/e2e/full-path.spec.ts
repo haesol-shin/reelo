@@ -119,10 +119,15 @@ async function confirmScript(page: Page): Promise<void> {
  * script opens the dialog by itself; a later visit opens it from the top bar.
  * Returns the job the export screen started.
  */
-async function confirmScenes(page: Page, { opened = false }: { opened?: boolean } = {}): Promise<string> {
-  if (!opened) await page.getByRole('button', { name: '영상 만들기', exact: true }).click();
+async function confirmScenes(
+  page: Page,
+  { opened = false, remake = false }: { opened?: boolean; remake?: boolean } = {},
+): Promise<string> {
+  // Once some scenes are made, the same press is named for what it redoes.
+  const make = remake ? '바뀐 장면 다시 만들기' : '영상 만들기';
+  if (!opened) await page.getByRole('button', { name: make, exact: true }).click();
   const started = page.waitForResponse((response) => response.url().endsWith('/generate'), { timeout: 240_000 });
-  await page.getByRole('dialog').getByRole('button', { name: '영상 만들기' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: make }).click();
   const response = await started;
   expect(response.status()).toBe(202);
   await expect(page.locator('.top-bar-status__trigger')).toBeVisible({ timeout: 120_000 });
@@ -241,7 +246,7 @@ test('test_1_one_sentence_runs_to_a_result_edit_undo_and_a_next_video', async ({
     const target = applied.video.scene_order[2];
     expect(applied.video.scenes[target].lines.map((entry) => entry.display_text)).toEqual([REWRITTEN_LINE]);
 
-    const second = await waitForJob(page, await confirmScenes(page));
+    const second = await waitForJob(page, await confirmScenes(page, { remake: true }));
     expect(second.result.rebuilt_scene_ids).toEqual([target]);
     expect(second.result.artifacts.final).not.toBe(firstFinal);
   });

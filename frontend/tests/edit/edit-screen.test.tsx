@@ -88,13 +88,13 @@ function openComposer(api = createMockEditApi(view), children?: ReactNode, langu
   );
 }
 
-async function startVideo() {
-  const action = await screen.findByRole('button', { name: '영상 만들기' });
+async function startVideo(label = '영상 만들기') {
+  const action = await screen.findByRole('button', { name: label });
   await waitFor(() => expect((action as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(action);
   fireEvent.click(
     within(screen.getByRole('dialog', { name: '장면 확인' })).getByRole('button', {
-      name: '영상 만들기',
+      name: label,
     }),
   );
 }
@@ -106,6 +106,43 @@ test('test_10a_the_scene_check_names_the_scenes_that_have_no_picture', async () 
   fireEvent.click(action);
   const dialog = screen.getByRole('dialog', { name: '장면 확인' });
   expect(within(dialog).getByText('그림이 없는 장면 2개(장면 2, 3)는 만드는 동안 그려요.')).toBeTruthy();
+});
+
+test('test_fx21_the_scene_check_marks_the_scenes_without_a_picture_in_the_list', async () => {
+  wrap(<EditActions />);
+  const action = await screen.findByRole('button', { name: '영상 만들기' });
+  await waitFor(() => expect((action as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(action);
+  const rows = within(screen.getByRole('dialog', { name: '장면 확인' })).getAllByRole('listitem');
+  expect(rows.map((row) => row.textContent?.includes('그림 없음'))).toEqual([false, true, true]);
+});
+
+test('test_fx21_the_scene_check_tells_how_long_making_takes_before_it_starts', async () => {
+  const first = makeView();
+  first.build.estimated_ms = 60_000;
+  wrap(<EditActions />, createMockEditApi(first));
+  const action = await screen.findByRole('button', { name: '영상 만들기' });
+  await waitFor(() => expect((action as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(action);
+  const dialog = screen.getByRole('dialog', { name: '장면 확인' });
+  expect(within(dialog).getByText('만드는 데 약 4분 걸려요.')).toBeTruthy();
+  expect(within(dialog).getByRole('button', { name: '영상 만들기' })).toBeTruthy();
+});
+
+test('test_fx21_a_remake_is_named_for_what_it_redoes_and_uses_the_remake_estimate', async () => {
+  const made = makeView();
+  made.build.estimated_ms = 60_000;
+  const [firstId] = made.video.scene_order;
+  made.build.scenes[firstId].clip = { ...made.build.scenes[firstId].clip, state: 'fresh' };
+  wrap(<EditActions />, createMockEditApi(made));
+  const action = await screen.findByRole('button', { name: '바뀐 장면 다시 만들기' });
+  expect(screen.queryByRole('button', { name: '영상 만들기' })).toBeNull();
+  await waitFor(() => expect((action as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(action);
+  const dialog = screen.getByRole('dialog', { name: '장면 확인' });
+  expect(within(dialog).getByText('바뀐 장면 2개만 다시 만들어요. 나머지는 그대로 두어요.')).toBeTruthy();
+  expect(within(dialog).getByText('만드는 데 약 3분 걸려요.')).toBeTruthy();
+  expect(within(dialog).getByRole('button', { name: '바뀐 장면 다시 만들기' })).toBeTruthy();
 });
 
 test('test_10a_the_edit_screen_lists_the_scene_cards', async () => {
@@ -505,7 +542,7 @@ test('test_fx13_a_one_scene_remake_counts_only_that_scene_in_the_chip_and_window
     return progress();
   };
   wrap(<EditActions />, api);
-  await startVideo();
+  await startVideo('바뀐 장면 다시 만들기');
   const dialog = await screen.findByRole('dialog', { name: '영상을 만들고 있어요' });
   expect(within(dialog).getByText('0/1')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '확인 후 생성' }));
