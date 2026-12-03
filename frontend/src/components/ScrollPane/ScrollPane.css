@@ -83,6 +83,11 @@
   height: var(--scroll-pane-reserve, 0px);
 }
 
+/* The viewport reaches past the pane by the room, so the dock starts below that reach. */
+.scroll-pane--focus-room > .scroll-pane__jump {
+  margin-top: var(--focus-ring-room);
+}
+
 /* The grey fill keeps the control visible when it floats over the content. */
 .scroll-pane__jump-button {
   position: absolute;
