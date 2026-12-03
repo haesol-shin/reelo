@@ -184,13 +184,21 @@ def test_5_preview_reports_progress_once_per_scene(harness: Harness) -> None:
     ]
 
 
-def test_5_generate_reports_progress_once_per_scene(harness: Harness) -> None:
+def test_5_generate_reports_progress_once_per_scene_in_each_counted_stage(
+    harness: Harness,
+) -> None:
     _, ctx = _run(harness, JobKind.generate)
 
     total = len(harness.video.scene_order)
-    assert [(done, size) for done, size, _ in ctx.progress_calls] == [
-        (done, total) for done in range(1, total + 1)
-    ]
+    per_scene = [(done, total) for done in range(1, total + 1)]
+    for stage in (Stage.tts, Stage.align, Stage.still, Stage.clip):
+        reported = [
+            (done, size)
+            for (done, size, _), at in zip(ctx.progress_calls, ctx.progress_stages)
+            if at is stage
+        ]
+        assert reported == per_scene, stage
+    assert set(ctx.progress_stages) == {Stage.tts, Stage.align, Stage.still, Stage.clip}
 
 
 def test_2_preview_rejects_scene_data_outside_the_missing_visuals(

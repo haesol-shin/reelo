@@ -104,5 +104,6 @@
   "stage.menu": "Open a step",
   "stage.script": "Script",
   "title.menu": "Video menu",
-  "title.open": "Open the video menu"
+  "title.open": "Open the video menu",
+  "wait.elapsed": "{count} s"
 }

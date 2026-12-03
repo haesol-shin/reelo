@@ -104,5 +104,6 @@
   "stage.menu": "단계 열기",
   "stage.script": "대본",
   "title.menu": "영상 메뉴",
-  "title.open": "영상 메뉴 열기"
+  "title.open": "영상 메뉴 열기",
+  "wait.elapsed": "{count}초째"
 }

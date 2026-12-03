@@ -4,6 +4,7 @@ import { Button } from '@/components/Button/Button';
 import { Notice } from '@/components/Notice/Notice';
 import type { VideoView } from '@/shared/api/client';
 import { useLocale } from '@/shared/lib/i18n/locale';
+import { WaitStatus } from '@/shared/lib/wait-status';
 
 import type { PrecheckReport } from './api';
 import { sceneNumberOf } from './model';
@@ -83,9 +84,7 @@ export function PrecheckPanel({
       {confirmed ? prepareNotice : null}
       {!confirmed ? <Notice>{t('export.start.blocked')}</Notice> : null}
       {confirmed && status === 'running' ? (
-        <p role="status" className="export-muted">
-          {t('export.precheck.running')}
-        </p>
+        <WaitStatus>{t('export.precheck.running')}</WaitStatus>
       ) : null}
       {confirmed && status === 'failed' ? (
         <Notice tone="error">{t('export.precheck.failed')}</Notice>

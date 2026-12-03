@@ -134,6 +134,16 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
                 label={finished ? t('edit.status.progressDone') : t('edit.status.progressTitle')}
                 valueText={`${done}/${total}`}
               />
+              {edit.progress.stage === null ? null : (
+                <p
+                  data-slot="progress-stage"
+                  className="mt-3 text-[length:var(--font-size-body)] leading-[var(--line-height-body)] text-[var(--text-strong)]"
+                >
+                  {edit.progress.stage.counts === null
+                    ? t(`edit.status.stage.${edit.progress.stage.name}`)
+                    : t('edit.status.stageCount', { stage: t(`edit.status.stage.${edit.progress.stage.name}`), ...edit.progress.stage.counts })}
+                </p>
+              )}
               {etaText === null ? null : (
                 <p
                   data-slot="progress-eta"
