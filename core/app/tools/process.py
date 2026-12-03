@@ -26,6 +26,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.console import creation_flags
 from app.ports import CancelToken
 
 ALLOWED_ENV = frozenset(
@@ -393,7 +394,9 @@ class _JobObject:
 def _start_windows_process(
     command: list[str], kwargs: dict[str, object], limit: int | None
 ) -> tuple[subprocess.Popen[bytes], _JobObject, None]:
-    kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED
+    kwargs["creationflags"] = creation_flags(
+        subprocess.CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED
+    )
     job = _JobObject(memory_limit_bytes=limit)
     try:
         process = subprocess.Popen(command, **kwargs)  # type: ignore[arg-type]

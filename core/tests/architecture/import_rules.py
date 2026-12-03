@@ -20,6 +20,7 @@ APPROVED_TOP_LEVEL = frozenset(
         "bootstrap",
         "caption_layout",
         "catalog",
+        "console",
         "jobs",
         "llm",
         "main",

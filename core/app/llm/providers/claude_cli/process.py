@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.console import creation_flags
 from app.ports import CancelToken
 
 # Characters cmd.exe reads as syntax even when a program name or value looks plain.
@@ -209,7 +210,9 @@ def _start(
     }
     job = None
     if sys.platform == "win32":
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+        kwargs["creationflags"] = creation_flags(
+            subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+        )
     else:
         kwargs["start_new_session"] = True
     if sys.platform == "win32":
