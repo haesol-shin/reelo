@@ -161,7 +161,7 @@ export function MyVideosPanel({ openProjectId = null, onClose, onNewVideo, onOpe
         ) : projects.items.length === 0 ? (
           <EmptyState className="my-videos__empty" title={null}>{t('shell.myVideos.empty')}</EmptyState>
         ) : (
-          <ScrollPane label={t('shell.myVideos.projects')} jumpLabel={t('shell.scroll.jump')}>
+          <ScrollPane label={t('shell.myVideos.projects')} jumpLabel={t('shell.scroll.jump')} className="scroll-pane--focus-room">
             <ul className="my-videos__rows">
               {projects.items.map((project) => (
                 <li key={project.id} className="my-videos__item">
