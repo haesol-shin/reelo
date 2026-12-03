@@ -6,7 +6,7 @@ import { useLocale } from '@/shared/lib/i18n/locale';
 import { cn } from '@/shared/lib/utils';
 import { WaitStatus } from '@/shared/lib/wait-status';
 
-import { useEdit } from './edit-context';
+import { RESUMED_CHAT_ID, useEdit } from './edit-context';
 import { sceneNumber } from './model';
 
 /**
@@ -115,6 +115,9 @@ export function EditChatHistory({ lead }: { lead?: ReactNode }) {
           <ChatAppLine key={message.id}>{content}</ChatAppLine>
         );
       })}
+      {edit.activeChatMessageId === RESUMED_CHAT_ID ? (
+        <ChatAppLine><WaitStatus>{t('shell.conversation.requestWaiting')}</WaitStatus></ChatAppLine>
+      ) : null}
     </ChatLog>
   );
 }

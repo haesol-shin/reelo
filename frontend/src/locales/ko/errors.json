@@ -1,6 +1,6 @@
 {
   "error.revision_conflict": "다른 곳에서 먼저 바뀌었어요. 새 내용을 불러왔어요.",
-  "error.unauthenticated": "연결이 끊겼어요. 연결 코드로 다시 열어 주세요.",
+  "error.unauthenticated": "연결이 끊겼어요. 앱을 바로가기로 다시 열어 주세요.",
   "error.forbidden_origin": "이 화면에서 연 요청만 받을 수 있어요.",
   "error.forbidden_host": "이 주소로는 연결할 수 없어요.",
   "error.rate_limited": "잠시 뒤에 다시 해 주세요.",

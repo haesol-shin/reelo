@@ -1028,3 +1028,45 @@ function EditActionsWith({ onShowResult }: { onShowResult: () => void }) {
     </>
   );
 }
+
+test('test_fx26_a_chat_request_sent_before_a_reload_keeps_its_wait_sign_and_its_result', async () => {
+  const api = createMockEditApi(view);
+  const job = await api.sendMessage(view.video.id, {
+    base_revision: view.video.revision,
+    text: '이 장면을 더 짧게',
+    target: { scene_id: null, pointer: null },
+  });
+  const originalLoad = api.load.bind(api);
+  api.load = async (videoId) => {
+    const loaded = await originalLoad(videoId);
+    loaded.open_jobs = [job.id];
+    return loaded;
+  };
+  openComposer(api);
+  expect(await screen.findByText('요청을 반영하는 중이에요.')).toBeTruthy();
+  expect(await screen.findByText(
+    '이 장면에서는 대사 글, 말투, 배경, 표정, 위치를 바꿀 수 있어요. 예: 「대사를 더 짧게 줄여줘」',
+    {},
+    { timeout: 3000 },
+  )).toBeTruthy();
+  expect(screen.queryByText('요청을 반영하는 중이에요.')).toBeNull();
+});
+
+test('test_fx26_a_chat_request_that_cannot_be_picked_up_says_it_stopped', async () => {
+  const api = createMockEditApi(view);
+  const job = await api.sendMessage(view.video.id, {
+    base_revision: view.video.revision,
+    text: '이 장면을 더 짧게',
+    target: { scene_id: null, pointer: null },
+  });
+  const originalLoad = api.load.bind(api);
+  api.load = async (videoId) => {
+    const loaded = await originalLoad(videoId);
+    loaded.open_jobs = [job.id];
+    return loaded;
+  };
+  api.readJob = async () => ({ ...job, state: 'failed' });
+  openComposer(api);
+  expect(await screen.findByText('요청이 중단됐어요. 다시 보내 주세요.')).toBeTruthy();
+  expect(screen.queryByText('요청을 반영하는 중이에요.')).toBeNull();
+});

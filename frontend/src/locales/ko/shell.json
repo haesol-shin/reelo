@@ -94,7 +94,7 @@
   "reorder.pickedUp": "{total}개 중 {position}번째 항목을 잡았어요.",
   "scroll.jump": "맨 아래로 가기",
   "session.connecting": "연결하는 중이에요.",
-  "session.missing": "컴퓨터 화면에 보이는 연결 코드로 다시 열어 주세요.",
+  "session.missing": "앱을 바로가기로 다시 열어 주세요.",
   "stage.composerPlaceholder": "고칠 점을 적어 주세요",
   "stage.concept": "컨셉",
   "stage.current": "지금 단계",

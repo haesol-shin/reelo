@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
+import unicodedata
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, Header, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -493,6 +496,23 @@ def get_metrics(request: Request, vid: str) -> Metrics:
     )
 
 
+_WINDOWS_FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
+_WINDOWS_RESERVED = re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])$", re.IGNORECASE)
+_DOWNLOAD_NAME_LIMIT = 60
+
+
+def download_filename(title: str, vid: str, suffix: str) -> tuple[str, str]:
+    """Return the UTF-8 name and the ASCII fallback for a saved file."""
+    stem = _WINDOWS_FORBIDDEN.sub(" ", unicodedata.normalize("NFC", title))
+    stem = " ".join(stem.split())[:_DOWNLOAD_NAME_LIMIT].strip(" .")
+    if not stem or _WINDOWS_RESERVED.match(stem.split(".")[0]):
+        stem = vid
+    ascii_stem = stem.encode("ascii", "ignore").decode().strip(" .")
+    if not ascii_stem or _WINDOWS_RESERVED.match(ascii_stem.split(".")[0]):
+        ascii_stem = vid
+    return f"{stem}{suffix}", f"{ascii_stem}{suffix}"
+
+
 @router.get(
     "/videos/{vid}/download/{kind}",
     operation_id="downloadVideo",
@@ -502,4 +522,7 @@ def download_video(request: Request, vid: str, kind: str) -> FileResponse:
     app = runtime(request)
     video = app.project_store.get_video(vid)
     path = app.artifact_store.download_path(video.owner_id, vid, kind)
-    return FileResponse(path, filename=f"{vid}{path.suffix}")
+    title = app.project_store.get_project(video.project_id).title
+    name, fallback = download_filename(title, vid, path.suffix)
+    disposition = f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(name, safe='')}"
+    return FileResponse(path, headers={"Content-Disposition": disposition})
