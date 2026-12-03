@@ -124,7 +124,12 @@ function measurePills(): PillRow[] {
       }
       for (const solid of el.querySelectorAll('.tag__dot, .spinner')) {
         const solidBox = solid.getBoundingClientRect();
-        if (solidBox.width > 0) marks.push({ kind: 'icon', left: solidBox.left, right: solidBox.right });
+        if (solidBox.width === 0) continue;
+        // The spinner turns even under reduced motion, and a turned square has a wider
+        // bounding box. Its layout width around the same centre is the mark.
+        const width = solid instanceof HTMLElement ? solid.offsetWidth : solidBox.width;
+        const centre = (solidBox.left + solidBox.right) / 2;
+        marks.push({ kind: 'icon', left: centre - width / 2, right: centre + width / 2 });
       }
       // An icon alone is centered by its box (a play triangle is not centered by ink); text alone has two sides.
       if (marks.length === 0 || (marks.length === 1 && marks[0].kind === 'icon')) continue;
