@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from app.runtime.fsutil import fsync_dir, raise_disk_full
+from app.runtime.fsutil import fsync_dir, raise_disk_full, replace_file
 
 JOURNAL_NAME = "installed.json"
 
@@ -48,7 +48,7 @@ def write(root: Path, records: dict[str, dict[str, Any]]) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(scratch, path)
+        replace_file(scratch, path)
     except OSError as error:
         scratch.unlink(missing_ok=True)
         raise_disk_full(error)

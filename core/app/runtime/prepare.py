@@ -188,7 +188,7 @@ def write_package_record(
             handle.write(json.dumps(records, indent=2, sort_keys=True) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(scratch, path)
+        fsutil.replace_file(scratch, path)
     except OSError as error:
         scratch.unlink(missing_ok=True)
         fsutil.raise_disk_full(error)
