@@ -33,6 +33,13 @@ test('test_16_an_unknown_key_stays_visible', () => {
   expect(translate('ko', 'shell.does.not.exist')).toBe('shell.does.not.exist');
 });
 
+test.each([
+  ['ko', '알 수 없는 문제가 생겼어요.'],
+  ['en', 'An unknown problem happened.'],
+] as const)('test_16_an_unknown_server_error_stays_in_the_%s_language', (language, fallback) => {
+  expect(translate(language, 'errors.error.new_code')).toBe(fallback);
+});
+
 test('test_16_a_value_is_filled_into_the_sentence', () => {
   expect(translate('ko', 'shell.first.cardChip', { label: '딱 3가지만' })).toBe('카드: 딱 3가지만');
 });
