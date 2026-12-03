@@ -138,7 +138,7 @@ export function PrecheckPanel({
       )}
       <Notice tone="warning">{t('export.precheck.noGuarantee')}</Notice>
       {startError === 'failed' ? <Notice tone="error">{t('export.start.failed')}</Notice> : null}
-      {startError === 'not-retryable' ? <Notice tone="error">{t('export.generation.notRetryable')}</Notice> : null}
+      {startError === 'not-retryable' ? <Notice tone="error">{t('errors.error.job_not_retryable')}</Notice> : null}
     </section>
   );
 }

@@ -177,8 +177,18 @@ export function ExportScreen({
       const failed = job.state === 'failed';
       const stage = job.error?.stage ?? job.progress.stage;
       const label = stage === null ? undefined : GENERATION_STAGES[stage];
-      const canRetry = job.attempt < job.max_attempts && (!failed || job.error?.retryable === true)
-        && submission !== 'not-retryable';
+      const retryBlock = job.attempt >= job.max_attempts ? 'retryLimit'
+        : submission === 'not-retryable' ? 'retryRefused'
+        : failed && job.error?.retryable !== true ? 'retryNeedsChange'
+        : null;
+      const explanation = [
+        failed ? t(`errors.job.${job.error?.code ?? 'unknown'}`) : null,
+        job.error?.code === 'disk_full' ? t('export.generation.freeSpace') : null,
+        retryBlock !== null ? t(`export.generation.${retryBlock}`)
+          : submission === 'failed' ? t('export.start.failed')
+          : failed ? t('export.generation.tryAgain') : null,
+        label === undefined ? null : t('export.generation.stage', { stage: t(`export.generation.${label}`) }),
+      ].filter(Boolean).join(' ');
       return (
         <EmptyState
           tone={failed ? 'error' : 'neutral'}
@@ -186,7 +196,7 @@ export function ExportScreen({
           actions={
             <>
               <Button variant="secondary" onClick={onEdit}>{t('export.toEdit')}</Button>
-              {canRetry ? (
+              {retryBlock === null ? (
                 <Button disabled={submission === 'starting'} onClick={() => void submit(() => onRetryGeneration(job))}>
                   {t('export.generation.retry')}
                 </Button>
@@ -194,9 +204,7 @@ export function ExportScreen({
             </>
           }
         >
-          {label === undefined ? null : t('export.generation.stage', { stage: t(`export.generation.${label}`) })}
-          {submission === 'not-retryable' ? ` ${t('export.generation.notRetryable')}` : null}
-          {submission === 'failed' ? ` ${t('export.start.failed')}` : null}
+          {explanation}
         </EmptyState>
       );
     }

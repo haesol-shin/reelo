@@ -70,6 +70,12 @@ function EditStart({ videoId, edit, onDone, onProblem }: {
     if (settled.current || state.videoId !== videoId) return;
     const { phase, precheck, view } = state;
     if (phase === 'loading') return;
+    if (phase === 'incomplete' && view !== null) {
+      // This is a new confirmation in edit, not a retry of the retained job.
+      settled.current = true;
+      edit.generateVideo(view.video.revision).then((started) => (started ? onDone() : onProblem()), onProblem);
+      return;
+    }
     if (phase !== 'idle' || view === null) {
       settled.current = true;
       onProblem();

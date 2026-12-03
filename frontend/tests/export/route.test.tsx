@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { ExportRoute } from '@/app/routes/export';
@@ -186,9 +186,51 @@ test('test_27_retry_uses_the_retained_job_and_can_finish_before_the_stage_change
       </EditProvider>
     </LocaleProvider>,
   );
-  expect(await screen.findByText('멈춘 부분: 자막')).toBeTruthy();
+  expect(await screen.findByText(/멈춘 부분: 자막/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '실패한 부분 다시 시도' }));
   expect(await screen.findByRole('dialog', { name: '영상을 다 만들었어요' })).toBeTruthy();
   expect(http.count('POST', retryPath)).toBe(1);
   expect(http.count('POST', `/api/v1/videos/${view.video.id}/generate`)).toBe(0);
+});
+
+test('test_27_confirming_in_edit_starts_a_new_job_after_retry_attempts_are_used', async () => {
+  const view = unbuiltView();
+  view.video.id = DRAFT_VIDEO;
+  const stopped = { ...job('generate', 'failed'), video_id: DRAFT_VIDEO };
+  stopped.attempt = stopped.max_attempts;
+  stopped.error = { stage: 'clip', scene_id: null, code: 'disk_full', retryable: false, detail: {} };
+  const next = { ...job('generate', 'queued'), video_id: DRAFT_VIDEO };
+  configureExport(stubApi({
+    loadVideo: async () => view,
+    jobs: async () => [stopped],
+  }));
+  const makePath = `${DRAFT_VIDEO_PATH}/generate`;
+  const http = await renderApp({
+    ...shellRoutes(),
+    [`GET ${DRAFT_VIDEO_PATH}`]: () => ({ status: 200, body: view }),
+    [`POST ${makePath}`]: () => ({ status: 202, body: next }),
+    [`GET /api/v1/jobs/${next.id}`]: () => ({ status: 200, body: next }),
+  });
+  sendSentence('커피를 고르는 세 가지 기준');
+  await screen.findByRole('heading', { name: '컨셉' });
+  fireEvent.click(screen.getByRole('button', { name: '단계 열기' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '내보내기' }));
+  await screen.findByText(/다시 시도할 수 있는 횟수를 다 썼어요/);
+  expect(http.count('POST', makePath)).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: '편집으로' }));
+  const start = await screen.findByRole('button', { name: '영상 만들기' });
+  await waitFor(() => {
+    expect(start.getAttribute('aria-busy')).toBeNull();
+    expect((start as HTMLButtonElement).disabled).toBe(false);
+  });
+  fireEvent.click(start);
+  const confirm = await screen.findByRole('dialog', { name: '장면 확인' });
+  const make = within(confirm).getByRole('button', { name: '영상 만들기' });
+  await waitFor(() => expect((make as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(make);
+
+  await waitFor(() => expect(http.count('POST', makePath)).toBe(1));
+  expect(http.calls.find((call) => call.path === makePath)?.body)
+    .toEqual({ base_revision: stopped.base_revision });
+  expect(http.count('POST', `/api/v1/jobs/${stopped.id}/retry`)).toBe(0);
 });

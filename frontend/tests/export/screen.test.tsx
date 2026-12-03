@@ -199,14 +199,33 @@ test('test_29_partial_mp4_does_not_open_the_result_until_the_same_job_finishes_a
 
 test('test_27_a_failed_generate_names_the_step_and_retries_that_job', async () => {
   const failed = job('generate', 'failed');
-  failed.error = { stage: 'clip', scene_id: null, code: 'internal', retryable: true, detail: {} };
+  failed.error = { stage: 'clip', scene_id: null, code: 'disk_full', retryable: true, detail: {} };
   const retry = vi.fn(async () => true);
   renderExport(builtView(), stubApi({ jobs: async () => [failed] }), { onRetryGeneration: retry });
 
-  expect(await screen.findByText('멈춘 부분: 장면 만들기')).toBeTruthy();
+  const failure = await screen.findByRole('alert');
+  expect(failure.textContent).toContain('파일을 저장할 공간이 부족해요.');
+  expect(failure.textContent).toContain('저장 공간을 비워 주세요.');
+  expect(failure.textContent).toContain('실패한 부분을 다시 시도해 주세요.');
+  expect(failure.textContent).toContain('멈춘 부분: 장면 만들기');
   expect((screen.getByRole('button', { name: 'mp4 내려받기' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '실패한 부분 다시 시도' }));
   expect(retry).toHaveBeenCalledWith(failed);
+});
+
+test.each([
+  ['font_missing_glyph', 1, '고른 글꼴로 표시할 수 없는 글자가 있어요.', '같은 상태로는 다시 시도할 수 없어요.'],
+  ['disk_full', 3, '파일을 저장할 공간이 부족해요.', '다시 시도할 수 있는 횟수를 다 썼어요.'],
+] as const)('test_27_a_%s_failure_explains_why_attempt_%d_cannot_be_retried', async (code, attempt, cause, reason) => {
+  const failed = job('generate', 'failed');
+  failed.attempt = attempt;
+  failed.error = { stage: 'clip', scene_id: null, code, retryable: false, detail: {} };
+  renderExport(unbuiltView(), stubApi({ jobs: async () => [failed] }));
+
+  const failure = await screen.findByRole('alert');
+  expect(failure.textContent).toContain(cause);
+  expect(failure.textContent).toContain(reason);
+  expect(within(failure).queryByRole('button', { name: '실패한 부분 다시 시도' })).toBeNull();
 });
 
 test('test_10a_the_result_card_opens_only_after_the_video_is_made', async () => {

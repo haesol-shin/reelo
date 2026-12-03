@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import json
 import os
 import shutil
@@ -12,7 +14,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -271,6 +273,124 @@ def test_launcher_shows_the_pairing_url_on_the_terminal_when_no_browser_opens(
     harness.finish(thread)
 
 
+@pytest.mark.parametrize("no_browser, stopped", [(False, False), (True, False), (False, True)])
+def test_launcher_publishes_a_pairing_address_when_the_server_starts_late(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_browser: bool, stopped: bool,
+) -> None:
+    harness = Harness(tmp_path)
+    shown: list[str] = []
+    parts = harness.parts(notify=shown.append, terminal=lambda _url: False)
+    settings = parts.load_settings(12345)
+    pairing: list[str] = []
+    record_path = harness.data / instance.RECORD_NAME
+    address = "http://127.0.0.1:12345/"
+    late_notice = (
+        "앱 시작이 늦어 브라우저를 자동으로 열지 못했어요. "
+        f"준비되면 연결 주소를 다시 알려 드려요.\n{address}"
+    )
+
+    def wait_for_start(origin: str, timeout: float | None, stop: threading.Event) -> bool:
+        assert origin == address.rstrip("/")
+        if timeout == launcher_module.START_TIMEOUT_S:
+            if stopped:
+                stop.set()
+            return False
+        assert timeout is None
+        assert shown == ([] if no_browser else [late_notice])
+        assert instance.read_record(record_path) is None
+        pairing.append(f"{address}#pair={CODE}")
+        return True
+
+    monkeypatch.setattr(launcher_module, "_wait_health", wait_for_start)
+    with monkeypatch.context() as shortcut:
+        shortcut.setattr(launcher_module.sys, "stderr", None)
+        shortcut.setattr(launcher_module.sys, "platform", "win32")
+        launcher_module._after_start(
+            settings, None, pairing, record_path,
+            launcher_module.parse_args(["--no-browser"] if no_browser else []), parts, harness.stop,
+        )
+    assert harness.opened == []
+    if stopped:
+        assert instance.read_record(record_path) is None
+    else:
+        record = instance.read_record(record_path)
+        assert record is not None and record["url"] == address
+    assert shown == ([] if no_browser or stopped else [
+        late_notice,
+        f"앱을 시작했어요. 브라우저에서 이 주소를 열어 주세요.\n{address}#pair={CODE}",
+    ])
+
+
+@pytest.mark.parametrize(
+    "bind_host, origin",
+    [
+        ("192.0.2.42", "http://192.0.2.42:12345"),
+        ("2001:db8::42", "http://[2001:db8::42]:12345"),
+        ("::", "http://[::1]:12345"),
+        ("0.0.0.0", "http://127.0.0.1:12345"),
+    ],
+)
+def test_launcher_probes_and_shows_the_bound_interface(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bind_host: str, origin: str,
+) -> None:
+    harness = Harness(tmp_path)
+    shown: list[str] = []
+    health_urls: list[str] = []
+    parts = harness.parts(
+        opener=lambda url: harness.opened.append(url) or False, notify=shown.append,
+    )
+    settings = parts.load_settings(12345)
+    settings.bind_host = bind_host
+    settings.lan = True
+
+    @contextlib.contextmanager
+    def health(url: str, timeout: float) -> Iterator[SimpleNamespace]:
+        health_urls.append(url)
+        yield SimpleNamespace(status=200)
+
+    monkeypatch.setattr(
+        launcher_module.urllib.request, "build_opener", lambda *_: SimpleNamespace(open=health),
+    )
+    record_path = harness.data / instance.RECORD_NAME
+    pair_url = f"{origin}/#pair={CODE}"
+    launcher_module._after_start(
+        settings, None, [pair_url], record_path,
+        launcher_module.parse_args([]), parts, harness.stop,
+    )
+    record = instance.read_record(record_path)
+    assert record is not None and record["url"] == f"{origin}/"
+    assert health_urls == [f"{origin}/api/v1/health"]
+    assert harness.opened == harness.terminal == [pair_url]
+    assert shown == [
+        f"브라우저를 열지 못했어요. 브라우저에서 이 주소를 열어 주세요.\n{origin}/"
+    ]
+
+
+def test_launcher_offers_the_pairing_address_when_the_windows_shortcut_cannot_open_a_browser(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    harness = Harness(tmp_path)
+    shown: list[str] = []
+    parts = harness.parts(
+        opener=lambda _url: False, terminal=lambda _url: False, notify=shown.append
+    )
+    settings = parts.load_settings(12345)
+    monkeypatch.setattr(launcher_module, "_wait_health", lambda *_args: True)
+    with monkeypatch.context() as shortcut:
+        shortcut.setattr(launcher_module.sys, "stderr", None)
+        shortcut.setattr(launcher_module.sys, "platform", "win32")
+        launcher_module._after_start(
+            settings, None, [f"http://127.0.0.1:12345/#pair={CODE}"],
+            harness.data / instance.RECORD_NAME,
+            launcher_module.parse_args([]), parts, harness.stop,
+        )
+    assert shown == [
+        "브라우저를 열지 못했어요. "
+        "브라우저에서 이 주소를 열어 주세요.\n"
+        f"http://127.0.0.1:12345/#pair={CODE}"
+    ]
+
+
 def test_launcher_no_browser_flag_never_calls_the_opener(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
     thread = harness.start(None, "--no-browser")
@@ -357,7 +477,7 @@ def test_launcher_reports_a_server_that_did_not_start(
         environ=harness.env_with_runtime(),
     )
     assert code == 1
-    assert "did not start" in capsys.readouterr().err
+    assert "앱을 시작하지 못했어요." in capsys.readouterr().err
 
 
 def test_launcher_reports_an_app_whose_startup_fails_instead_of_exiting_silently(
@@ -375,7 +495,7 @@ def test_launcher_reports_an_app_whose_startup_fails_instead_of_exiting_silently
     )
     code = run(harness.root, parts, argv=[], environ=harness.env_with_runtime())
     assert code == 1
-    assert "did not start" in capsys.readouterr().err
+    assert "앱을 시작하지 못했어요." in capsys.readouterr().err
     assert "startup refused" in (harness.data / "log" / "launcher.log").read_text("utf-8")
 
 
@@ -445,18 +565,23 @@ def test_launcher_cli_guidance_reaches_the_log_and_the_notice_hook_without_a_con
 def test_launcher_without_a_console_shows_a_message_box_on_windows_and_never_fails_elsewhere(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    boxes: list[str] = []
+    boxes: list[tuple[str, str]] = []
+    shown = threading.Event()
+
+    def message_box(_owner: int, message: str, title: str, _flags: int) -> None:
+        boxes.append((title, message))
+        shown.set()
+
+    user32 = SimpleNamespace(MessageBoxW=message_box)
     monkeypatch.setattr(launcher_module.sys, "stderr", None)
-    monkeypatch.setattr(launcher_module, "_message_box", boxes.append)
+    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(user32=user32), raising=False)
     monkeypatch.setattr(launcher_module.sys, "platform", "linux")
     launcher_module._say("quiet")
     assert boxes == []
     monkeypatch.setattr(launcher_module.sys, "platform", "win32")
-    launcher_module._say("visible")
-    deadline = time.monotonic() + 5
-    while not boxes and time.monotonic() < deadline:
-        time.sleep(0.02)
-    assert boxes == ["visible"]
+    launcher_module._say("앱을 시작하는 중이에요.")
+    assert shown.wait(5)
+    assert boxes == [("앱 시작 안내", "앱을 시작하는 중이에요.")]
 
 
 def test_launcher_distribution_selects_the_effective_profile_providers(tmp_path: Path) -> None:

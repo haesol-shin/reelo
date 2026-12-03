@@ -16,7 +16,7 @@ function readEntries(value: unknown): Entries {
   if (typeof value !== 'object' || value === null) {
     return {};
   }
-  const entries: Entries = {};
+  const entries: Entries = Object.create(null) as Entries;
   for (const [key, text] of Object.entries(value as Record<string, unknown>)) {
     if (typeof text === 'string') {
       entries[key] = text;
@@ -48,9 +48,8 @@ function interpolate(text: string, vars: Record<string, string | number>): strin
 }
 
 /**
- * Looks a key up in `<language>/<namespace>.json`. A key nothing defines stays
- * visible as itself, and Korean answers before the key, so a missing English
- * entry never blank out a screen.
+ * Missing error text uses the active language's general error message.
+ * Other namespaces still fall back to Korean, then to the key itself.
  */
 export function translate(
   language: Language,
@@ -63,10 +62,10 @@ export function translate(
   }
   const namespace = key.slice(0, dot);
   const entryKey = key.slice(dot + 1);
-  const text =
-    catalog[language][namespace]?.[entryKey] ??
-    catalog.ko[namespace]?.[entryKey] ??
-    key;
+  const entries = catalog[language][namespace];
+  const text = namespace === 'errors'
+    ? entries[entryKey]?.trim() || entries['error.unknown']
+    : entries?.[entryKey] ?? catalog.ko[namespace]?.[entryKey] ?? key;
   return vars === undefined ? text : interpolate(text, vars);
 }
 

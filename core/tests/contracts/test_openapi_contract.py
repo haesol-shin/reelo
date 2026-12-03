@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator
 
+from app.schemas.api import ApiErrorCode
+from app.schemas.job import JobErrorCode
 from tests.conftest import load_json
 
 API = Path(__file__).resolve().parents[3] / "fixtures" / "api"
@@ -98,6 +101,16 @@ def test_problem_responses_are_documented(client) -> None:  # type: ignore[no-un
     for code in ("422", "500", "501"):
         content = operation["responses"][code]["content"]["application/problem+json"]
         assert content["schema"]["$ref"].endswith("/Problem"), code
+
+
+@pytest.mark.parametrize("language", ["ko", "en"])
+def test_error_codes_have_localized_messages(language: str) -> None:
+    root = Path(__file__).resolve().parents[3]
+    path = root / "frontend" / "src" / "locales" / language / "errors.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    keys = {f"error.{code}" for code in ApiErrorCode} | {f"job.{code}" for code in JobErrorCode}
+    missing = sorted(key for key in keys if not catalog.get(key, "").strip())
+    assert not missing, (language, missing)
 
 
 def test_required_idempotency_headers_are_declared(client) -> None:  # type: ignore[no-untyped-def]

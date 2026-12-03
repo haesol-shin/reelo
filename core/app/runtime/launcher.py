@@ -6,8 +6,8 @@ runs both distributions by configuration. A value already set in the environment
 The entry script outside the app package passes in the settings loader and the app
 factory; this module never imports the composition root.
 
-The pairing URL carries a one-time code in its fragment. It goes only to the local
-browser or the local terminal. It is never logged and never written to a file.
+The pairing URL carries a one-time code in its fragment. It goes only to a local
+browser, terminal or startup dialog. It is never logged and never written to a file.
 """
 
 from __future__ import annotations
@@ -212,7 +212,7 @@ def open_log(root: Path, settings: LaunchSettings) -> logging.Handler:
 def _message_box(message: str) -> None:
     import ctypes
 
-    ctypes.windll.user32.MessageBoxW(0, message, "Startup notice", 0x40)  # type: ignore[attr-defined]
+    ctypes.windll.user32.MessageBoxW(0, message, "앱 시작 안내", 0x40)  # type: ignore[attr-defined]
 
 
 def _say(message: str) -> None:
@@ -220,7 +220,8 @@ def _say(message: str) -> None:
     if sys.stderr is not None:
         print(message, file=sys.stderr, flush=True)
     elif sys.platform == "win32":
-        threading.Thread(target=_message_box, args=(message,), daemon=True).start()
+        # The process may be about to exit; keep the notice alive until it is closed.
+        threading.Thread(target=_message_box, args=(message,), daemon=False).start()
 
 
 def show_on_terminal(url: str) -> bool:
@@ -240,14 +241,15 @@ def show_on_terminal(url: str) -> bool:
     return True
 
 
-def wait_health(port: int, timeout: float, stop: threading.Event) -> bool:
-    """True once the local server answers its health check."""
-    url = f"http://{LOOPBACK}:{port}{HEALTH_PATH}"
+def _wait_health(origin: str, timeout: float | None, stop: threading.Event) -> bool:
+    """Wait for the local server to answer, or for the launcher to stop."""
+    url = f"{origin}{HEALTH_PATH}"
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline and not stop.is_set():
+    deadline = None if timeout is None else time.monotonic() + timeout
+    while not stop.is_set() and (deadline is None or time.monotonic() < deadline):
+        remaining = 5.0 if deadline is None else max(0.0, deadline - time.monotonic())
         try:
-            with opener.open(url, timeout=5.0) as response:
+            with opener.open(url, timeout=min(5.0, remaining)) as response:
                 if response.status == 200:
                     return True
         except (urllib.error.URLError, OSError, ValueError):
@@ -256,11 +258,16 @@ def wait_health(port: int, timeout: float, stop: threading.Event) -> bool:
     return False
 
 
-def browser_url(display_url: str, port: int) -> str:
-    """The same URL with the loopback host, for the browser on this computer."""
-    parts = urlsplit(display_url)
-    fragment = f"#{parts.fragment}" if parts.fragment else ""
-    return f"http://{LOOPBACK}:{port}/{fragment}"
+def _browser_origin(settings: LaunchSettings) -> str:
+    """Use the actual bound interface, or the matching loopback for wildcard binds."""
+    host = settings.bind_host.strip("[]")
+    if host == "::":
+        host = "::1"
+    elif host in ("", "0.0.0.0"):
+        host = LOOPBACK
+    if ":" in host:
+        host = f"[{host}]"
+    return f"http://{host}:{settings.port}"
 
 
 def _hosts(settings: LaunchSettings) -> Collection[str]:
@@ -275,7 +282,7 @@ def _record(settings: LaunchSettings, cli: CliStatus | None) -> dict[str, Any]:
     record: dict[str, Any] = {
         "pid": os.getpid(),
         "port": settings.port,
-        "url": f"http://{LOOPBACK}:{settings.port}/",
+        "url": f"{_browser_origin(settings)}/",
         "profile": settings.profile,
         "deployment": settings.deployment,
         "python": sys.executable,
@@ -344,9 +351,9 @@ def _already_running(record_path: Path, opener: Opener) -> int:
         time.sleep(0.2)
         record = instance.read_record(record_path)
     if record is None or not isinstance(record.get("url"), str):
-        _say("The app is already starting. Wait a moment and try again.")
+        _say("앱을 시작하는 중이에요. 잠시 뒤에 다시 열어 주세요.")
         return 1
-    _say("The app is already running. Opening it in the browser.")
+    _say("앱이 이미 실행 중이에요. 브라우저에서 열어요.")
     with contextlib.suppress(Exception):
         opener(record["url"])
     return 0
@@ -405,7 +412,8 @@ def run(
         apply_distribution(root, dist, env)
         base = parts.load_settings(None)
     except Exception as error:  # noqa: BLE001 - one plain message, no traceback for a user
-        _say(f"The settings could not be read: {type(error).__name__}: {error}")
+        log.error("could not read startup settings: %s", type(error).__name__)
+        parts.notify("앱 설정을 읽지 못했어요. 설정을 확인해 주세요.")
         return 1
     if args.print_config:
         # ASCII-only JSON: a pipe on Windows uses the locale code page, which cannot
@@ -470,12 +478,9 @@ def _run_locked(
         log.info("starting profile=%s port=%s", settings.profile, settings.port)
         if parts.serve(app, sock, settings):
             return 0
-        parts.notify(f"The app did not start. Details are in {LOG_NAME} under the data folder.")
-        return 1
+        log.error("server did not start")
     except Exception as error:  # noqa: BLE001 - the user needs one plain message and a log
         log.exception("launcher failed: %s", type(error).__name__)
-        parts.notify(f"The app could not start ({type(error).__name__}). See {LOG_NAME}.")
-        return 1
     finally:
         stop.set()
         with contextlib.suppress(OSError):
@@ -485,6 +490,8 @@ def _run_locked(
         for name in ("launcher", "app", "uvicorn", "uvicorn.error"):
             logging.getLogger(name).removeHandler(handler)
         handler.close()
+    parts.notify(f"앱을 시작하지 못했어요. 데이터 폴더에서 {LOG_NAME} 파일을 확인해 주세요.")
+    return 1
 
 
 def _after_start(
@@ -496,19 +503,38 @@ def _after_start(
     parts: Parts,
     stop: threading.Event,
 ) -> None:
-    """Wait for the server, publish the status record, then show the pairing URL."""
-    if not wait_health(settings.port, START_TIMEOUT_S, stop):
+    """Publish the ready instance and help the user open it when auto-open fails."""
+    origin = _browser_origin(settings)
+    on_time = _wait_health(origin, START_TIMEOUT_S, stop)
+    if not on_time:
+        if stop.is_set():
+            return
+        if not args.no_browser:
+            parts.notify(
+                "앱 시작이 늦어 브라우저를 자동으로 열지 못했어요. "
+                f"준비되면 연결 주소를 다시 알려 드려요.\n{origin}/"
+            )
+        if not _wait_health(origin, None, stop):
+            return
+    if stop.is_set():
         return
     instance.write_record(record_path, _record(settings, cli))
     if not pairing:
         return
     display = pairing[0]
+    pair_url = f"{origin}/#{urlsplit(display).fragment}"
     opened = False
-    if not args.no_browser:
+    if on_time and not args.no_browser:
         try:
-            opened = bool(parts.opener(browser_url(display, settings.port)))
+            opened = bool(parts.opener(pair_url))
         except Exception:  # noqa: BLE001 - a missing browser is not a failure
-            opened = False
-    if settings.lan or (not opened and not args.no_browser):
-        if not parts.terminal(display):
-            log.warning("no browser or terminal could show the pairing URL")
+            pass
+    manual = not opened and not args.no_browser
+    if (manual or settings.lan) and not parts.terminal(pair_url):
+        log.warning("the terminal could not show the pairing URL")
+    if manual:
+        reason = "브라우저를 열지 못했어요." if on_time else "앱을 시작했어요."
+        # Only the local shortcut dialog may show a pairing code, not redirected stderr.
+        local_dialog = sys.platform == "win32" and sys.stderr is None
+        url = pair_url if local_dialog else f"{origin}/"
+        parts.notify(f"{reason} 브라우저에서 이 주소를 열어 주세요.\n{url}")
