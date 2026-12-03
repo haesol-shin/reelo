@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from collections.abc import Iterator
@@ -13,7 +14,7 @@ import pytest
 from app.bootstrap import held_for_models, refuse_failed_models
 from app.jobs import HEAVY, LIGHT, PREPARE, LocalJobContext
 from app.ports import AppError
-from app.runtime import fsutil
+from app.runtime import fsutil, journal
 from app.runtime.models import prepare_models
 from app.runtime.setup import RuntimeSetup
 from app.schemas.job import Job, JobErrorCode, JobKind, JobState, WaitingOn
@@ -219,12 +220,64 @@ def test_21_a_download_does_not_take_the_heavy_slot(tmp_path: Path, env: Env) ->
         # What `LocalJobs.submit` does for a job that needs a group.
         rig.setup.ensure(rig.setup.needs(reference))
         rig.transport.release.set()
-        assert wait_until(
-            lambda: rig.setup.groups_ready(["transcribe"]), timeout_s=20
-        ), "the download waited for the heavy job"
+        assert wait_until(lambda: rig.setup.groups_ready(["transcribe"]), timeout_s=20), (
+            "the download waited for the heavy job or stopped: "
+            f"{[(job.kind.value, job.state.value, job.error) for job in env.jobs.unfinished()]}"
+        )
         assert rig.state(style) is JobState.running
         heavy_release.set()
         assert wait_until(lambda: rig.state(style) is JobState.succeeded)
+
+
+class _Reader:
+    """A status poll that has the journal open while the download renames a new one over it."""
+
+    def __init__(self, refusals: int) -> None:
+        self.refusals = refusals
+        self.calls = 0
+        self.real = os.replace
+
+    def __call__(self, source: Any, target: Any) -> None:
+        self.calls += 1
+        if self.calls <= self.refusals:
+            raise PermissionError(13, "The process cannot access the file", str(target))
+        self.real(source, target)
+
+
+def test_21_the_journal_write_waits_out_a_reader_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = _Reader(refusals=3)
+    monkeypatch.setattr(os, "replace", reader)
+    monkeypatch.setattr(fsutil.sys, "platform", "win32")
+    monkeypatch.setattr(fsutil, "REPLACE_RETRY_S", 0)
+    journal.write(tmp_path, {"model-asr-small": {"bytes": 1}})
+    assert reader.calls == 4
+    assert journal.read(tmp_path) == {"model-asr-small": {"bytes": 1}}
+
+
+def test_21_a_journal_write_that_stays_refused_raises_after_the_last_try(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = _Reader(refusals=10**6)
+    monkeypatch.setattr(os, "replace", reader)
+    monkeypatch.setattr(fsutil.sys, "platform", "win32")
+    monkeypatch.setattr(fsutil, "REPLACE_RETRY_S", 0)
+    with pytest.raises(PermissionError):
+        journal.write(tmp_path, {})
+    assert reader.calls == fsutil.REPLACE_TRIES
+    assert not (tmp_path / "installed.json.tmp").exists()
+
+
+def test_21_a_refused_rename_off_windows_is_not_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = _Reader(refusals=10**6)
+    monkeypatch.setattr(os, "replace", reader)
+    monkeypatch.setattr(fsutil.sys, "platform", "linux")
+    with pytest.raises(PermissionError):
+        journal.write(tmp_path, {})
+    assert reader.calls == 1
 
 
 def test_21_cancelling_a_held_job_ends_it_in_the_queue(tmp_path: Path, env: Env) -> None:
