@@ -73,13 +73,13 @@ test('a finished video keeps the save actions in the top bar until something cha
   fireEvent.click(within(progress).getByRole('button', { name: '닫기', hidden: true }));
 
   fireEvent.click(screen.getByRole('button', { name: 'edit line' }));
-  const again = await screen.findByRole('button', { name: '영상 만들기' });
+  const again = await screen.findByRole('button', { name: '바뀐 장면 다시 만들기' });
   expect(screen.queryByRole('button', { name: 'mp4 내려받기' })).toBeNull();
 
   // A run after one scene changed makes that scene and says the others were kept.
   await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(again);
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '영상 만들기' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '바뀐 장면 다시 만들기' }));
   fireEvent.click(await screen.findByRole('button', { name: 'start' }));
   await screen.findByRole('button', { name: 'mp4 내려받기' }, { timeout: 10_000 });
   if (screen.queryByRole('dialog', { name: '영상을 다 만들었어요', hidden: true }) === null) {

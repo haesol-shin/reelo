@@ -58,3 +58,20 @@ export function buildEtaText(eta: BuildEta): { key: string; values?: { count: nu
       return { key: 'edit.status.etaMinutes', values: { count: eta.value } };
   }
 }
+
+/** The time a make is expected to take before it starts, from the same estimate the progress window counts down. */
+export function makeTimeEta(input: Omit<BuildEtaInput, 'elapsedMs'>): BuildEta {
+  return buildEta({ ...input, elapsedMs: 0 });
+}
+
+/** The locale key for the make time told before the make, or null without an estimate. */
+export function makeTimeText(eta: BuildEta): { key: string; values: { count: number } } | null {
+  switch (eta.kind) {
+    case 'seconds':
+      return { key: 'edit.confirm.makeTimeSeconds', values: { count: eta.value } };
+    case 'minutes':
+      return { key: 'edit.confirm.makeTimeMinutes', values: { count: eta.value } };
+    default:
+      return null;
+  }
+}

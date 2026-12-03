@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { BUILD_MS_PER_VIDEO_MS, buildEta, buildEtaText, expectedBuildMs } from '@/features/edit/build-eta';
+import { BUILD_MS_PER_VIDEO_MS, buildEta, buildEtaText, expectedBuildMs, makeTimeEta, makeTimeText } from '@/features/edit/build-eta';
 
 const MINUTE = 60_000;
 const first = { estimatedMs: MINUTE, sceneCount: 6, scenesToBuild: 6 };
@@ -46,4 +46,14 @@ test('the text keys match the kind', () => {
   expect(buildEtaText({ kind: 'overdue' })).toEqual({ key: 'edit.status.etaOverdue' });
   expect(buildEtaText({ kind: 'seconds', value: 40 })).toEqual({ key: 'edit.status.etaSeconds', values: { count: 40 } });
   expect(buildEtaText({ kind: 'minutes', value: 3 })).toEqual({ key: 'edit.status.etaMinutes', values: { count: 3 } });
+});
+
+test('test_fx21_the_make_time_told_first_is_the_estimate_the_window_starts_from', () => {
+  expect(makeTimeEta(first)).toEqual(buildEta({ ...first, elapsedMs: 0 }));
+  expect(makeTimeText(makeTimeEta(first))).toEqual({ key: 'edit.confirm.makeTimeMinutes', values: { count: 4 } });
+  expect(makeTimeText(makeTimeEta({ ...first, scenesToBuild: 1, sceneCount: 20 }))).toEqual({
+    key: 'edit.confirm.makeTimeSeconds',
+    values: { count: 20 },
+  });
+  expect(makeTimeText(makeTimeEta({ ...first, estimatedMs: 0 }))).toBeNull();
 });

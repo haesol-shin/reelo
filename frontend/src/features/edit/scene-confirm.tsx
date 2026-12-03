@@ -6,7 +6,8 @@ import { Notice } from '@/components/Notice/Notice';
 import { useLocale } from '@/shared/lib/i18n/locale';
 
 import type { EditValue } from './edit-context';
-import { estimatedSeconds, stillIsReady } from './model';
+import { makeTimeEta, makeTimeText } from './build-eta';
+import { estimatedSeconds, isRemake, scenesToGenerate, stillIsReady } from './model';
 
 /**
  * What the shell says about the voice files before the video starts. Only the
@@ -26,13 +27,22 @@ export function SceneConfirm({
   const { t } = useLocale();
   const missing = edit.scenes.flatMap((scene, index) => (stillIsReady(edit.build, scene.id) ? [] : [index + 1]));
   const voiceNotice = useContext(SceneConfirmNoticeContext);
+  const remake = isRemake(edit.view);
+  const toBuild = scenesToGenerate(edit.view).length;
+  const makeTime = edit.view === null
+    ? null
+    : makeTimeText(makeTimeEta({
+      estimatedMs: edit.view.build.estimated_ms,
+      sceneCount: edit.scenes.length,
+      scenesToBuild: toBuild,
+    }));
 
   return (
     <Dialog
       open
       onOpenChange={onOpenChange}
       title={t('edit.confirm.title')}
-      description={t('edit.confirm.description')}
+      description={remake ? t('edit.confirm.descriptionRemake', { count: toBuild }) : t('edit.confirm.description')}
       label={t('edit.confirm.title')}
       actions={
         <>
@@ -40,7 +50,7 @@ export function SceneConfirm({
             {t('edit.confirm.cancel')}
           </Button>
           <Button disabled={!edit.canStartVideo || edit.busy || edit.entryPreview} onClick={onStart}>
-            {t('edit.confirm.start')}
+            {remake ? t('edit.confirm.restart') : t('edit.confirm.start')}
           </Button>
         </>
       }
@@ -51,6 +61,11 @@ export function SceneConfirm({
         )}
         {voiceNotice}
         {edit.canStartVideo ? null : <Notice>{t('edit.error.notConfirmed')}</Notice>}
+        {makeTime === null ? null : (
+          <p data-slot="scene-confirm-make-time" className="text-[15px] font-bold">
+            {t(makeTime.key, makeTime.values)}
+          </p>
+        )}
         <ol className="flex flex-col gap-1">
           {edit.scenes.map((scene, index) => (
             <li
@@ -61,6 +76,7 @@ export function SceneConfirm({
                 {t('edit.scene.number', { number: index + 1 })} · {scene.beat_label}
               </span>
               <span className="shrink-0 text-[var(--text-muted)]">
+                {missing.includes(index + 1) ? `${t('edit.confirm.noPicture')} · ` : ''}
                 {t('edit.scene.estimated', { seconds: estimatedSeconds(scene) })}
               </span>
             </li>

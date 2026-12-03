@@ -33,6 +33,7 @@ import {
   newLocalId,
   scenesOf,
   totalEstimatedSeconds,
+  scenesToGenerate,
   stillIsReady,
   type BandField,
   type Line,
@@ -228,10 +229,6 @@ function sceneProgress(job: Job | null, stage: 'still' | 'clip', sceneCount: num
     return { done: sceneCount, total: sceneCount };
   }
   return { done: 0, total: sceneCount };
-}
-
-function scenesToGenerate(view: VideoView | null): readonly string[] {
-  return view?.video.scene_order.filter((id) => view.build.scenes[id]?.clip.state !== 'fresh') ?? [];
 }
 
 function generationProgress(job: Job | null, scenes: Scene[], planned: readonly string[]) {

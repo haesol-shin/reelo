@@ -77,7 +77,7 @@ export function EditTopBarStatus({ onShowResult }: { onShowResult: () => void })
         onOpenChange={(next) => {
           if (next) setOpen(true);
         }}
-        className={`min-w-0 [&_.top-bar-status__label]:block [&_.top-bar-status__label]:truncate ${open ? 'top-bar-status__trigger--open' : ''}`}
+        className={`min-w-0 [&_.top-bar-status__label]:block [&_.top-bar-status__label]:truncate ${finished ? '' : '[&_.top-bar-status__label]:text-[length:var(--font-size-body)] [&_.top-bar-status__label]:font-[number:var(--font-weight-bold)]'} ${open ? 'top-bar-status__trigger--open' : ''}`}
       />
       <DialogPrimitive.Root open={open} onOpenChange={setOpen} modal={false}>
         <DialogPrimitive.Portal>
