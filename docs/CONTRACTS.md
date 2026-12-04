@@ -540,7 +540,7 @@ class MediaPort(Protocol):
 | `core/config/runtime.lock.json` | OS·CPU별 runtime 항목: 이름, 버전, URL, full revision, 파일 목록, bytes, SHA-256, 라이선스 | 계약 |
 
 - `settings.py`가 위 파일과 환경변수를 읽어 typed `Settings`를 만든다. `bootstrap.py`만 이를 import한다.
-- 환경변수: `APP_PROFILE`(fixture, dev, release), `APP_DEPLOYMENT`(local, hosted), `APP_DEVICE`(auto, cpu, cuda), `APP_PORT`, `APP_LAN`(1이면 LAN 모드), `APP_DATA_DIR`, `APP_CACHE_DIR`, `APP_MODEL_DIR`, `APP_RUNTIME_DIR`, `APP_LOG_LEVEL`.
+- 환경변수 목록과 합성 예시는 [환경변수 템플릿](../ENV.template.md)에 있다.
 - `APP_DEVICE`의 기본값은 `auto`다. TTS와 ASR이 각자 감지하고 `GET /runtime`의 `speech`가 고른 device와 이유(`configured`, `detected`, `unavailable`, `load_failed`)를 보여 준다. `cuda`를 명시하고 쓸 수 없으면 시작에서 오류로 멈춘다.
 
 | profile | LLM | TTS | 용도 |

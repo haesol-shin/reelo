@@ -1,0 +1,52 @@
+{
+  "toolCode": "REELO",
+  "toolName": "릴로 (Reelo)",
+  "toolVersion": "0.1.0",
+  "description": "한 문장으로 세로형 숏폼 영상을 만들고 채팅으로 선택한 장면만 다시 제작하는 도구입니다.",
+  "axes": {
+    "frontend": true,
+    "backend": false,
+    "core": true
+  },
+  "frontend": {
+    "routePath": "/tools/reelo",
+    "menuName": "릴로"
+  },
+  "backend": {
+    "desiredBasePath": "/api/tools/reelo"
+  },
+  "environmentVariables": [
+    "APP_PROFILE",
+    "APP_DEPLOYMENT",
+    "APP_DEVICE",
+    "APP_PORT",
+    "APP_LAN",
+    "APP_DATA_DIR",
+    "APP_CACHE_DIR",
+    "APP_MODEL_DIR",
+    "APP_RUNTIME_DIR",
+    "APP_LOG_LEVEL",
+    "APP_LLM_ADAPTER",
+    "APP_LLM_BASE_URL",
+    "APP_LLM_KEY_ENV",
+    "APP_LLM_MODEL_HAIKU",
+    "APP_LLM_MODEL_SONNET",
+    "APP_CLAUDE_CLI_PASS_OAUTH",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "APP_ALIGN_PYTHON",
+    "APP_ALIGN_SITE",
+    "APP_ALIGN_THREADS",
+    "APP_TTS_THREADS",
+    "APP_MAIN_SITE",
+    "VITE_API_MODE",
+    "APP_COPY_EDIT",
+    "APP_GALLERY_HOST",
+    "VITEST_MAX_WORKERS",
+    "LOCALAPPDATA",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "CUDA_PATH",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS"
+  ]
+}

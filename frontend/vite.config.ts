@@ -20,7 +20,7 @@ export default defineConfig({
     },
   },
   server: {
-    // The dev gallery binds to the Tailscale address when the host gives one.
+    // The dev gallery can bind to a configured host instead of loopback.
     // This server is not for the public internet.
     host: process.env.APP_GALLERY_HOST ?? '127.0.0.1',
     port: Number(process.env.APP_PORT ?? 4173),
