@@ -2,7 +2,7 @@
 
 ## 개요
 
-- 도구명: [README의 표시 이름](README.md#reelo)
+- 도구명: [README의 제목](README.md)
 - 도구 코드: `REELO`
 - 희망 Base URL 경로: [제출 매니페스트](tool-manifest.json)의 `backend.desiredBasePath`. 제출 양식용 희망 경로이며 현재 연결 주소가 아니다.
 - 현재 Base URL 경로: 앱과 동일한 출처의 `/api/v1`. 호스트와 포트는 실행 중인 앱의 주소를 따른다.
