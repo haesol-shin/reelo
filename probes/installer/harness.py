@@ -35,7 +35,6 @@ MANIFEST = MODULE_DIR / "runtime.json"
 TEMPLATE_DIR = MODULE_DIR / "templates"
 REQUIREMENTS = MODULE_DIR / "requirements.txt"
 BRAND_FILE = Path("core/config/brand.yaml")
-APP_ID_PLACEHOLDER = "app"
 MINIMAL_PATH = "/usr/bin:/bin"
 
 CHUNK = 1 << 20

@@ -14,7 +14,8 @@ import check_brand
 NAME = "example-brand-name"
 KO_NAME = "예시이름"
 
-BRAND = f"display_name_ko: {KO_NAME}\ndisplay_name_en: {NAME}\nrepository: {NAME}\napp_id: app\n"
+APP_ID = "example-app-id"
+BRAND = f"display_name_ko: {KO_NAME}\ndisplay_name_en: {NAME}\nrepository: {NAME}\napp_id: {APP_ID}\n"
 ALLOWED = {
     "LICENSE": f"license text for {NAME}\n",
     "README.md": f"# {NAME}\n",
@@ -60,9 +61,25 @@ class CheckBrandTest(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("path", problems[0])
 
-    def test_brand_ignores_the_placeholder_app_id(self):
-        root = self.tree({"core/config/brand.yaml": BRAND, "docs/a.md": "The app stores data per app.\n"})
-        self.assertEqual(check_brand.check(root), [])
+    def test_brand_allows_one_app_id_link_in_contracts_only(self):
+        decision = f"App ID: [`{APP_ID}`](../core/config/brand.yaml)\n"
+        root = self.tree({
+            "core/config/brand.yaml": BRAND,
+            "docs/CONTRACTS.md": decision,
+            "docs/elsewhere.md": decision,
+        })
+        problems = check_brand.check(root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("docs/elsewhere.md:1", problems[0])
+
+    def test_brand_checks_names_elsewhere_on_the_app_id_decision_line(self):
+        root = self.tree({
+            "core/config/brand.yaml": BRAND,
+            "docs/CONTRACTS.md": f"[`{APP_ID}`](../core/config/brand.yaml) and {APP_ID}\n",
+        })
+        problems = check_brand.check(root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("docs/CONTRACTS.md:1", problems[0])
 
     def test_brand_rejects_name_copies_in_decision_records(self):
         for record in ("0001-example.md", "0021-defer-brand-name-to-team.md"):
@@ -70,9 +87,8 @@ class CheckBrandTest(unittest.TestCase):
                 root = self.tree({"core/config/brand.yaml": BRAND, f"docs/decisions/{record}": NAME})
                 self.assertEqual(len(check_brand.check(root)), 1)
 
-    def test_brand_checks_a_real_app_id(self):
-        brand = BRAND.replace("app_id: app", "app_id: exid")
-        root = self.tree({"core/config/brand.yaml": brand, "docs/a.md": "Path is exid/data.\n"})
+    def test_brand_checks_the_app_id_when_it_is_used_as_a_path_segment(self):
+        root = self.tree({"core/config/brand.yaml": BRAND, "docs/a.md": f"Path is {APP_ID}/data.\n"})
         self.assertEqual(len(check_brand.check(root)), 1)
 
     def test_brand_fails_when_a_value_is_empty(self):
@@ -92,7 +108,7 @@ class CheckBrandTest(unittest.TestCase):
         self.assertEqual(len(check_brand.check(root)), 1)
 
     def test_brand_reads_quoted_values_and_comments(self):
-        brand = f"# names\ndisplay_name_ko: '{KO_NAME}'\ndisplay_name_en: \"{NAME}\"  # english\nrepository: {NAME}\napp_id: app\n"
+        brand = f"# names\ndisplay_name_ko: '{KO_NAME}'\ndisplay_name_en: \"{NAME}\"  # english\nrepository: {NAME}\napp_id: {APP_ID}\n"
         values = check_brand.parse_brand(brand)
         self.assertEqual(values["display_name_en"], NAME)
         self.assertEqual(values["display_name_ko"], KO_NAME)

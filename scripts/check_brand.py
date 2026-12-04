@@ -3,7 +3,7 @@
 
 core/config/brand.yaml is the single source of the service and repository
 names. Every other file must read the name from it instead of repeating it.
-The placeholder app_id value "app" is an ordinary word and is not checked.
+The contracts document may link the current app ID back to its source once.
 
 Usage: python scripts/check_brand.py [--root DIR]
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 
 BRAND_FILE = "core/config/brand.yaml"
 KEYS = ("display_name_ko", "display_name_en", "repository", "app_id")
-PLACEHOLDER = "app"
+CONTRACTS_FILE = "docs/CONTRACTS.md"
 # Paths that may contain the names. A trailing slash marks a directory prefix.
 ALLOWLIST = (
     "LICENSE",
@@ -48,20 +48,14 @@ def parse_brand(text: str) -> dict[str, str]:
     return values
 
 
-def load_names(root: Path) -> tuple[list[str], list[str]]:
-    """Return (names to look for, problems with the brand file itself)."""
+def load_brand(root: Path) -> tuple[dict[str, str], list[str]]:
+    """Return the configured names and any problems with the brand file."""
     path = root / BRAND_FILE
     if not path.is_file():
-        return [], [f"{BRAND_FILE}: file is missing"]
+        return {}, [f"{BRAND_FILE}: file is missing"]
     values = parse_brand(path.read_text(encoding="utf-8"))
-    problems = []
-    names: list[str] = []
-    for key in KEYS:
-        value = values.get(key, "")
-        if not value:
-            problems.append(f"{BRAND_FILE}: {key} is missing or empty")
-        elif value != PLACEHOLDER and value not in names:
-            names.append(value)
+    names = {key: values[key] for key in KEYS if values.get(key)}
+    problems = [f"{BRAND_FILE}: {key} is missing or empty" for key in KEYS if key not in names]
     return names, problems
 
 
@@ -90,7 +84,8 @@ def list_files(root: Path) -> list[str]:
 
 
 def check(root: Path) -> list[str]:
-    names, problems = load_names(root)
+    brand, problems = load_brand(root)
+    names = tuple(dict.fromkeys(brand.values()))
     for rel in list_files(root):
         if is_allowed(rel):
             continue
@@ -104,6 +99,8 @@ def check(root: Path) -> list[str]:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
+        if rel == CONTRACTS_FILE and (app_id := brand.get("app_id")):
+            text = text.replace(f"[`{app_id}`](../{BRAND_FILE})", " ", 1)
         for number, line in enumerate(text.splitlines(), 1):
             for name in names:
                 if name in line:
