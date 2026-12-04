@@ -218,7 +218,7 @@ schema 검사 뒤 `services/project`의 의미 검사기가 다음을 거절한�
 
 ### 6.1 root
 
-이름 값의 원본은 `core/config/brand.yaml`이다. `display_name_ko`, `display_name_en`, `repository`, `app_id`를 갖는다. 이름은 팀과 논의해 바꿀 수 있고 저장소 rename과 설정을 함께 갱신한다. 코드·화면·설치기·문서는 이 파일에서 읽으며 frontend는 `GET /api/v1/runtime`의 `brand`를 받는다. `scripts/check_brand.py`가 이름 하드코딩을 검사한다. 예외는 `LICENSE`, `.git/`, 두 README뿐이다. Python package 이름은 `core`, frontend package 이름은 `frontend`다. 설치기 템플릿도 설정에서 생성한다. `app_id` 자리표시는 짧은 ASCII `app`이다. 앱 ID를 정식 배포 뒤 바꾸면 저장 폴더 migration이 필요하며 첫 배포 전에는 필요 없다. schema `$id`는 `https://app.invalid/schemas/<file>`다.
+이름 값의 원본은 `core/config/brand.yaml`이다. `display_name_ko`, `display_name_en`, `repository`, `app_id`를 갖는다. 이름은 팀과 논의해 바꿀 수 있고 저장소 rename과 설정을 함께 갱신한다. 코드·화면·설치기·문서는 이 파일에서 읽으며 frontend는 `GET /api/v1/runtime`의 `brand`를 받는다. `scripts/check_brand.py`가 이름 하드코딩을 검사한다. 예외는 `LICENSE`, `.git/`, 두 README, `tool-manifest.json`, 원본 `core/config/brand.yaml`뿐이다. Python package 이름은 `core`, frontend package 이름은 `frontend`다. 설치기 템플릿도 설정에서 생성한다. `app_id` 자리표시는 짧은 ASCII `app`이다. 앱 ID를 정식 배포 뒤 바꾸면 저장 폴더 migration이 필요하며 첫 배포 전에는 필요 없다. schema `$id`는 `https://app.invalid/schemas/<file>`다.
 
 OS별 경로·파일 배치·보존 세부는 [열린 질문](#저장-경로와-보존)의 제안이다. 환경변수 `APP_DATA_DIR`, `APP_CACHE_DIR`, `APP_MODEL_DIR`, `APP_RUNTIME_DIR`로 격리한다.
 
