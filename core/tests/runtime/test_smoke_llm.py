@@ -9,14 +9,19 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import pytest
+from fastapi.testclient import TestClient
+
 from app.llm.common import ResolvedRoute
 from app.llm.providers.fixture import adapter as fixture
-from app.llm.providers.openai_compat.adapter import _request_payload
+from app.llm.providers.openai_compat.adapter import OpenAiCompatLlm, _request_payload
 from app.ports import LlmPart, LlmRequest, LlmTask
+from app.settings import Settings
 from tests.reference.vision_recording import synthetic_frames
 
 REPO = Path(__file__).resolve().parents[3]
@@ -36,6 +41,24 @@ def load_module(name: str) -> ModuleType:
 
 
 stub_module = load_module("smoke_llm")
+smoke = load_module("smoke")
+
+
+class _SmokeApi:
+    """Run the release smoke's API flow against the paired in-process app."""
+
+    def __init__(self, client: TestClient) -> None:
+        self.client = client
+
+    def get(self, path: str) -> Any:
+        response = self.client.get(f"/api/v1{path}")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def post(self, path: str, body: Any = None, *, expect: int = 200) -> Any:
+        response = self.client.post(f"/api/v1{path}", json=body)
+        assert response.status_code == expect, response.text
+        return response.json() if response.content else None
 
 
 def _part_of(part: dict[str, Any]) -> LlmPart:
@@ -170,3 +193,22 @@ def test_21_stub_refuses_a_malformed_body() -> None:
     assert stub.answer({"messages": []})[0] == 400
     assert stub.answer({"messages": [{"role": "user", "content": []}] * 2})[0] == 400
     assert len(stub.unmatched) == 2
+
+
+def test_21_release_smoke_replays_the_recordings_through_phrase_previews(
+    client: TestClient, app_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Keep the fixture profile's model-free runtime, but use the release smoke's LLM wire path.
+    runtime = client.app.state.runtime  # type: ignore[attr-defined]
+    for models in app_settings.models.models.values():
+        models["openai_compat"] = ROUTE.model
+    with closing(stub_module.start()) as stub:
+        llm = OpenAiCompatLlm(app_settings, base_url=stub.base_url)
+        monkeypatch.setattr(runtime.llm, "complete", llm.complete)
+        try:
+            video = smoke.drive_to_scenes(_SmokeApi(client))
+        except smoke.SmokeError as error:
+            pytest.fail(f"{error}; recorded LLM refusals: {stub.unmatched}", pytrace=False)
+
+    assert video["stage"] == "scenes_confirmed"
+    assert not stub.unmatched
