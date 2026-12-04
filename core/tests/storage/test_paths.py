@@ -15,26 +15,27 @@ ARTIFACT_ID = "a_01jg7w6q3z8k4m2v9x5b7c1d3e"
 
 def test_roots_default_per_os(tmp_path: Path) -> None:
     home = tmp_path / "home"
-    linux = default_roots("app", env={}, platform="linux", home=home)
-    assert linux.data == home / ".local" / "share" / "app"
-    assert linux.cache == home / ".cache" / "app"
+    linux = default_roots("example-id", env={}, platform="linux", home=home)
+    assert linux.data == home / ".local" / "share" / "example-id"
+    assert linux.cache == home / ".cache" / "example-id"
     assert linux.model == linux.data / "models"
 
     xdg = default_roots(
-        "app",
+        "example-id",
         env={"XDG_DATA_HOME": str(tmp_path / "xd"), "XDG_CACHE_HOME": "relative"},
         platform="linux",
         home=home,
     )
-    assert xdg.data == tmp_path / "xd" / "app"
-    assert xdg.cache == home / ".cache" / "app"
+    assert xdg.data == tmp_path / "xd" / "example-id"
+    assert xdg.cache == home / ".cache" / "example-id"
 
     local = tmp_path / "Local"
     windows = default_roots(
-        "app", env={"LOCALAPPDATA": str(local)}, platform="win32", home=home
+        "example-id", env={"LOCALAPPDATA": str(local)}, platform="win32", home=home
     )
-    assert (windows.data, windows.cache) == (local / "app" / "data", local / "app" / "cache")
-    assert windows.model == local / "app" / "data" / "models"
+    assert windows.data == local / "example-id" / "data"
+    assert windows.cache == local / "example-id" / "cache"
+    assert windows.model == local / "example-id" / "data" / "models"
 
 
 def test_roots_env_overrides_each_root(tmp_path: Path) -> None:
@@ -43,13 +44,14 @@ def test_roots_env_overrides_each_root(tmp_path: Path) -> None:
         "APP_CACHE_DIR": str(tmp_path / "c"),
         "APP_RUNTIME_DIR": str(tmp_path / "r"),
     }
-    roots = resolve_roots("app", env=env, platform="linux", home=tmp_path)
+    roots = resolve_roots("example-id", env=env, platform="linux", home=tmp_path)
     assert roots.data == tmp_path / "d"
     assert roots.cache == tmp_path / "c"
     assert roots.model == tmp_path / "d" / "models"
     assert roots.runtime == tmp_path / "r"
     env["APP_MODEL_DIR"] = str(tmp_path / "m")
-    assert resolve_roots("app", env=env, platform="linux", home=tmp_path).model == tmp_path / "m"
+    roots = resolve_roots("example-id", env=env, platform="linux", home=tmp_path)
+    assert roots.model == tmp_path / "m"
 
 
 def test_layout_paths_stay_short_and_inside_root(tmp_path: Path) -> None:

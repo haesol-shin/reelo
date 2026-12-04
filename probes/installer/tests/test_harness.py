@@ -78,18 +78,18 @@ class ManifestTest(unittest.TestCase):
 
 class PathTest(unittest.TestCase):
     def test_install_path_below_localappdata_programs(self) -> None:
-        path = install_dir(Path("/srv/example"), "app", "0.1.0")
-        self.assertEqual(path.as_posix(), "/srv/example/Programs/app/0.1.0")
+        path = install_dir(Path("/srv/example"), "example-id", "0.1.0")
+        self.assertEqual(path.as_posix(), "/srv/example/Programs/example-id/0.1.0")
 
     def test_synthetic_paths_carry_hangul_and_space(self) -> None:
-        linux = synthetic_paths(Path("/work"), "linux", "app", "0.1.0")
+        linux = synthetic_paths(Path("/work"), "linux", "example-id", "0.1.0")
         self.assertIn("설치", linux["login_name"])
         self.assertNotIn(" ", linux["login_name"])
         self.assertIn(" ", linux["home"].name)
         self.assertIn("홈", linux["home"].name)
-        windows = synthetic_paths(Path("C:/work"), "windows", "app", "0.1.0")
+        windows = synthetic_paths(Path("C:/work"), "windows", "example-id", "0.1.0")
         self.assertIn(" ", windows["login_name"])
-        self.assertTrue(str(windows["install"]).endswith("Programs/app/0.1.0") or str(windows["install"]).endswith("Programs\\app\\0.1.0"))
+        self.assertEqual(windows["install"].parts[-3:], ("Programs", "example-id", "0.1.0"))
 
     def test_long_install_path_is_unique_and_long(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -144,7 +144,7 @@ class ArchiveTest(unittest.TestCase):
 
 class TemplateTest(unittest.TestCase):
     VALUES = {
-        "APP_ID": "app",
+        "APP_ID": "example-id",
         "DISPLAY_NAME": "Example",
         "VERSION": "0.1.0",
         "BUNDLE_DIR": r"C:\work\bundle",
@@ -157,7 +157,7 @@ class TemplateTest(unittest.TestCase):
         script = render_iss(self.VALUES)
         lowered = script.lower()
         self.assertIn("privilegesrequired=lowest", lowered)
-        self.assertIn(r"defaultdirname={localappdata}\programs\app\0.1.0", lowered)
+        self.assertIn(r"defaultdirname={localappdata}\programs\example-id\0.1.0", lowered)
         self.assertIn(r"{app}\python\pythonw.exe", lowered)
         self.assertIn("launcher.py", lowered)
 
@@ -165,13 +165,13 @@ class TemplateTest(unittest.TestCase):
         script = render_nsi(self.VALUES)
         lowered = script.lower()
         self.assertIn("requestexecutionlevel user", lowered)
-        self.assertIn("$localappdata\\programs\\app\\0.1.0", lowered)
+        self.assertIn(r"$localappdata\programs\example-id\0.1.0", lowered)
         self.assertIn(r"$instdir\python\pythonw.exe", lowered)
         self.assertIn("launcher.py", lowered)
 
     def test_template_rejects_an_unfilled_value(self) -> None:
         with self.assertRaises(HarnessError):
-            render_iss({"APP_ID": "app"})
+            render_iss({"APP_ID": self.VALUES["APP_ID"]})
 
 
 class TimeoutTest(unittest.TestCase):
@@ -208,7 +208,7 @@ class LaunchTest(unittest.TestCase):
         self.assertTrue(profile.is_absolute())
 
     def test_shortcut_arguments_split_the_quoted_launcher(self) -> None:
-        self.assertEqual(shortcut_arguments('"C:\\Program Files\\app\\launcher.py"'), [r"C:\Program Files\app\launcher.py"])
+        self.assertEqual(shortcut_arguments(r'"C:\Program Files\example-id\launcher.py"'), [r"C:\Program Files\example-id\launcher.py"])
         self.assertEqual(shortcut_arguments(""), [])
 
 
@@ -270,7 +270,7 @@ class ResultTest(unittest.TestCase):
             "mode": "real",
             "python": {"version": "3.11.18", "asset": {"name": "runtime.tar.gz"}},
             "installer": {"tool": "tarball", "bytes": 10},
-            "paths": {"install": "/srv/example/Programs/app/0.1.0"},
+            "paths": {"install": "/srv/example/Programs/example-id/0.1.0"},
             "user": {"created": True, "login": "user"},
             "measurements": {
                 "download_bytes": 1,

@@ -78,8 +78,7 @@ def test_packaging_template_rejects_a_placeholder_nobody_filled() -> None:
 
 
 def test_packaging_files_hold_no_brand_name() -> None:
-    brand = build.read_brand()
-    names = {value for key, value in brand.items() if value and value != "app"}
+    names = {value for value in build.read_brand().values() if value}
     for path in PACKAGING.rglob("*"):
         if path.is_file() and path.suffix in {".py", ".json", ".sh", ".in", ".md"}:
             text = path.read_text(encoding="utf-8")

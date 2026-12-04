@@ -23,7 +23,7 @@ def test_korean_space_root_round_trips_documents(tmp_path: Path, project, video)
         "APP_DATA_DIR": str(tmp_path / "데이터 폴더" / "앱 data"),
         "APP_CACHE_DIR": str(tmp_path / "캐시 폴더"),
     }
-    roots = resolve_roots("app", env=env, home=tmp_path / "home")
+    roots = resolve_roots("example-id", env=env, home=tmp_path / "home")
     layout = Layout(data=roots.data, cache=roots.cache)
     database = Database.open(layout.state_db)
     try:
