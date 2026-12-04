@@ -24,6 +24,7 @@ ALLOWLIST = (
     ".git/",
     "README.md",
     "README.ko.md",
+    "tool-manifest.json",
     BRAND_FILE,
 )
 # Used only when the root is not a git checkout.
