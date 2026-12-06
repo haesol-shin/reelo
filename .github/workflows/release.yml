@@ -5,8 +5,8 @@ name: Release
 # FFmpeg binary. It never runs for a pull request. A tag push builds
 # that tag; a manual run takes the tag name to use for the draft. The Windows installer
 # is opt-in: the manual input or the repository variable RELEASE_WINDOWS=true.
-# A manual run can reuse the bundles of an earlier run (`reuse_run`): it then only
-# installs them and runs the smoke, and it creates no Release.
+# A manual run can install and smoke unexpired bundles from a successful Release
+# run of the same commit (`reuse_run`). It creates no Release.
 
 on:
   push:
@@ -22,13 +22,15 @@ on:
         type: boolean
         default: false
       reuse_run:
-        description: "Run id whose dist-* bundles to install and smoke instead of building; no Release is made"
+        description: "Successful Release run id for the same commit; smoke its unexpired bundles without creating a Release"
         required: false
         type: string
         default: ""
 
 permissions:
   contents: read
+
+cache-mode: none
 
 env:
   # Windows runners default to the console code page; every script writes UTF-8.
@@ -79,11 +81,12 @@ jobs:
               exit 1
             fi
           fi
-          if ! printf '%s' "$tag" | grep -Eq '^v[0-9][0-9A-Za-z._-]{0,60}$'; then
+          tag_pattern='^v[0-9][0-9A-Za-z._-]{0,60}$'
+          if ! printf '%s' "$tag" | grep -Eq "$tag_pattern"; then
             echo "The tag name must look like v0.1.0." >&2
             exit 1
           fi
-          sha=$(git rev-parse HEAD)
+          sha=$(git rev-parse 'HEAD^{commit}')
           git fetch --quiet origin main
           if ! git merge-base --is-ancestor "$sha" origin/main; then
             echo "The commit is not on main." >&2
@@ -95,33 +98,64 @@ jobs:
             echo "CI has not passed for this main commit." >&2
             exit 1
           fi
-          reuse=""
+          include='{"os":"ubuntu-24.04","label":"linux","profile":"release"},{"os":"ubuntu-24.04","label":"linux","profile":"dev"}'
+          if [ "$WINDOWS_INPUT" = "true" ] || [ "$WINDOWS_VARIABLE" = "true" ]; then
+            include="$include"',{"os":"windows-latest","label":"windows","profile":"release"},{"os":"windows-latest","label":"windows","profile":"dev"}'
+          fi
+          matrix="{\"include\":[$include]}"
           if [ -n "$REUSE_RUN" ]; then
             if ! printf '%s' "$REUSE_RUN" | grep -Eq '^[0-9]{1,20}$'; then
               echo "reuse_run must be a run id." >&2
               exit 1
             fi
-            read -r built_sha built_path < <(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${REUSE_RUN}" --jq '[.head_sha, .path] | @tsv')
-            if [ "${built_path%%@*}" != ".github/workflows/release.yml" ]; then
-              echo "Run ${REUSE_RUN} is not a Release run." >&2
-              exit 1
-            fi
-            reuse="$REUSE_RUN"
-            if [ "$built_sha" = "$sha" ]; then
-              echo "Reused run ${REUSE_RUN} built the current main commit ${sha}."
-            else
-              echo "::warning::Reused run ${REUSE_RUN} built ${built_sha}, not the current main commit ${sha}. The smoke script is from ${sha}; the bundles are from ${built_sha}."
-            fi
-          fi
-          include='{"os":"ubuntu-24.04","label":"linux","profile":"release"},{"os":"ubuntu-24.04","label":"linux","profile":"dev"}'
-          if [ "$WINDOWS_INPUT" = "true" ] || [ "$WINDOWS_VARIABLE" = "true" ]; then
-            include="$include"',{"os":"windows-latest","label":"windows","profile":"release"},{"os":"windows-latest","label":"windows","profile":"dev"}'
+            SHA="$sha" MATRIX="$matrix" TAG_PATTERN="$tag_pattern" python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          actions = f"repos/{repo}/actions"
+          run_url = f"{actions}/runs/{os.environ['REUSE_RUN']}"
+
+          def api(*args):
+              return json.loads(subprocess.check_output(["gh", "api", *args]))
+
+          workflow_id = api(f"{actions}/workflows/release.yml")["id"]
+          run = api(run_url)
+          ref = run.get("head_branch") or ""
+          event = run.get("event")
+          allowed_ref = (event == "workflow_dispatch" and ref == "main") or (
+              event == "push" and re.fullmatch(os.environ["TAG_PATTERN"], ref)
+          )
+          if (
+              run["workflow_id"] != workflow_id
+              or run["head_sha"] != os.environ["SHA"]
+              or (run.get("head_repository") or {}).get("full_name") != repo
+              or run["conclusion"] != "success"
+              or not allowed_ref
+          ):
+              raise SystemExit("reuse_run must be a successful Release run from main or a release tag of this commit.")
+
+          expected = {
+              f"dist-{entry['label']}-{entry['profile']}"
+              for entry in json.loads(os.environ["MATRIX"])["include"]
+          }
+          available = {
+              artifact["name"]
+              for page in api("--paginate", "--slurp", f"{run_url}/artifacts?per_page=100")
+              for artifact in page["artifacts"]
+              if artifact["expired"] is False
+          }
+          if missing := expected - available:
+              raise SystemExit(f"reuse_run is missing unexpired bundles: {', '.join(sorted(missing))}")
+          PY
           fi
           {
             echo "sha=$sha"
             echo "tag=$tag"
-            echo "reuse=$reuse"
-            echo "matrix={\"include\":[$include]}"
+            echo "reuse=$REUSE_RUN"
+            echo "matrix=$matrix"
           } >> "$GITHUB_OUTPUT"
 
   build:
@@ -139,7 +173,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.verify.outputs.sha }}
+      - name: Verify the checked-out commit
+        id: checkout_sha
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          actual_sha=$(git rev-parse 'HEAD^{commit}')
+          test "$actual_sha" = "$EXPECTED_SHA"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
@@ -147,8 +188,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24.22.3"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          package-manager-cache: false
       - name: Install the pinned build tools
         if: needs.verify.outputs.reuse == ''
         shell: bash
@@ -219,7 +259,7 @@ jobs:
             --profile "${{ matrix.profile }}" --output "out/smoke-${{ matrix.label }}-${{ matrix.profile }}.json" \
             --logs "out/smoke-logs-${{ matrix.label }}-${{ matrix.profile }}"
       - name: Publish the smoke summary
-        if: always()
+        if: always() && steps.checkout_sha.outcome == 'success'
         shell: bash
         run: |
           for file in out/smoke-*.json; do
@@ -250,7 +290,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && steps.checkout_sha.outcome == 'success'
         with:
           name: smoke-${{ matrix.label }}-${{ matrix.profile }}
           path: |
@@ -271,7 +311,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.verify.outputs.sha }}
+      - name: Verify the checked-out commit
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          actual_sha=$(git rev-parse 'HEAD^{commit}')
+          test "$actual_sha" = "$EXPECTED_SHA"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
