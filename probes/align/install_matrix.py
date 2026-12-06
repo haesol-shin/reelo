@@ -17,8 +17,6 @@ import tempfile
 from pathlib import Path
 
 CANDIDATES = (
-    "qwen3-tts-0.6b",
-    "qwen3-tts-1.7b",
     "moss-tts-nano-100m",
     "chatterbox-multilingual-v3",
 )

@@ -46,7 +46,7 @@ NLTK_DATA=.local/probe/nltk HF_HOME=.local/probe/hf TORCH_HOME=.local/probe/torc
 
 `results.json`의 `gate`는 모든 줄이 실패 없이 매핑되면 `pass`다. 줄마다 `verdict`, `reasons`, `phrases`, `words`가 있고, 실패한 줄은 구절 범위 대신 실패 이유만 남는다.
 
-후보 넷의 요구 사항을 WhisperX와 함께 해석하려면 `uv`가 필요하다. 설치하지 않고 의존성만 푼다.
+설치 조합의 의존성만 해석하려면 `uv`가 필요하다. 플랫폼마다 WhisperX 단독, MOSS와 Chatterbox의 `published` 및 `shared_pins_relaxed`가 각각 한 번씩 나와 총 다섯 레코드를 기록한다. `published`는 후보의 lock을 쓰고 `shared_pins_relaxed`는 후보 입력의 공용 hub와 tokenizer pin만 빼고 해석한다. 설치는 하지 않는다.
 
 ```sh
 python probes/align/install_matrix.py \
