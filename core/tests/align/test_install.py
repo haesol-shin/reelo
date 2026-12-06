@@ -93,4 +93,4 @@ def test_install_whisperx_deletes_the_unused_vad_model(tmp_path) -> None:
 
 
 def test_install_whisperx_prunes_the_packages_alignment_never_imports() -> None:
-    assert set(installer.PRUNED) == {"hf-xet", "networkx"}
+    assert set(installer.PRUNED) == {"hf-xet", "networkx", "setuptools"}
