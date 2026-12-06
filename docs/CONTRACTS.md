@@ -451,7 +451,7 @@ class TtsPort(Protocol):
 - `runtime_digest`에는 실제로 고른 device가 들어간다. `tts_wav` key는 실제로 합성한 device의 digest로 만들고, 합성 중 device가 바뀌면 게시 전에 key를 다시 계산한다. 폴백 뒤에는 이미 고른 줄도 새 device key로 다시 조회해 timing과 이후 key가 실제로 쓴 WAV만 참조하게 한다. CPU와 GPU 음성은 같은 cache 항목을 쓰지 않는다.
 - 실패 코드는 `tts_not_ready`, `tts_failed`, `tts_timeout`이다. 무음이나 다른 엔진으로 대체하지 않는다.
 - `fixed_wav` 엔진은 시험과 fixture profile 전용이다. 글자 수에 비례한 길이의 결정적 tone WAV를 만든다. 제품 catalog에는 노출하지 않는다.
-- 네 후보 비교는 제품 코드 밖 `probes/tts/<candidate>/`에서 후보별 환경으로 한다. 공통 출력은 후보별 WAV, `result.json`(revision, OS, CPU, RAM, thread, cold_start_ms, rtf, peak_rss_bytes, 실패)이다.
+- TTS 비교는 제품 코드와 분리된 [probe](../probes/tts/README.md)의 후보별 환경에서 실행한다. 공통 출력은 후보별 WAV와 `result.json`(revision, OS, CPU, RAM, thread, cold_start_ms, rtf, peak_rss_bytes, 실패)이다. 16.3절의 Qwen 시험안은 현행 후보에 적용하지 않으며, 이전 비교는 [결과 기록](../probes/tts/RESULT.md)과 Git 이력에서 확인한다.
 - 제품에는 사용자가 듣고 고른 엔진 하나만 `tools/tts/<engine_id>/`로 넣는다.
 
 ### 11.2 정렬과 전사

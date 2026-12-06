@@ -1,6 +1,6 @@
 # TTS candidate probe
 
-Four TTS candidates are measured with one harness and one script so later product work starts from real CPU numbers instead of estimates. This directory is probe code: it is not a product dependency and it stays out of the product lockfiles.
+The candidates listed below are measured with one harness and one script to compare CPU performance. This directory is probe code: it is not a product dependency and it stays out of the product lockfiles.
 
 ## Layout
 
@@ -13,7 +13,6 @@ Four TTS candidates are measured with one harness and one script so later produc
 | `common/record_failure.py` | Writes a result when setup fails before synthesis |
 | `common/summary.py` | Renders one result for the job summary |
 | `make_listening_pack.py` | Normalises successful WAV files to -16 LUFS with a peak ceiling and hides candidate names behind letters |
-| `qwen3-tts-0.6b/`, `qwen3-tts-1.7b/` | Official `qwen-tts` package, CustomVoice preset speakers |
 | `moss-tts-nano-100m/` | Torch-free ONNX Runtime path with the vendored upstream runtime file |
 | `chatterbox-multilingual-v3/` | q4 ONNX Runtime path with the published graph contract |
 | `supertonic-3/` | Direct ONNX Runtime path over the four published graphs, voice style M1 |
@@ -47,9 +46,9 @@ Model snapshots, the Hugging Face cache and the probe workspace stay under `.loc
 
 ## Workflow
 
-`.github/workflows/probe-tts.yml` runs on pull requests that touch `probes/tts/**` and on manual dispatch.
+The [TTS workflow](../../.github/workflows/probe-tts.yml) runs on pull requests that touch `probes/tts/**` or the workflow itself, and on manual dispatch.
 
-- The matrix has four candidates and `ubuntu-24.04`. `windows-latest` entries are added only when the dispatch input `windows` is true.
+- The matrix runs the candidates listed above on `ubuntu-24.04`. `windows-latest` entries are added only when the dispatch input `windows` is true.
 - `fail-fast` is false and no secret is used.
 - The dispatch input `threads` sets the intra-op thread count, default 4.
 - A job installs and downloads within a 30 minute limit per step, records a timeout as `install_timeout` or `download_timeout`, measures, writes the job summary and uploads `result.json` with the WAV files. A failed install, download, load or synthesis is a result, not a failed job.
@@ -68,21 +67,11 @@ Workflow syntax is checked with `actionlint` when it is available. Candidate env
 
 ## Requirements
 
-The MOSS, Chatterbox and pack files are universal CPython 3.11 resolutions of their sibling input, with hashes for both Ubuntu and Windows wheels. Regenerate them from the repository root with:
+The candidate and pack locks are universal CPython 3.11 resolutions of their sibling inputs, with hashes for Ubuntu and Windows. Regenerate a candidate lock from the repository root with:
 
 ```sh
 uv pip compile probes/tts/<candidate>/requirements.in --python-version 3.11 --universal --generate-hashes -o probes/tts/<candidate>/requirements.txt
 ```
-
-The Qwen candidates install the CPU builds, so their input pins those two wheels by URL and every other package comes from PyPI alone: the file has no index directive, and pip fetches nothing from the PyTorch index except the two pinned wheels. Their files are resolved for the runner that installs them, CPython 3.11 on ubuntu-24.04 x64, because a universal resolution cannot carry correct hashes for them: when two indexes publish the same version, `uv` records the file of one platform only, and a macOS wheel hash then fails on the runner. Regenerate them with:
-
-```sh
-uv pip compile probes/tts/<candidate>/requirements.in \
-  --python-version 3.11 --python-platform x86_64-manylinux_2_28 \
-  --generate-hashes -o probes/tts/<candidate>/requirements.txt
-```
-
-Their dependency tree is the one `qwen-tts` declares, including packages the probe does not call such as gradio, so the install cost in the artifact is the real package cost. The wheel URLs name the CPython 3.11 manylinux wheels, so a Windows leg needs its own resolution and its own URLs.
 
 Check a rewritten file against the runner platform before committing. This downloads every file and verifies each hash:
 
@@ -92,4 +81,4 @@ uv pip install --require-hashes --python 3.11 \
   -r probes/tts/<candidate>/requirements.txt
 ```
 
-`uv pip install --dry-run --require-hashes` is not enough on its own: it resolves without downloading, so a hash pinned to another platform's wheel passes it and fails on the runner. The Windows legs wait for the installer work and need their own resolution of the two Qwen files.
+`uv pip install --dry-run --require-hashes` resolves without downloading, so it does not verify the downloaded files against the pinned hashes.

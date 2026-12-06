@@ -40,8 +40,6 @@ jobs:
 
           windows = str(sys.argv[1]).lower() == "true"
           candidates = [
-              "qwen3-tts-0.6b",
-              "qwen3-tts-1.7b",
               "moss-tts-nano-100m",
               "chatterbox-multilingual-v3",
               "supertonic-3",
@@ -238,7 +236,7 @@ jobs:
           {
             echo "## Listening pack"
             echo
-            echo "Letters A to D hide the candidate names. The key is a separate artifact."
+            echo "Letters hide the candidate names. The key is a separate artifact."
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
