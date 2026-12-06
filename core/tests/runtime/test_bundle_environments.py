@@ -10,10 +10,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from tests.runtime.test_packaging import PACKAGING, REPO, build
 
-WORKFLOW = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+GITHUB = REPO / ".github"
+RELEASE = GITHUB / "workflows" / "release.yml"
+BUNDLE_SMOKE = GITHUB / "workflows" / "bundle-smoke.yml"
+BUILD_ACTION = "./.github/actions/build-bundle"
+ACTION = REPO / BUILD_ACTION / "action.yml"
 
 
 def make_dist_info(site: Path, name: str, version: str) -> None:
@@ -82,6 +87,9 @@ def test_21_torch_version_must_be_the_one_the_environment_lock_pins(tmp_path: Pa
     lock = tmp_path / "poetry.lock"
     lock.write_text('[[package]]\nname = "torch"\nversion = "2.8.0+cpu"\n', encoding="utf-8")
     site = tmp_path / "site"
+    site.mkdir()
+    with pytest.raises(build.BuildError, match=re.escape("align torch is not 2.8.0+cpu")):
+        build.check_torch_version(site, lock, "align")
     make_dist_info(site, "torch", "2.7.1+cpu")
     with pytest.raises(build.BuildError, match=re.escape("align torch is not 2.8.0+cpu")):
         build.check_torch_version(site, lock, "align")
@@ -91,10 +99,22 @@ def test_21_torch_version_must_be_the_one_the_environment_lock_pins(tmp_path: Pa
     assert build.check_torch_version(site, lock, "align") == "2.8.0+cpu"
 
 
-def test_21_the_two_locks_pin_different_torch_versions() -> None:
-    main = build.locked_version(REPO / "core" / "poetry.lock", "torch")
-    align = build.locked_version(REPO / "core" / "align_runtime" / "poetry.lock", "torch")
-    assert main != align
+def test_21_main_torch_guard_checks_only_the_main_site(tmp_path: Path) -> None:
+    main_site = tmp_path / "site-packages"
+    make_dist_info(main_site, "torchaudio", "2.8.0")
+    make_dist_info(tmp_path / "align-site", "torch", "2.8.0+cpu")
+    build.check_no_main_torch(main_site)
+
+    make_dist_info(main_site, "Torch", "2.8.0+cpu")
+    expected = re.escape("main site-packages contains torch 2.8.0+cpu")
+    with pytest.raises(build.BuildError, match=expected):
+        build.check_no_main_torch(main_site)
+
+
+def test_21_bundle_ships_the_aligner_lock(tmp_path: Path) -> None:
+    build.copy_core(tmp_path)
+    path = Path("core") / "align_runtime" / "poetry.lock"
+    assert (tmp_path / path).read_bytes() == (REPO / path).read_bytes()
 
 
 def test_21_aligner_import_runs_with_a_cleared_environment(
@@ -158,33 +178,35 @@ def test_21_installer_removes_the_aligner_folder_on_uninstall() -> None:
     assert 'Type: filesandordirs; Name: "{app}\\align-site"' in text
 
 
-def step_text(name: str) -> str:
-    start = WORKFLOW.index(f"- name: {name}")
-    end = WORKFLOW.find("\n      - ", start + 1)
-    return WORKFLOW[start : end if end != -1 else len(WORKFLOW)]
+def bundle_steps() -> list[dict]:
+    return yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
 
 
 def test_21_workflow_passes_voice_only_to_the_release_matrix_legs() -> None:
-    smoke = step_text("Install as a new user and start it")
+    smoke = next(
+        step["run"] for step in bundle_steps() if "packaging/smoke.py" in step.get("run", "")
+    )
     assert smoke.count("--voice") == 1
-    assert 'if [ "${{ matrix.profile }}" = "release" ]' in smoke
-    assert "$voice" in smoke
+    assert 'if [ "$PROFILE" = "release" ]' in smoke
+    assert 'voice=(--voice)' in smoke and '"${voice[@]}"' in smoke
 
 
 def test_21_workflow_frees_the_bundle_folder_before_the_smoke_run() -> None:
-    assert "rm -rf dist" in WORKFLOW
-    assert WORKFLOW.index("rm -rf dist") < WORKFLOW.index("packaging/smoke.py")
-    after = WORKFLOW[WORKFLOW.index("packaging/smoke.py") :]
+    commands = "\n".join(step["run"] for step in bundle_steps() if "run" in step)
+    assert commands.index("rm -rf dist") < commands.index("packaging/smoke.py")
+    after = commands[commands.index("packaging/smoke.py") :]
     assert "dist/" not in after.replace("dist-", "")
 
 
 def test_21_workflow_gives_release_legs_a_longer_build_timeout() -> None:
-    assert "timeout-minutes: ${{ matrix.profile == 'release' && 150 || 60 }}" in WORKFLOW
+    release = RELEASE.read_text(encoding="utf-8")
+    assert "timeout-minutes: ${{ matrix.profile == 'release' && 150 || 60 }}" in release
 
 
 def test_21_workflow_actions_stay_pinned_to_full_commits() -> None:
-    uses = re.findall(r"uses: (\S+)", WORKFLOW)
-    assert uses and all(re.fullmatch(r".+@[0-9a-f]{40}", u) for u in uses)
+    for path in (RELEASE, BUNDLE_SMOKE, ACTION):
+        uses = re.findall(r"uses: (\S+)", path.read_text(encoding="utf-8"))
+        assert uses and all(u == BUILD_ACTION or re.fullmatch(r".+@[0-9a-f]{40}", u) for u in uses)
 
 
 def test_21_a_marker_for_amd64_also_matches_the_windows_machine_name() -> None:
@@ -247,30 +269,26 @@ def test_22_requirements_filter_fails_on_a_package_the_list_does_not_hold() -> N
 
 
 def test_22_prune_deletes_listed_paths_and_keeps_the_rest(tmp_path: Path) -> None:
-    (tmp_path / "torch" / "include" / "ATen").mkdir(parents=True)
-    (tmp_path / "torch" / "bin").mkdir()
-    for name in ("protoc", "protoc-3.13.0.0", "test_api", "torch_shm_manager"):
-        (tmp_path / "torch" / "bin" / name).write_text("x", encoding="utf-8")
-    (tmp_path / "torch" / "__init__.py").write_text("", encoding="utf-8")
-    build.prune_site(tmp_path, ["torch/include", "torch/bin/protoc*", "torch/bin/test_*"])
+    (tmp_path / "sample" / "headers" / "detail").mkdir(parents=True)
+    (tmp_path / "sample" / "bin").mkdir()
+    for name in ("build-tool", "build-tool-3.13", "test_api", "runtime"):
+        (tmp_path / "sample" / "bin" / name).write_text("x", encoding="utf-8")
+    (tmp_path / "sample" / "__init__.py").write_text("", encoding="utf-8")
+    build.prune_site(tmp_path, ["sample/headers", "sample/bin/build-tool*", "sample/bin/test_*"])
     left = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file())
-    assert left == ["torch/__init__.py", "torch/bin/torch_shm_manager"]
-    assert not (tmp_path / "torch" / "include").exists()
+    assert left == ["sample/__init__.py", "sample/bin/runtime"]
+    assert not (tmp_path / "sample" / "headers").exists()
 
 
 def test_22_prune_fails_on_a_glob_that_matches_nothing(tmp_path: Path) -> None:
-    (tmp_path / "torch").mkdir()
-    with pytest.raises(build.BuildError, match="torch/test"):
-        build.prune_site(tmp_path, ["torch/test"])
+    (tmp_path / "sample").mkdir()
+    with pytest.raises(build.BuildError, match="sample/test"):
+        build.prune_site(tmp_path, ["sample/test"])
 
 
 def test_22_prune_file_gives_every_entry_a_reason_and_keeps_paths_inside_site(
     tmp_path: Path,
 ) -> None:
-    data = build.load_prune()
-    assert data["packages"] == []
-    assert build.prune_globs("windows", data) == []
-    assert "torch/include" in build.prune_globs("linux", data)
     bad = tmp_path / "prune.json"
     bad.write_text(
         json.dumps({"packages": [], "paths": {"linux": [{"glob": "../x", "reason": "r"}]}}),

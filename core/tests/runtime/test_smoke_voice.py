@@ -8,8 +8,9 @@ import json
 import os
 import subprocess
 import sys
+import venv
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -156,7 +157,10 @@ class Harness:
         self.report = report or {
             "tts": {"ok": True, "detail": "2.1s of audio"},
             "align": {"ok": True, "detail": "5 timed phrases"},
-            "torch": {"ok": True, "detail": "main 2.7.1+cpu, aligner 2.8.0+cpu"},
+            "torch": {
+                "ok": True,
+                "detail": "main has no Torch; aligner 2.8.0+cpu, locked 2.8.0+cpu",
+            },
         }
         monkeypatch.setattr(
             smoke, "drive_to_scenes", lambda api: {"id": "v1", "revision": 3}
@@ -244,7 +248,7 @@ def test_21_voice_names_are_the_six_the_release_expects() -> None:
         "second start downloads nothing without network",
         "TTS makes a wav from the installed files",
         "the installed aligner times the words of that wav",
-        "the main and the aligner environments hold different torch",
+        "the main environment has no Torch and the aligner loads its locked Torch",
     )
 
 
@@ -322,7 +326,7 @@ def test_21_probe_report_maps_to_the_three_probe_check_names() -> None:
     result = smoke.Result()
     smoke.probe_checks(result, {
         "tts": {"ok": True, "detail": "2s"}, "align": {"ok": False, "detail": "0 phrases"},
-        "torch": {"ok": True, "detail": "a b"},
+        "torch": {"ok": True, "detail": "main has no Torch; aligner matches lock"},
     })
     assert [(c["name"], c["ok"]) for c in result.checks] == [
         (smoke.CHECK_TTS, True), (smoke.CHECK_ALIGN, False), (smoke.CHECK_TORCH, True),
@@ -470,21 +474,85 @@ def test_21_main_writes_sizes_and_seconds_next_to_the_checks(
     assert seen["voice"] is False
 
 
-def test_21_torch_part_needs_two_different_versions(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    versions = {"main": "2.7.1+cpu", "aligner": "2.8.0+cpu"}
-    monkeypatch.setattr(
-        probe, "torch_version", lambda python, site, work, name: versions[name]
+@pytest.fixture
+def torch_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    main = tmp_path / "site-packages"
+    align = tmp_path / "align-site"
+    main.mkdir()
+    align.mkdir()
+    lock = tmp_path / "core" / "align_runtime" / "poetry.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text('[[package]]\nname = "torch"\nversion = "2.8.0+cpu"\n', encoding="utf-8")
+    monkeypatch.setenv("APP_MAIN_SITE", str(main))
+    monkeypatch.setenv("APP_ALIGN_SITE", str(align))
+    monkeypatch.setenv("APP_ALIGN_PYTHON", sys.executable)
+    ambient = tmp_path / "ambient"
+    ambient.mkdir()
+    (ambient / "torch.py").write_text('__version__ = "2.8.0+cpu"\n', encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(ambient))
+    return tmp_path
+
+
+def test_21_main_torch_is_detected_without_importing_it(torch_bundle: Path) -> None:
+    (torch_bundle / "site-packages" / "torch.py").write_text(
+        'raise AssertionError("Torch must not be imported in the main environment")\n',
+        encoding="utf-8",
     )
-    for name in ("APP_MAIN_SITE", "APP_ALIGN_SITE", "APP_ALIGN_PYTHON"):
-        monkeypatch.setenv(name, name.lower())
-    good = probe.probe_torch(tmp_path)
-    assert good["ok"] and "2.7.1+cpu" in good["detail"] and "2.8.0+cpu" in good["detail"]
-    versions["aligner"] = "2.7.1+cpu"
-    assert not probe.probe_torch(tmp_path)["ok"]
-    monkeypatch.delenv("APP_ALIGN_SITE")
-    assert not probe.probe_torch(tmp_path)["ok"]
+    assert probe.probe_torch(torch_bundle, torch_bundle) == {
+        "ok": False, "detail": "Torch is discoverable in the main environment",
+    }
+
+
+def test_21_main_torch_is_detected_in_the_bundled_pythons_site(
+    torch_bundle: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = torch_bundle / "python"
+    venv.create(root)
+    python = root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    site = subprocess.check_output(
+        [python, "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+        text=True,
+    ).strip()
+    (Path(site) / "torch.py").write_text(
+        'raise AssertionError("Torch must not be imported in the main environment")\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(probe, "sys", SimpleNamespace(executable=python))
+
+    assert probe.probe_torch(torch_bundle, torch_bundle) == {
+        "ok": False, "detail": "Torch is discoverable in the main environment",
+    }
+
+
+@pytest.mark.parametrize(("version", "ok"), [("2.8.0+cpu", True), ("2.8+cpu", False)])
+def test_21_aligner_must_import_the_exact_locked_torch_version(
+    torch_bundle: Path, version: str, ok: bool,
+) -> None:
+    (torch_bundle / "align-site" / "torch.py").write_text(
+        f"__version__ = {version!r}\n", encoding="utf-8",
+    )
+    check = probe.probe_torch(torch_bundle, torch_bundle)
+    assert check["ok"] is ok
+    assert f"aligner {version}, locked 2.8.0+cpu" in check["detail"]
+
+
+def test_21_aligner_cannot_use_ambient_torch_when_missing_from_bundle(torch_bundle: Path) -> None:
+    with pytest.raises(RuntimeError, match="aligner Torch probe exited"):
+        probe.probe_torch(torch_bundle, torch_bundle)
+
+
+@pytest.mark.parametrize(("returncode", "writes_absent"), [(1, True), (0, False)])
+def test_21_failed_main_interpreter_probe_is_not_treated_as_absence(
+    torch_bundle: Path, monkeypatch: pytest.MonkeyPatch, returncode: int, writes_absent: bool,
+) -> None:
+    def fail(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        if writes_absent:
+            (torch_bundle / "torch-main.txt").write_text("absent", encoding="utf-8")
+        return subprocess.CompletedProcess(argv, returncode, b"", b"")
+
+    monkeypatch.setattr(probe.subprocess, "run", fail)
+    with pytest.raises(RuntimeError, match=f"main Torch probe exited {returncode}"):
+        probe.probe_torch(torch_bundle, torch_bundle)
 
 
 def test_21_probe_run_isolates_a_failed_part_and_skips_align_without_a_wav(
@@ -497,7 +565,9 @@ def test_21_probe_run_isolates_a_failed_part_and_skips_align_without_a_wav(
         raise RuntimeError("model folder is empty")
 
     monkeypatch.setattr(probe, "probe_tts", broken)
-    monkeypatch.setattr(probe, "probe_torch", lambda work: probe.part(True, "main a, aligner b"))
+    monkeypatch.setattr(
+        probe, "probe_torch", lambda root, work: probe.part(True, "main has no Torch"),
+    )
     report = probe.run(tmp_path)
     assert report["tts"] == {"ok": False, "detail": "RuntimeError: model folder is empty"}
     assert report["align"]["ok"] is False and "no wav" in report["align"]["detail"]
@@ -625,7 +695,7 @@ def test_aligner_runs_on_the_sample_wav_when_tts_made_no_wav(
     harness = Harness(tmp_path, monkeypatch, report={
         "tts": {"ok": False, "detail": "AppError: tts_timeout"},
         "align": {"ok": False, "detail": "no wav to align: the TTS part failed"},
-        "torch": {"ok": True, "detail": "main 2.7.1+cpu, aligner 2.8.0+cpu"},
+        "torch": {"ok": True, "detail": "main has no Torch; aligner matches lock"},
     })
     calls: list[int] = []
     harness.plan.align_sample = lambda: calls.append(1) or {"ok": True, "detail": "2 timed phrases"}

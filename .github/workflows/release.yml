@@ -181,63 +181,6 @@ jobs:
         run: |
           actual_sha=$(git rev-parse 'HEAD^{commit}')
           test "$actual_sha" = "$EXPECTED_SHA"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.11"
-      - if: needs.verify.outputs.reuse == ''
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24.22.3"
-          package-manager-cache: false
-      - name: Install the pinned build tools
-        if: needs.verify.outputs.reuse == ''
-        shell: bash
-        # packaging/python.lock.json owns the versions, so this file cannot drift from them.
-        run: |
-          set -- $(python -c "import json; t = json.load(open('packaging/python.lock.json'))['tools']; print(t['uv'], t['poetry'], t['poetry-plugin-export'])")
-          python -m pip install --disable-pip-version-check --no-input "uv==$1" "poetry==$2" "poetry-plugin-export==$3"
-      - name: Brand name check
-        shell: bash
-        run: python scripts/check_brand.py
-      - name: Runtime tests
-        if: needs.verify.outputs.reuse == '' && matrix.profile == 'release'
-        shell: bash
-        working-directory: core
-        run: |
-          python -m poetry install
-          python -m poetry run pytest tests/runtime -q -m "not sandbox and not models and not realllm"
-      - name: Build the frontend
-        if: needs.verify.outputs.reuse == ''
-        shell: bash
-        working-directory: frontend
-        run: |
-          npm ci --no-audit --no-fund
-          npm run build
-      - name: Build the bundle
-        if: needs.verify.outputs.reuse == ''
-        shell: bash
-        env:
-          COMMIT: ${{ needs.verify.outputs.sha }}
-        run: >-
-          python packaging/build.py bundle
-          --os "${{ matrix.label }}" --profile "${{ matrix.profile }}"
-          --out dist --web frontend/dist --poetry "python -m poetry" --commit "$COMMIT"
-      - name: Make the tarball or installer
-        id: archive
-        if: needs.verify.outputs.reuse == ''
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ matrix.label }}" = "windows" ] && ! command -v iscc >/dev/null 2>&1 \
-            && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
-            choco install innosetup -y --no-progress
-          fi
-          bundle=$(find dist -mindepth 1 -maxdepth 1 -type d | head -n 1)
-          python packaging/build.py archive --os "${{ matrix.label }}" --bundle "$bundle" --out out
-          cp "$bundle/build-info.json" "out/$(basename "$bundle").build-info.json"
-          ls -l out
-          # The installed copy and the models need the disk the bundle folder used.
-          rm -rf dist
       - name: Download the bundle of the reused run
         if: needs.verify.outputs.reuse != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -246,28 +189,13 @@ jobs:
           path: out
           run-id: ${{ needs.verify.outputs.reuse }}
           github-token: ${{ github.token }}
-      - name: Install as a new user and start it
-        shell: bash
-        run: |
-          set -euo pipefail
-          artifact=$(find out -maxdepth 1 \( -name '*.tar.gz' -o -name '*-setup.exe' \) | head -n 1)
-          voice=""
-          if [ "${{ matrix.profile }}" = "release" ]; then
-            voice="--voice"
-          fi
-          python packaging/smoke.py --artifact "$artifact" --os "${{ matrix.label }}" $voice \
-            --profile "${{ matrix.profile }}" --output "out/smoke-${{ matrix.label }}-${{ matrix.profile }}.json" \
-            --logs "out/smoke-logs-${{ matrix.label }}-${{ matrix.profile }}"
-      - name: Publish the smoke summary
-        if: always() && steps.checkout_sha.outcome == 'success'
-        shell: bash
-        run: |
-          for file in out/smoke-*.json; do
-            [ -f "$file" ] || continue
-            echo '```json' >> "$GITHUB_STEP_SUMMARY"
-            cat "$file" >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-          done
+      - name: Build or smoke the bundle
+        uses: ./.github/actions/build-bundle
+        with:
+          os: ${{ matrix.label }}
+          profile: ${{ matrix.profile }}
+          commit: ${{ needs.verify.outputs.sha }}
+          smoke-only: ${{ needs.verify.outputs.reuse != '' }}
       - name: Collect the corresponding source of the FFmpeg binary
         if: needs.verify.outputs.reuse == '' && matrix.profile == 'release'
         shell: bash

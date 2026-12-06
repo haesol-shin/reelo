@@ -3,11 +3,11 @@
 app.yaml selects the aligner through `providers.adapters.aligner`. The value
 `none` means that no aligner is wired for this build, so every call reports
 `align_unavailable` and the voice service turns the line into a sentence caption.
-The value `whisperx` runs a WhisperX worker in the second environment named by
-`APP_ALIGN_PYTHON`, because the main environment pins torch 2.7 and WhisperX
-needs torch 2.8. An installed build ships that environment as a folder of packages
-named by `APP_ALIGN_SITE`. Without that environment, or without the prepared model
-files of the line's language, the line also reports `align_unavailable`.
+The value `whisperx` runs a WhisperX worker in the environment named by
+`APP_ALIGN_PYTHON`. Only that environment contains torch. An installed build
+ships its packages in the folder named by `APP_ALIGN_SITE`. Without that
+environment or the prepared model files for the line's language, the line
+reports `align_unavailable`.
 
 The worker keeps one language model in memory and answers one line per request.
 A line has its own timeout, the larger of ``TIMEOUT_FLOOR_S`` and

@@ -471,6 +471,7 @@ class TranscriberPort(Protocol):
 ```
 
 - 정렬은 알려진 대본의 forced alignment다. 기준선은 WhisperX다. 전사는 참고 영상용이고 별도 adapter다. 정렬기는 device를 고르지 않고 CPU로 고정한다.
+- WhisperX worker는 `APP_ALIGN_PYTHON`으로 지정한 별도 환경에서 실행한다. 설치본의 본체 `site-packages`에는 Torch가 없어야 하며, 정렬기 `align-site`에서 불러온 Torch 버전은 정렬 런타임의 잠금과 일치해야 한다.
 - 전사 device는 adapter를 만들 때 `APP_DEVICE`로 한 번 정한다. `auto`는 `ctranslate2.get_cuda_device_count() > 0`이면 cuda를 고른다. `auto`에서 GPU load가 실패하면 CPU로 한 번만 다시 load하고 `GET /runtime`의 `speech.asr`에 그 device와 이유를 남긴다. `cuda`를 명시했는데 장치가 없거나 `ctranslate2`가 설정된 `int8` 연산을 그 GPU에서 지원하지 않거나 cuBLAS를 load할 수 없으면 시작하지 않는다. `auto`에서 그 검증이 실패하면 cpu로 내려간다.
 - 감지용 `ctranslate2` import가 실패하면 cuda가 없는 것으로 보고 `auto`는 cpu로 시작한다. 그 package가 필요한 전사 호출은 그때 `model_missing`의 package 이유로 실패한다.
 - ASR은 시작에서 `int8` 지원과 cuBLAS load만 확인한다. cuDNN 같은 나머지 library는 첫 전사에서 실패할 수 있고, `auto`는 그때 CPU로 한 번 다시 전사하며 `cuda`는 실패를 그대로 돌려준다.

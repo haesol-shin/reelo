@@ -18,6 +18,21 @@ pytestmark = pytest.mark.skipif(
     reason="the real worker does not report ready within the load budget on the Windows runner",
 )
 
+
+@pytest.fixture(scope="module")
+def align_python() -> Path:
+    configured = os.environ.get("APP_ALIGN_PYTHON")
+    if configured:
+        python = Path(configured)
+        assert python.is_file(), f"APP_ALIGN_PYTHON is not an interpreter: {python}"
+        return python
+    name = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
+    python = Path(__file__).resolve().parents[2] / "align_runtime" / ".venv" / name
+    if not python.is_file():
+        pytest.skip("set APP_ALIGN_PYTHON to the aligner environment's interpreter")
+    return python
+
+
 RUN_WORKER = (
     "import runpy, sys\n"
     "sys.path.insert(0, sys.argv[1])\n"
@@ -81,7 +96,8 @@ def align(segment, model, metadata, audio, device):
 
 
 def start(
-    tmp_path: Path, *, idle: float = 120.0, models: bool = True, english: bool = True
+    tmp_path: Path, align_python: Path, *,
+    idle: float = 120.0, models: bool = True, english: bool = True,
 ) -> tuple[subprocess.Popen, Path]:
     libs = tmp_path / "libs"
     (libs / "whisperx").mkdir(parents=True)
@@ -96,7 +112,7 @@ def start(
     nltk = tmp_path / "nltk_data"
     (nltk / "tokenizers" / "punkt_tab" / "english").mkdir(parents=True)
     command = [
-        sys.executable,
+        str(align_python),
         "-c",
         RUN_WORKER,
         str(libs),
@@ -155,8 +171,10 @@ def calls(log: Path) -> list[dict]:
     return [json.loads(line) for line in log.read_text().splitlines()]
 
 
-def test_15_the_worker_loads_each_language_alone_and_reads_16khz(tmp_path: Path) -> None:
-    process, log = start(tmp_path)
+def test_15_the_worker_loads_each_language_alone_and_reads_16khz(
+    tmp_path: Path, align_python: Path,
+) -> None:
+    process, log = start(tmp_path, align_python)
     try:
         assert read(process) == {"type": "ready"}
         wav = write_wav(tmp_path / "ko.wav", ms=1000)
@@ -205,8 +223,8 @@ def test_15_the_worker_loads_each_language_alone_and_reads_16khz(tmp_path: Path)
         stop(process)
 
 
-def test_15_the_worker_leaves_after_its_idle_time(tmp_path: Path) -> None:
-    process, _ = start(tmp_path, idle=0.2)
+def test_15_the_worker_leaves_after_its_idle_time(tmp_path: Path, align_python: Path) -> None:
+    process, _ = start(tmp_path, align_python, idle=0.2)
     try:
         assert read(process) == {"type": "ready"}
         assert read(process) == {"type": "bye"}
@@ -215,8 +233,10 @@ def test_15_the_worker_leaves_after_its_idle_time(tmp_path: Path) -> None:
         stop(process)
 
 
-def test_15_a_missing_model_file_is_reported_at_startup(tmp_path: Path) -> None:
-    process, _ = start(tmp_path, models=False)
+def test_15_a_missing_model_file_is_reported_at_startup(
+    tmp_path: Path, align_python: Path,
+) -> None:
+    process, _ = start(tmp_path, align_python, models=False)
     try:
         reply = read(process)
         assert reply["type"] == "error"
@@ -226,8 +246,8 @@ def test_15_a_missing_model_file_is_reported_at_startup(tmp_path: Path) -> None:
         stop(process)
 
 
-def test_15_an_unreadable_wav_is_one_align_error(tmp_path: Path) -> None:
-    process, _ = start(tmp_path)
+def test_15_an_unreadable_wav_is_one_align_error(tmp_path: Path, align_python: Path) -> None:
+    process, _ = start(tmp_path, align_python)
     try:
         assert read(process) == {"type": "ready"}
         reply = send(
@@ -245,8 +265,8 @@ def test_15_an_unreadable_wav_is_one_align_error(tmp_path: Path) -> None:
         stop(process)
 
 
-def test_15_an_empty_request_text_is_one_error(tmp_path: Path) -> None:
-    process, _ = start(tmp_path)
+def test_15_an_empty_request_text_is_one_error(tmp_path: Path, align_python: Path) -> None:
+    process, _ = start(tmp_path, align_python)
     try:
         assert read(process) == {"type": "ready"}
         reply = send(
@@ -264,8 +284,10 @@ def test_15_an_empty_request_text_is_one_error(tmp_path: Path) -> None:
         stop(process)
 
 
-def test_21_the_korean_model_alone_starts_the_worker_and_aligns_korean(tmp_path: Path) -> None:
-    process, log = start(tmp_path, english=False)
+def test_21_the_korean_model_alone_starts_the_worker_and_aligns_korean(
+    tmp_path: Path, align_python: Path,
+) -> None:
+    process, log = start(tmp_path, align_python, english=False)
     try:
         assert read(process) == {"type": "ready"}
         wav = write_wav(tmp_path / "ko.wav", ms=1000)

@@ -1,0 +1,104 @@
+name: Build and smoke a bundle
+description: Build a distributable bundle and smoke a clean install, or smoke an existing archive in out/.
+inputs:
+  os:
+    description: Bundle platform (linux or windows)
+    required: true
+  profile:
+    description: Bundle profile (release or dev)
+    required: true
+  commit:
+    description: Verified checkout SHA to record in a fresh bundle
+    required: true
+  smoke-only:
+    description: Smoke an existing archive instead of building one
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.11"
+    - if: inputs.smoke-only != 'true'
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: "24.22.3"
+        package-manager-cache: false
+    - name: Install the pinned build tools
+      if: inputs.smoke-only != 'true'
+      shell: bash
+      # packaging/python.lock.json owns the versions.
+      run: |
+        set -- $(python -c "import json; t = json.load(open('packaging/python.lock.json'))['tools']; print(t['uv'], t['poetry'], t['poetry-plugin-export'])")
+        python -m pip install --disable-pip-version-check --no-input "uv==$1" "poetry==$2" "poetry-plugin-export==$3"
+    - name: Brand name check
+      shell: bash
+      run: python scripts/check_brand.py
+    - name: Runtime tests
+      if: inputs.smoke-only != 'true' && inputs.profile == 'release'
+      shell: bash
+      working-directory: core
+      run: |
+        python -m poetry install
+        python -m poetry run pytest tests/runtime -q -m "not sandbox and not models and not realllm"
+    - name: Build the frontend
+      if: inputs.smoke-only != 'true'
+      shell: bash
+      working-directory: frontend
+      run: |
+        npm ci --no-audit --no-fund
+        npm run build
+    - name: Build the bundle
+      if: inputs.smoke-only != 'true'
+      shell: bash
+      env:
+        BUNDLE_OS: ${{ inputs.os }}
+        PROFILE: ${{ inputs.profile }}
+        COMMIT: ${{ inputs.commit }}
+      run: >-
+        python packaging/build.py bundle
+        --os "$BUNDLE_OS" --profile "$PROFILE"
+        --out dist --web frontend/dist --poetry "python -m poetry" --commit "$COMMIT"
+    - name: Make the tarball or installer
+      if: inputs.smoke-only != 'true'
+      shell: bash
+      env:
+        BUNDLE_OS: ${{ inputs.os }}
+      run: |
+        set -euo pipefail
+        if [ "$BUNDLE_OS" = "windows" ] && ! command -v iscc >/dev/null 2>&1 \
+          && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
+          choco install innosetup -y --no-progress
+        fi
+        bundle=$(find dist -mindepth 1 -maxdepth 1 -type d | head -n 1)
+        python packaging/build.py archive --os "$BUNDLE_OS" --bundle "$bundle" --out out
+        cp "$bundle/build-info.json" "out/$(basename "$bundle").build-info.json"
+        ls -l out
+        # The installed copy and the models need the disk the bundle folder used.
+        rm -rf dist
+    - name: Install as a new user and start it
+      shell: bash
+      env:
+        BUNDLE_OS: ${{ inputs.os }}
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        set -euo pipefail
+        artifact=$(find out -maxdepth 1 \( -name '*.tar.gz' -o -name '*-setup.exe' \) | head -n 1)
+        voice=()
+        if [ "$PROFILE" = "release" ]; then
+          voice=(--voice)
+        fi
+        python packaging/smoke.py --artifact "$artifact" --os "$BUNDLE_OS" "${voice[@]}" \
+          --profile "$PROFILE" --output "out/smoke-$BUNDLE_OS-$PROFILE.json" \
+          --logs "out/smoke-logs-$BUNDLE_OS-$PROFILE"
+    - name: Publish the smoke summary
+      if: always()
+      shell: bash
+      run: |
+        for file in out/smoke-*.json; do
+          [ -f "$file" ] || continue
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$file" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+        done
