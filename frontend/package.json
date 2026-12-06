@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=22"
   },
+  "allowScripts": {
+    "esbuild": false
+  },
   "scripts": {
     "dev": "node vite-plugins/dev.mjs",
     "copy": "node vite-plugins/dev.mjs --open /src/gallery/index.html?tab=copy",
