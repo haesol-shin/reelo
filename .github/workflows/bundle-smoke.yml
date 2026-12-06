@@ -38,7 +38,7 @@ jobs:
           if [ "$ELIGIBLE_PR" = "true" ]; then
             changed=$(git diff --name-only "$PR_BASE...$PR_HEAD" -- \
               core/pyproject.toml core/poetry.lock \
-              core/align_runtime/ \
+              core/align_runtime/ core/tests/align/test_models.py \
               packaging/ .github/actions/build-bundle/ .github/workflows/bundle-smoke.yml)
             if [ -n "$changed" ]; then
               run=true
@@ -78,6 +78,17 @@ jobs:
           os: ${{ matrix.label }}
           profile: release
           commit: ${{ github.sha }}
+      - name: Run required Korean and English alignment on the locked models
+        shell: bash
+        working-directory: core
+        env:
+          APP_MODEL_DIR: ${{ github.workspace }}/.local/models
+          POETRY_VIRTUALENVS_IN_PROJECT: "true"
+          APP_TEST_REQUIRE_ALIGN_MODELS: "1"
+        run: |
+          python -m poetry run python ../scripts/dev_setup.py --models
+          python -m poetry run pytest tests/align/test_models.py -m models -q -rs -s \
+            --basetemp=../out/align-evidence
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.checkout_sha.outcome == 'success'
         with:
@@ -86,6 +97,8 @@ jobs:
             out/smoke-*.json
             out/smoke-*.mp4
             out/smoke-logs-*
+            out/align-evidence/align-wav*/K4.wav
+            out/align-evidence/align-wav*/E2.wav
           if-no-files-found: ignore
           retention-days: 30
 

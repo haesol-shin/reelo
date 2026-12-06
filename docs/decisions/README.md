@@ -22,3 +22,4 @@
 | [0024](0024-scope-data-by-owner-in-server-and-personal-modes.md) | 서버 모드와 개인 모드에서 자료를 소유자별로 나눈다(저장 모델은 [0007](0007-persist-storage-and-job-state.md)) | Accepted |
 | [0025](0025-own-caption-geometry-in-one-module.md) | 자막 기하와 다섯 위치를 한 모듈이 소유한다 | Accepted |
 | [0026](0026-caption-language-layers.md) | 자막 언어 layer 두 개와 언어 catalog를 쓴다 | Accepted |
+| [0027](0027-audit-the-installed-whisperx-wheel.md) | 설치하는 WhisperX wheel을 별도로 잠그고 감사한다 | Accepted |

@@ -49,6 +49,7 @@
       "tests/e2e"
     ],
     "core/app/runtime/": [
+      "tests/align",
       "tests/e2e",
       "tests/jobs",
       "tests/runtime",

@@ -31,10 +31,8 @@ updates:
     commit-message:
       prefix: "build(deps): "
 
-  # WhisperX 3.8.6 pins torch~=2.8.0 and huggingface-hub<1.0, so the patched
-  # torch and transformers cannot install here. The ci.yml allow list is the
-  # only place that lists their advisories. Remove this ignore when WhisperX
-  # allows the patched versions.
+  # Keep aligner pins manual until automated updates preserve the CPU index,
+  # wheel coverage and hashes, and pass the real alignment checks on both OSes.
   - package-ecosystem: pip
     directory: /core/align_runtime
     schedule:

@@ -133,13 +133,13 @@ def test_environment_specs_read_the_align_runtime_lock() -> None:
         "nltk",
         "numpy",
         "pandas",
+        "tokenizers",
         "torch",
         "torchaudio",
         "transformers",
     ]
     locked = setup.locked_versions(align)
-    assert "whisperx" in locked
-    assert locked["torch"] == {"2.8.0+cpu"}
+    assert locked["torch"] == locked["torchaudio"] == {"2.10.0+cpu"}
 
 
 def test_environment_verify_rejects_a_version_outside_the_lock(tmp_path) -> None:

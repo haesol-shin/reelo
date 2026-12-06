@@ -446,8 +446,18 @@ def check_locks(poetry: str) -> None:
     """Resolve the exported core and aligner lists as the bundle build does, installing nothing."""
     with tempfile.TemporaryDirectory(prefix="locks-") as scratch:
         work = Path(scratch)
+        align_project = CORE / "align_runtime"
+        installer = aligner_installer()
+        pin = installer.pinned()
+        manifest = installer.AUDIT_MANIFEST
+        if manifest.read_text(encoding="utf-8") != installer.audit_manifest(pin):
+            raise BuildError(f"{manifest.name} does not match the WhisperX lock")
+        wheel = work / pin["url"].rsplit("/", 1)[-1]
+        installer.download(pin["url"], wheel)
+        installer.verify_wheel(wheel, pin)
         python = Path(sys.executable)
-        for label, project in (("core", CORE), ("aligner", CORE / "align_runtime")):
+        for label, project in (("core", CORE), ("aligner", align_project)):
+            run([*shlex.split(poetry), "check", "--lock"], cwd=project)
             requirements = export_requirements(poetry, work / f"{label}.txt", project)
             create_environment(python, requirements, work / f"{label}-env", dry_run=True)
             print(f"{label}: the locked packages resolve")
@@ -556,15 +566,16 @@ def build_aligner(python: Path, poetry: str, work: Path, bundle: Path) -> Path:
     requirements = export_requirements(poetry, work / "align-requirements.txt", project)
     env_python = create_environment(python, requirements, work / "align-env")
     installer = aligner_installer()
-    try:
-        pin = installer.pinned()
-    except SystemExit as error:
-        raise BuildError(str(error)) from error
+    uv = shutil.which("uv")
+    if uv is None:
+        raise BuildError("uv is not on PATH")
+    run([uv, "pip", "check", "--python", str(env_python)])
+    pin = installer.pinned()
     wheel = work / pin["url"].rsplit("/", 1)[-1]
     installer.download(pin["url"], wheel)
-    if not installer.verified(wheel, pin):
-        raise BuildError(f"{wheel.name} does not match its size and SHA-256 in the lock")
+    installer.verify_wheel(wheel, pin)
     install_wheel(env_python, wheel)
+    run([str(env_python), "-I", str(project / "install_whisperx.py"), "--verify-installed"])
     uninstall_packages(env_python, installer.PRUNED)
     site = copy_site(env_python, bundle / "align-site")
     installer.remove_model_file(site)
