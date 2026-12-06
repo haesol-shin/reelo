@@ -18,7 +18,7 @@ from app.settings import Settings
 from tests.jobs.support import Env, new_job, open_env, wait_until
 
 SECRET = "SECRET-prompt-text"
-HOME_PATH = str(Path.home() / "private" / "clip.mp4")
+HOME_PATH = "/synthetic-home/private/clip.mp4"
 
 
 @pytest.fixture
