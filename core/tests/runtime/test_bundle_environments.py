@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import re
 import subprocess
@@ -109,6 +110,8 @@ def test_21_main_torch_guard_checks_only_the_main_site(tmp_path: Path) -> None:
     build.check_no_main_torch(main_site)
 
     make_dist_info(main_site, "Torch", "2.8.0+cpu")
+    # importlib.metadata caches a folder listing by its mtime, which can stay equal on Windows.
+    importlib.invalidate_caches()
     expected = re.escape("main site-packages contains torch 2.8.0+cpu")
     with pytest.raises(build.BuildError, match=expected):
         build.check_no_main_torch(main_site)
