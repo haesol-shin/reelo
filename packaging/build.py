@@ -521,6 +521,8 @@ def check_aligner_import(python: Path, site: Path) -> None:
         # nltk reads NLTK_DATA on import and, without it, APPDATA or the home folder,
         # which a cleared environment on Windows does not have. The app sets NLTK_DATA too.
         env = {"PYTHONPATH": str(site), "PYTHONNOUSERSITE": "1", "NLTK_DATA": nltk_data}
+        # Torch reads the user name on import; the app gives the aligner one too.
+        env["USERNAME"] = "aligner"
         if os.environ.get("SYSTEMROOT"):
             env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
         run([str(python), "-c", "import whisperx.alignment"], env=env)

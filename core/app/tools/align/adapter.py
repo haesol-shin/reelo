@@ -485,6 +485,9 @@ class WhisperXAligner(AlignerAdapter):
             TRANSFORMERS_OFFLINE="1",
             PYTHONUTF8="1",
             NLTK_DATA=str(self._nltk_data),
+            # Torch asks getpass for a user name on import; on Windows without
+            # one it falls back to the POSIX-only pwd module and the import fails.
+            USERNAME=os.environ.get("USERNAME", "aligner"),
         )
         try:
             worker = _Worker(argv, env)
