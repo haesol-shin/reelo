@@ -19,6 +19,28 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Split vendor code and catalogs without changing when screens load.
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) {
+            return 'react-runtime';
+          }
+          if (/\/node_modules\/(?:@base-ui|@floating-ui)\//.test(id)) {
+            return 'ui-primitives';
+          }
+          if (id.includes('/node_modules/@dnd-kit/')) {
+            return 'drag-and-drop';
+          }
+          if (id.includes('/src/locales/') && id.endsWith('.json')) {
+            return 'translations';
+          }
+        },
+      },
+    },
+  },
   server: {
     // The dev gallery can bind to a configured host instead of loopback.
     // This server is not for the public internet.
