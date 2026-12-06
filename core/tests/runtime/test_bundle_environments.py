@@ -83,20 +83,23 @@ def test_21_the_unused_names_are_the_ones_the_aligner_installer_declares() -> No
     assert set(installer.UNUSED) >= {"pyannote", "torchcodec", "torchvision", "triton"}
 
 
-def test_21_torch_version_must_be_the_one_the_environment_lock_pins(tmp_path: Path) -> None:
+@pytest.mark.parametrize("installed_version", [None, "2.7.1+cpu", "2.8.0+cpu"])
+def test_21_torch_version_must_be_the_one_the_environment_lock_pins(
+    tmp_path: Path, installed_version: str | None,
+) -> None:
+    locked = "2.8.0+cpu"
     lock = tmp_path / "poetry.lock"
-    lock.write_text('[[package]]\nname = "torch"\nversion = "2.8.0+cpu"\n', encoding="utf-8")
+    lock.write_text(f'[[package]]\nname = "torch"\nversion = "{locked}"\n', encoding="utf-8")
     site = tmp_path / "site"
     site.mkdir()
-    with pytest.raises(build.BuildError, match=re.escape("align torch is not 2.8.0+cpu")):
-        build.check_torch_version(site, lock, "align")
-    make_dist_info(site, "torch", "2.7.1+cpu")
-    with pytest.raises(build.BuildError, match=re.escape("align torch is not 2.8.0+cpu")):
-        build.check_torch_version(site, lock, "align")
-    (site / "torch-2.7.1+cpu.dist-info" / "METADATA").write_text(
-        "Metadata-Version: 2.1\nName: torch\nVersion: 2.8.0+cpu\n", encoding="utf-8"
-    )
-    assert build.check_torch_version(site, lock, "align") == "2.8.0+cpu"
+    if installed_version is not None:
+        make_dist_info(site, "torch", installed_version)
+
+    if installed_version == locked:
+        assert build.check_torch_version(site, lock, "align") == locked
+    else:
+        with pytest.raises(build.BuildError, match=re.escape(f"align torch is not {locked}")):
+            build.check_torch_version(site, lock, "align")
 
 
 def test_21_main_torch_guard_checks_only_the_main_site(tmp_path: Path) -> None:
