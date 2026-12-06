@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -57,9 +58,11 @@ jobs:
           python-version: "3.11"
       - name: Install Poetry
         run: python -m pip install poetry==2.5.1
-      - name: Install the locked environment
+      - name: Check and install the locked environment
         working-directory: core
-        run: python -m poetry install
+        run: |
+          python -m poetry check --lock
+          python -m poetry install
       - name: Ruff
         working-directory: core
         run: python -m poetry run ruff check .
@@ -89,7 +92,9 @@ jobs:
           run=true
           if [ "$EVENT" = "pull_request" ]; then
             run=false
-            if git diff --name-only "$PR_BASE...$PR_HEAD" | grep -Eq '^(core/poetry\.lock|core/pyproject\.toml|core/align_runtime/poetry\.lock|core/align_runtime/pyproject\.toml|packaging/)'; then
+            changed=$(git diff --name-only "$PR_BASE...$PR_HEAD" -- \
+              core/poetry.lock core/pyproject.toml core/align_runtime/ packaging/)
+            if [ -n "$changed" ]; then
               run=true
             fi
           fi
@@ -247,6 +252,9 @@ jobs:
         run: |
           python -m poetry install
           python -m poetry run python install_whisperx.py
+          align_python="$(python -m poetry env info --executable | tr -d '\r')"
+          test -n "$align_python"
+          printf 'APP_ALIGN_PYTHON=%s\n' "$align_python" >> "$GITHUB_ENV"
       # A pull request runs the tests that cover its changed paths; a main push
       # runs everything. The marker filter keeps out the sandbox job, model
       # downloads and real provider calls. `core/pyproject.toml` limits each test
@@ -423,11 +431,14 @@ jobs:
         with:
           fail-on-severity: high
           comment-summary-in-pr: never
-          # WhisperX 3.8.6 pins huggingface-hub<1.0 and torch~=2.8.0 while
-          # patched transformers needs hub>=1.5 and patched torch is 2.10.
-          # The aligner loads one fixed model, so only these five advisories
-          # are allowed, and only for that lock.
+          # These job-wide exceptions remain for the isolated aligner: WhisperX
+          # 3.8.6 constrains torch and huggingface-hub below the versions needed
+          # for patched torch and transformers.
           allow-ghsas: GHSA-29pf-2h5f-8g72,GHSA-fgcw-684q-jj6r,GHSA-xrqw-3rrv-vx5w,GHSA-x9r9-c232-4q39,GHSA-63cw-57p8-fm3p
+
+  check-bundle-smoke:
+    uses: ./.github/workflows/bundle-smoke.yml
+    cache-mode: none
 
   # The only check to make required. A job skipped by a condition reports
   # success, and a job that needs a failed job is skipped, so the gate reads
@@ -449,6 +460,7 @@ jobs:
       - test-sandbox
       - build-frontend
       - audit-dependency-review
+      - check-bundle-smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -463,9 +475,8 @@ jobs:
           import sys
 
           needs = json.loads(os.environ["NEEDS"])
-          # No job is skipped by a condition except the dependency review on a push.
-          # The Windows legs are left out of the `scope` matrix instead of skipped, so
-          # a green `scope` plus green needed jobs is the whole rule.
+          # Only the dependency review can skip as a direct dependency. The bundle
+          # smoke workflow's own gate evaluates whether its OS legs were needed.
           expected_skip = {"audit-dependency-review"} if os.environ["EVENT"] != "pull_request" else set()
           failures = {}
           for name, job in sorted(needs.items()):

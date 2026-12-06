@@ -1,0 +1,112 @@
+name: Bundle Smoke
+
+# CI calls this workflow so a failed install reaches the required CI gate.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+cache-mode: none
+
+env:
+  ELIGIBLE_PR: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  scope:
+    name: "check | bundle smoke scope"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - if: env.ELIGIBLE_PR == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Find out whether the bundle inputs changed
+        id: scope
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run=false
+          if [ "$ELIGIBLE_PR" = "true" ]; then
+            changed=$(git diff --name-only "$PR_BASE...$PR_HEAD" -- \
+              core/pyproject.toml core/poetry.lock \
+              core/align_runtime/ \
+              packaging/ .github/actions/build-bundle/ .github/workflows/bundle-smoke.yml)
+            if [ -n "$changed" ]; then
+              run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: "smoke | bundle (${{ matrix.label }})"
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: linux
+          - os: windows-latest
+            label: windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the checked-out commit
+        id: checkout_sha
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          actual_sha=$(git rev-parse 'HEAD^{commit}')
+          test "$actual_sha" = "$EXPECTED_SHA"
+      - name: Build and smoke the release bundle
+        uses: ./.github/actions/build-bundle
+        with:
+          os: ${{ matrix.label }}
+          profile: release
+          commit: ${{ github.sha }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.checkout_sha.outcome == 'success'
+        with:
+          name: smoke-${{ matrix.label }}-release
+          path: |
+            out/smoke-*.json
+            out/smoke-*.mp4
+            out/smoke-logs-*
+          if-no-files-found: ignore
+          retention-days: 30
+
+  gate:
+    name: "gate | bundle smoke"
+    if: always()
+    needs: [scope, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both install checks when in scope
+        shell: bash
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          RUN: ${{ needs.scope.outputs.run }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          case "$SCOPE_RESULT:$RUN:$BUILD_RESULT" in
+            success:true:success|success:false:skipped) ;;
+            *)
+              echo "Bundle smoke did not pass (scope=$SCOPE_RESULT, run=$RUN, build=$BUILD_RESULT)." >&2
+              exit 1
+              ;;
+          esac

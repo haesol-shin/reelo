@@ -18,10 +18,10 @@ has only the installer can make a video with voice: the app starts in an empty d
 and serves its page while the models download, a generate pressed meanwhile waits and then
 succeeds with word timing, a second start without network downloads nothing, and the
 installed TTS and aligner run from the installed files (`voice_probe.py`, with
-`pythonw.exe` on Windows) in two environments that hold different torch. When the TTS leg
+`pythonw.exe` on Windows). Torch must not be importable in the main environment, and the
+aligner must load the Torch version pinned in the bundled aligner lock. When the TTS leg
 made no wav, the aligner is checked on its own with the installed sample wav of the Korean
-voice and its committed transcript (`fixtures/aligner-sample.txt`), under a check name that
-says so, so one run reports both faults.
+voice and its committed transcript (`fixtures/aligner-sample.txt`), under its own check name.
 
 The voice phase picks the loopback stub `smoke_llm.py` as the LLM. The release bundle
 carries the adapter table of every profile, so `APP_PROFILE=dev` is legal and the only
@@ -122,7 +122,7 @@ CHECK_TTS = "TTS makes a wav from the installed files"
 CHECK_ALIGN = "the installed aligner times the words of that wav"
 CHECK_ALIGN_FIXTURE = "the installed aligner times the words of the sample wav of the Korean voice"
 CHECK_KEEP_VIDEO = "the generated video is kept next to the report"
-CHECK_TORCH = "the main and the aligner environments hold different torch"
+CHECK_TORCH = "the main environment has no Torch and the aligner loads its locked Torch"
 VOICE_CHECKS = (CHECK_COLD, CHECK_GENERATE, CHECK_OFFLINE, CHECK_TTS, CHECK_ALIGN, CHECK_TORCH)
 
 
@@ -838,7 +838,10 @@ def run_probe(root: Path, os_name: str, env: dict[str, str], work: Path) -> dict
     with log.open("wb") as output:
         try:
             done = subprocess.run(
-                [str(python), str(PROBE_SCRIPT), "--root", str(root), "--out", str(out)],
+                [
+                    str(python), "-I", "-S", str(PROBE_SCRIPT),
+                    "--root", str(root), "--out", str(out),
+                ],
                 env=env, stdout=output, stderr=subprocess.STDOUT, check=False,
                 timeout=PROBE_TIMEOUT_S, cwd=root.parent,
             )

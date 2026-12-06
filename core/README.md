@@ -8,4 +8,4 @@
 | 라우터, 스키마 | `app/routers/`, `app/schemas/` |
 | 서비스, 도구 | `app/services/`, `app/tools/` |
 
-[align_runtime/](align_runtime/)은 Core와 다른 Torch 의존성을 쓰는 WhisperX를 격리한 별도 Poetry 프로젝트입니다.
+Core 본체에는 Torch를 설치하지 않습니다. WhisperX 정렬기는 [별도 Poetry 프로젝트](align_runtime/)에서 설치하고 `APP_ALIGN_PYTHON`에 해당 인터프리터 경로를 지정합니다. 정렬 worker 시험도 같은 인터프리터를 사용하며, 변수가 없으면 `align_runtime/.venv`에서 찾습니다.

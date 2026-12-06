@@ -533,6 +533,12 @@ def check_torch_version(site: Path, lock_file: Path, label: str) -> str:
     return wanted
 
 
+def check_no_main_torch(site: Path) -> None:
+    """The main environment must not install a Torch distribution."""
+    for dist in metadata.distributions(name="torch", path=[str(site)]):
+        raise BuildError(f"main site-packages contains torch {dist.version}")
+
+
 def aligner_installer() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
         "align_install_whisperx", CORE / "align_runtime" / "install_whisperx.py"
@@ -575,6 +581,9 @@ def copy_core(bundle: Path) -> None:
     shutil.copytree(CORE / "app", target / "app", ignore=ignore)
     shutil.copytree(CORE / "config", target / "config")
     shutil.copy2(CORE / "pyproject.toml", target / "pyproject.toml")
+    align_project = target / "align_runtime"
+    align_project.mkdir()
+    shutil.copy2(CORE / "align_runtime" / "poetry.lock", align_project / "poetry.lock")
 
 
 def ffmpeg_entry(label: str) -> tuple[dict[str, object], dict[str, object]]:
@@ -678,7 +687,7 @@ def build_bundle(args: argparse.Namespace) -> Path:
         env_python = create_environment(python, requirements, work / "env")
         site = copy_site(env_python, bundle / "site-packages")
         prune_site(site, prune_globs(os_name))
-        check_torch_version(site, CORE / "poetry.lock", "main")
+        check_no_main_torch(site)
         align_site = build_aligner(python, args.poetry, work, bundle)
         copy_core(bundle)
         bundled_lock = bundle / "core" / "config" / "runtime.lock.json"

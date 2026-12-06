@@ -10,8 +10,8 @@ exactly as the launcher does, and then uses the same adapters the app builds:
 - `tts`: the Supertonic adapter makes a wav of one Korean line from the downloaded model.
 - `align`: the installed aligner times the words of that wav; the result must carry word
   phrases and no failure.
-- `torch`: the bundled interpreter imports torch once with the main environment only and
-  once with the aligner environment only; the two versions must differ.
+- `torch`: the main environment cannot find Torch, and the aligner imports the exact
+  version pinned in the installed aligner lock.
 
 Each part reports `{"ok": bool, "detail": str}`; a failed part never hides the next one.
 """
@@ -25,12 +25,19 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import wave
 from pathlib import Path
 from typing import Any
 
 LINE = "안녕하세요. 오늘은 커피 고르는 법을 알려 드릴게요."
 VOICE_MANIFEST = Path("core") / "app" / "plugins" / "voices" / "supertonic_m1" / "manifest.json"
+ALIGN_LOCK = Path("core") / "align_runtime" / "poetry.lock"
+MAIN_TORCH = (
+    "from importlib.util import find_spec; "
+    "value = 'present' if find_spec('torch') is not None else 'absent'"
+)
+ALIGN_TORCH = "import torch; value = torch.__version__"
 TORCH_TIMEOUT_S = 600.0
 
 
@@ -102,30 +109,50 @@ def probe_align(settings: Any, wav: Path | None) -> dict[str, Any]:
     return part(ok, f"{len(phrases)} timed phrases, failure {found.failure}, in {took:.0f}s")
 
 
-def torch_version(python: str, site: str, work: Path, name: str) -> str:
-    """The torch version a clean interpreter sees with only `site` on its path."""
-    out = work / f"torch-{name}.txt"
-    env = {**os.environ, "PYTHONPATH": site, "PYTHONNOUSERSITE": "1"}
-    code = "import sys, torch; open(sys.argv[1], 'w').write(torch.__version__)"
+def _inspect_torch(
+    python: str, work: Path, label: str, code: str, *paths: str, default_site: bool = False,
+) -> str:
+    # pythonw.exe may have no stdout. Require a successful process and its result file.
+    out = work / f"torch-{label}.txt"
+    out.unlink(missing_ok=True)
+    driver = (
+        "import sys; from pathlib import Path; sys.path[:0] = sys.argv[2:]; "
+        f"{code}; Path(sys.argv[1]).write_text(value, encoding='utf-8')"
+    )
+    flags = ["-I"] if default_site else ["-I", "-S"]
     done = subprocess.run(
-        [python, "-c", code, str(out)], env=env, capture_output=True, check=False,
-        timeout=TORCH_TIMEOUT_S,
+        [python, *flags, "-c", driver, str(out), *paths],
+        capture_output=True, check=False, timeout=TORCH_TIMEOUT_S,
     )
     if done.returncode != 0 or not out.is_file():
         tail = done.stderr.decode("utf-8", "replace").strip()[-200:]
-        raise RuntimeError(f"{name} environment cannot import torch: {tail}")
-    return out.read_text(encoding="utf-8").strip()
+        raise RuntimeError(f"{label} Torch probe exited {done.returncode} without success: {tail}")
+    return out.read_text(encoding="utf-8")
 
 
-def probe_torch(work: Path) -> dict[str, Any]:
+def probe_torch(root: Path, work: Path) -> dict[str, Any]:
     main_site = os.environ.get("APP_MAIN_SITE")
     align_site = os.environ.get("APP_ALIGN_SITE")
     align_python = os.environ.get("APP_ALIGN_PYTHON")
     if not (main_site and align_site and align_python):
-        return part(False, "the distribution environment does not name both site folders")
-    main = torch_version(sys.executable, main_site, work, "main")
-    aligner = torch_version(align_python, align_site, work, "aligner")
-    return part(main != aligner, f"main {main}, aligner {aligner}")
+        return part(False, "the distribution does not name both sites and the aligner interpreter")
+    # The launcher leaves the bundled interpreter's own site-packages enabled.
+    main = _inspect_torch(
+        sys.executable, work, "main", MAIN_TORCH, main_site, str(root / "core"),
+        default_site=True,
+    )
+    if main == "present":
+        return part(False, "Torch is discoverable in the main environment")
+    if main != "absent":
+        return part(False, f"unexpected main Torch probe result: {main!r}")
+    lock = tomllib.loads((root / ALIGN_LOCK).read_text(encoding="utf-8"))
+    wanted = next(
+        (pkg["version"] for pkg in lock.get("package", []) if pkg["name"] == "torch"), None,
+    )
+    if wanted is None:
+        return part(False, "the bundled aligner lock has no Torch pin")
+    aligner = _inspect_torch(align_python, work, "aligner", ALIGN_TORCH, align_site)
+    return part(aligner == wanted, f"main has no Torch; aligner {aligner}, locked {wanted}")
 
 
 def run(root: Path) -> dict[str, Any]:
@@ -149,7 +176,7 @@ def run(root: Path) -> dict[str, Any]:
         steps: list[tuple[str, Any]] = [
             ("tts", lambda: probe_tts(root, settings, work)),
             ("align", lambda: probe_align(settings, wav)),
-            ("torch", lambda: probe_torch(work)),
+            ("torch", lambda: probe_torch(root, work)),
         ]
         for key, step in steps:
             try:
