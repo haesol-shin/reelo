@@ -251,7 +251,9 @@ jobs:
         working-directory: core/align_runtime
         run: |
           python -m poetry install
+          python -m poetry run python -m pip check
           python -m poetry run python install_whisperx.py
+          python -m poetry run python install_whisperx.py --verify-installed
           align_python="$(python -m poetry env info --executable | tr -d '\r')"
           test -n "$align_python"
           printf 'APP_ALIGN_PYTHON=%s\n' "$align_python" >> "$GITHUB_ENV"
@@ -427,14 +429,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        id: dependency-review
         with:
           fail-on-severity: high
           comment-summary-in-pr: never
-          # These job-wide exceptions remain for the isolated aligner: WhisperX
-          # 3.8.6 constrains torch and huggingface-hub below the versions needed
-          # for patched torch and transformers.
-          allow-ghsas: GHSA-29pf-2h5f-8g72,GHSA-fgcw-684q-jj6r,GHSA-xrqw-3rrv-vx5w,GHSA-x9r9-c232-4q39,GHSA-63cw-57p8-fm3p
+          retry-on-snapshot-warnings: true
+      - name: Require WhisperX in the dependency graph diff when its manifest changes
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          DEPENDENCY_CHANGES: ${{ steps.dependency-review.outputs.dependency-changes }}
+        run: |
+          manifest=core/align_runtime/requirements.txt
+          if git diff --quiet "$BASE...$HEAD" -- "$manifest"; then
+            exit 0
+          fi
+          version=$(jq -er .version core/align_runtime/whisperx.lock.json)
+          if previous=$(git show "$BASE:$manifest" 2>/dev/null) &&
+            grep -Fq "whisperx==$version --hash=" <<< "$previous"; then
+            exit 0  # Comments or hashes changed, not the version tracked by the graph.
+          fi
+          jq -e --arg manifest "$manifest" --arg version "$version" '
+            any(.[]; .change_type == "added"
+                and (.manifest | ltrimstr("/")) == $manifest
+                and (.name | ascii_downcase) == "whisperx"
+                and .version == $version)
+          ' <<< "${DEPENDENCY_CHANGES:-[]}"
 
   check-bundle-smoke:
     uses: ./.github/workflows/bundle-smoke.yml

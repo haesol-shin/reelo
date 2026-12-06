@@ -5,7 +5,10 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import tomllib
+import zipfile
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 ALIGN = REPO / "core" / "align_runtime"
@@ -31,6 +34,20 @@ def test_install_whisperx_accepts_only_the_pinned_bytes(tmp_path) -> None:
     assert not installer.verified(tmp_path / "missing.whl", pin)
 
 
+def test_install_rejects_wheel_metadata_that_disagrees_with_the_pin(tmp_path) -> None:
+    wheel = tmp_path / "whisperx-3.8.6-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("whisperx-3.8.6.dist-info/METADATA", "Name: whisperx\nVersion: 3.8.5\n")
+    pin = {
+        "name": "whisperx",
+        "version": "3.8.6",
+        "bytes": wheel.stat().st_size,
+        "sha256": installer.sha256(wheel),
+    }
+    with pytest.raises(SystemExit, match="metadata does not match"):
+        installer.verify_wheel(wheel, pin)
+
+
 def test_install_whisperx_checks_the_alignment_module(monkeypatch) -> None:
     def failing(name: str) -> None:
         assert name == "whisperx.alignment"
@@ -50,28 +67,17 @@ def test_install_whisperx_check_reports_stale_environment(monkeypatch) -> None:
     assert installer.main(["--check"]) == 0
 
 
-def test_install_whisperx_reads_the_pin_from_the_lock() -> None:
-    lock = tomllib.loads((ALIGN / "poetry.lock").read_text(encoding="utf-8"))
-    whisperx = next(item for item in lock["package"] if item["name"] == "whisperx")
+def test_install_whisperx_audit_manifest_tracks_the_installed_wheel_pin() -> None:
     pin = installer.pinned()
-    filename = pin["url"].rsplit("/", 1)[-1]
-    hashes = {entry["file"]: entry["hash"] for entry in whisperx["files"]}
-    assert pin["name"] == "whisperx"
-    assert pin["version"] == whisperx["version"]
-    assert hashes[filename] == f"sha256:{pin['sha256']}"
+    assert installer.AUDIT_MANIFEST.read_text(encoding="utf-8") == installer.audit_manifest(pin)
+    assert pin["url"].endswith(f"/whisperx-{pin['version']}-py3-none-any.whl")
     assert pin["bytes"] > 0
 
 
 def test_align_runtime_lock_installs_only_the_alignment_path() -> None:
     lock = tomllib.loads((ALIGN / "poetry.lock").read_text(encoding="utf-8"))
-    groups = {package["name"]: set(package.get("groups", [])) for package in lock["package"]}
-    installed = {name for name, names in groups.items() if "main" in names}
-    assert installed.isdisjoint(
-        {"pyannote-audio", "torchcodec", "torchvision", "triton", "whisperx"}
-    )
-    audit = {name for name, names in groups.items() if "audit" in names}
-    assert "whisperx" in audit
-    assert installer.pinned()["name"] == "whisperx"
+    locked = {package["name"] for package in lock["package"]}
+    assert locked.isdisjoint(installer.OMITTED_REQUIREMENTS.keys() | {"whisperx"})
 
 
 def test_install_whisperx_deletes_the_unused_vad_model(tmp_path) -> None:

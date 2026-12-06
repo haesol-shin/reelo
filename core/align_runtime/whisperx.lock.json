@@ -1,4 +1,6 @@
 {
+  "version": "3.8.6",
   "url": "https://files.pythonhosted.org/packages/00/53/d533db85704e64b1709db695fba2dd3b747cb7e979a18bd18dfbf1e44b91/whisperx-3.8.6-py3-none-any.whl",
-  "bytes": 16486941
+  "bytes": 16486941,
+  "sha256": "cb6d4fcd3fb6c42305cb8b222a33a0b78f6b657e9db3b714345fe43dc0a69c1f"
 }

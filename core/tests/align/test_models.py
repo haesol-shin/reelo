@@ -18,14 +18,17 @@ import json
 import os
 import subprocess
 import sys
+import wave
 from pathlib import Path
 
 import pytest
 
 from app.jobs import CancelFlag
 from app.ports import AppError
+from app.runtime.download import verified
 from app.schemas.voice_manifest import VoiceManifest
 from app.settings import Settings
+from app.tools.align.adapter import MODEL_EN_ITEM
 from app.tools.align.adapter import create as create_aligner
 from app.tools.tts.supertonic_3.adapter import create as create_tts
 
@@ -43,22 +46,24 @@ LINES = (
         "K4",
         "ko",
         "가격은 12,500원이고, 성공률은 97.3퍼센트입니다.",
-        "가격은 만 이천오백 원이고, 성공률은 구십칠 점 삼 퍼센트입니다.",
+        ("가격은 만 이천오백 원이고,", "성공률은 구십칠 점 삼 퍼센트입니다."),
         "supertonic_m1",
     ),
     (
         "E2",
         "en",
         "The price is $12.50.",
-        "The price is twelve dollars and fifty cents.",
+        ("The price is twelve dollars and fifty cents.",),
         "supertonic_m1",
     ),
     (
         "K5",
         "ko",
         "CPU와 GPU의 차이를 알고 있나요? Python API로 WAV 파일을 저장해 보세요.",
-        "씨 피 유와 지 피 유의 차이를 알고 있나요? "
-        "파이썬 에이 피 아이로 더블유 에이 브이 파일을 저장해 보세요.",
+        (
+            "씨 피 유와 지 피 유의 차이를 알고 있나요? "
+            "파이썬 에이 피 아이로 더블유 에이 브이 파일을 저장해 보세요.",
+        ),
         "supertonic_m1",
     ),
 )
@@ -78,19 +83,72 @@ def _voice(name: str) -> VoiceManifest:
     return VoiceManifest.model_validate(json.loads(path.read_text(encoding="utf-8")))
 
 
+def _unavailable(reason: str) -> None:
+    if os.environ.get("APP_TEST_REQUIRE_ALIGN_MODELS") == "1":
+        pytest.fail(reason)
+    pytest.skip(reason)
+
+
+def _verify_english_weights(model_dir: Path) -> None:
+    lock = json.loads((REPO / "core" / "config" / "runtime.lock.json").read_text(encoding="utf-8"))
+    entry = next(item for item in lock["items"] if item["id"] == MODEL_EN_ITEM)
+    [weights] = entry["files"]
+    path = model_dir / entry["install_path"] / weights["file"]
+    if not verified(path, weights["bytes"], weights["sha256"]):
+        _unavailable("English alignment weights do not match the runtime lock")
+    print(f"Verified {path.name} sha256={weights['sha256']} under the locked model directory")
+
+
+def _timed_wav(path: Path, chunks: list[Path]) -> tuple[int, list[tuple[int, int]]]:
+    """Separate the spoken phrases with known silence, independent of alignment."""
+    windows = []
+    frames = 0
+    with wave.open(str(path), "wb") as output:
+        for chunk in chunks:
+            with wave.open(str(chunk), "rb") as source:
+                rate = source.getframerate()
+                frame_bytes = source.getnchannels() * source.getsampwidth()
+                if not windows:
+                    output.setparams(source.getparams())
+                # Half a second of silence on each side of every phrase.
+                silence = bytes((rate // 2) * frame_bytes)
+                output.writeframesraw(silence)
+                frames += rate // 2
+                start = frames * 1000 // rate
+                output.writeframesraw(source.readframes(source.getnframes()))
+                frames += source.getnframes()
+                windows.append((start, frames * 1000 // rate))
+                output.writeframesraw(silence)
+                frames += rate // 2
+    return frames * 1000 // rate, windows
+
+
+def _assert_spoken_windows(name: str, case) -> None:
+    spans = case["result"].phrases
+    actual = [(span.start_ms, span.end_ms) for span in spans]
+    print(f"{name} phrase windows (ms): reference={case['windows']}, aligned={actual}")
+    for (actual_start, actual_end), (start, end) in zip(actual, case["windows"], strict=True):
+        # Synthesis pads each chunk and the aligner may extend the last phrase to the
+        # audio end, so compare overlap with the injected window, not exact edges.
+        assert start - 100 <= actual_start < end
+        assert actual_start < actual_end
+        overlap = min(actual_end, end) - max(actual_start, start)
+        assert overlap >= (end - start) // 2
+
+
 @pytest.fixture(scope="module")
 def results(tmp_path_factory):
     python = _align_python()
     if python is None or not python.is_file():
-        pytest.skip("set APP_ALIGN_PYTHON to the second environment's interpreter")
+        _unavailable("set APP_ALIGN_PYTHON to the second environment's interpreter")
     model_dir = Path(os.environ.get("APP_MODEL_DIR") or REPO / ".local" / "models")
     probe = subprocess.run(
-        [str(python), "-c", "import whisperx"],
+        [str(python), "-c", "import whisperx.alignment"],
         capture_output=True,
         check=False,
     )
     if probe.returncode:
-        pytest.skip("the second environment does not import whisperx")
+        _unavailable(f"the second environment does not import whisperx.alignment: {probe.stderr}")
     data = tmp_path_factory.mktemp("align-models")
     wav_dir = tmp_path_factory.mktemp("align-wav")
     with pytest.MonkeyPatch.context() as patch:
@@ -103,24 +161,28 @@ def results(tmp_path_factory):
         patch.setenv("APP_ALIGN_PYTHON", str(python))
         patch.setenv("APP_ALIGN_THREADS", "4")
         settings = Settings()
+        _verify_english_weights(model_dir)
         tts = create_tts(settings)
         try:
             missing = tts.ready()
             if missing:
-                pytest.skip(f"run scripts/dev_setup.py --models first: {missing}")
+                _unavailable(f"run scripts/dev_setup.py --models first: {missing}")
             wavs = {}
             try:
-                for name, language, _, speech, voice in LINES:
-                    wavs[name] = tts.synthesize(
-                        speech,
-                        language,
-                        _voice(voice),
-                        out_dir=wav_dir,
-                        cancel=CancelFlag(),
-                    )
+                for name, language, _, speech_chunks, voice in LINES:
+                    manifest = _voice(voice)
+                    chunks = [
+                        tts.synthesize(
+                            speech, language, manifest, out_dir=wav_dir, cancel=CancelFlag()
+                        ).wav_path
+                        for speech in speech_chunks
+                    ]
+                    wav = wav_dir / f"{name}.wav"
+                    duration, windows = _timed_wav(wav, chunks)
+                    wavs[name] = (wav, duration, windows)
             except AppError as error:
                 if error.code == "tts_timeout":
-                    pytest.skip("the host cannot synthesize within the TTS sentence timeout")
+                    _unavailable("the host cannot synthesize within the TTS sentence timeout")
                 raise
         finally:
             tts.close()
@@ -128,15 +190,17 @@ def results(tmp_path_factory):
         try:
             missing = aligner.missing()
             if missing:
-                pytest.skip(f"run scripts/dev_setup.py --models first: {missing}")
+                _unavailable(f"run scripts/dev_setup.py --models first: {missing}")
             output = {}
-            for name, language, display, speech, _ in LINES:
+            for name, language, display, speech_chunks, _ in LINES:
+                wav, duration, windows = wavs[name]
                 output[name] = {
                     "result": aligner.align(
-                        wavs[name].wav_path, speech, display, language, cancel=CancelFlag()
+                        wav, " ".join(speech_chunks), display, language, cancel=CancelFlag()
                     ),
                     "display": display,
-                    "duration_ms": wavs[name].duration_ms,
+                    "duration_ms": duration,
+                    "windows": windows,
                 }
         finally:
             aligner.close()
@@ -150,6 +214,7 @@ def test_15_models_k4_number_keeps_phrase_timing(results) -> None:
         (0, 14),
         (15, 31),
     ]
+    _assert_spoken_windows("K4", results["K4"])
 
 
 def test_15_models_e2_currency_keeps_phrase_timing(results) -> None:
@@ -159,6 +224,7 @@ def test_15_models_e2_currency_keeps_phrase_timing(results) -> None:
     assert [(span.start_char, span.end_char) for span in result.phrases or []] == [
         (0, len(display))
     ]
+    _assert_spoken_windows("E2", results["E2"])
 
 
 def test_15_models_k5_code_names_keep_phrases_or_fall_back(results) -> None:
