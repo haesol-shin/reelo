@@ -139,7 +139,8 @@ def test_environment_specs_read_the_align_runtime_lock() -> None:
         "transformers",
     ]
     locked = setup.locked_versions(align)
-    assert locked["torch"] == locked["torchaudio"] == {"2.10.0+cpu"}
+    assert locked["torch"] == {"2.13.0+cpu"}
+    assert locked["torchaudio"] == {"2.11.1+cpu"}
 
 
 def test_environment_verify_rejects_a_version_outside_the_lock(tmp_path) -> None:

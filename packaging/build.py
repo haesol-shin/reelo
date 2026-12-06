@@ -562,6 +562,12 @@ def aligner_installer() -> ModuleType:
     return module
 
 
+# Torch's wheel carries license texts for dynolog's vendored sources, paths 45 characters
+# longer than any other file in the environment. The wheel ships none of dynolog's code,
+# and with them the Windows installer can exceed MAX_PATH in a long install folder.
+ALIGN_SITE_PRUNE = ("torch-*.dist-info/licenses/third_party/kineto/libkineto/third_party/dynolog",)
+
+
 def build_aligner(python: Path, poetry: str, work: Path, bundle: Path) -> Path:
     """The aligner environment: its own torch, the pinned WhisperX wheel without dependencies."""
     project = CORE / "align_runtime"
@@ -581,6 +587,7 @@ def build_aligner(python: Path, poetry: str, work: Path, bundle: Path) -> Path:
     uninstall_packages(env_python, installer.PRUNED)
     site = copy_site(env_python, bundle / "align-site")
     installer.remove_model_file(site)
+    prune_site(site, ALIGN_SITE_PRUNE)
     check_no_pth(site, "align-site")
     check_unused_packages(site, installer.UNUSED)
     check_torch_version(site, project / "poetry.lock", "align")

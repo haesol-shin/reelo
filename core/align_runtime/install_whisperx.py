@@ -41,14 +41,16 @@ OMITTED_REQUIREMENTS = {
 }
 UNUSED = tuple(OMITTED_REQUIREMENTS.values())
 TESTED_REQUIREMENT_OVERRIDES = {
-    "torch": ("~=2.8.0", "2.10.0+cpu"),
-    "torchaudio": ("~=2.8.0", "2.10.0+cpu"),
+    "torch": ("~=2.8.0", "2.13.0+cpu"),
+    "torchaudio": ("~=2.8.0", "2.11.1+cpu"),
     "huggingface-hub": ("<1.0.0", "1.5.0"),
 }
 # Locked packages the alignment path never imports: torch's optional graph
-# helper and Hugging Face's optional transfer client. The dev setup and the
-# bundle build remove them from the aligner environment after the lock installs.
-PRUNED = ("hf-xet", "networkx")
+# helper, Hugging Face's optional transfer client and setuptools, which torch
+# declares but the aligner never imports and whose distutils-precedence.pth the
+# bundle forbids. The bundle build removes them from the aligner environment
+# after the lock installs; the dev setup keeps setuptools as it does for pip.
+PRUNED = ("hf-xet", "networkx", "setuptools")
 # The wheel ships a VAD model. Alignment models come through the model
 # download, so this file is never read.
 MODEL_FILE = Path("whisperx") / "assets" / "pytorch_model.bin"

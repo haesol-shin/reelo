@@ -286,6 +286,17 @@ def test_22_prune_deletes_listed_paths_and_keeps_the_rest(tmp_path: Path) -> Non
     assert not (tmp_path / "sample" / "headers").exists()
 
 
+def test_22_aligner_prune_drops_the_deep_dynolog_license_texts(tmp_path: Path) -> None:
+    licenses = tmp_path / "torch-2.13.0+cpu.dist-info" / "licenses"
+    deep = licenses / "third_party/kineto/libkineto/third_party/dynolog/third_party/json"
+    deep.mkdir(parents=True)
+    (deep / "LICENSE").write_text("x", encoding="utf-8")
+    (licenses / "LICENSE").write_text("x", encoding="utf-8")
+    build.prune_site(tmp_path, build.ALIGN_SITE_PRUNE)
+    left = sorted(p.relative_to(licenses).as_posix() for p in licenses.rglob("*") if p.is_file())
+    assert left == ["LICENSE"]
+
+
 def test_22_prune_fails_on_a_glob_that_matches_nothing(tmp_path: Path) -> None:
     (tmp_path / "sample").mkdir()
     with pytest.raises(build.BuildError, match="sample/test"):
